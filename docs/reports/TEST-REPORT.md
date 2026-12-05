@@ -15,3 +15,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: M1/M2-Arbeitspaket
 
 05.12.2026: Serieller Release-Build bestanden, 0 Warnungen und Fehler; elf isolierte automatisierte Tests bestanden. Diese decken auch unabhängige Fähigkeitszustände, direkte userdata-Auswahl und Konfigurationszeitstempel ab. Bei einem interaktiven Starttest wurde ein Absturz durch eine WPF-TwoWay-Bindung an eine schreibgeschützte Eigenschaft festgestellt und durch OneWay-Bindung behoben. Anschließend wurden Fensterstart und Navigation zum lokalen Explorer per Tastatur beobachtet. Ordnerauswahl, angezeigte echte Scanergebnisse, Abbruch, DPI und vollständiger UI-Test wurden nicht nachgewiesen. Keine neue Kodi-End-to-End-Prüfung. Release weiterhin blockiert.
+
+## Ergänzung: Größen und Themes
+
+05.12.2026: Solution-Release-Build erfolgreich, 0 Warnungen/Fehler. Vierzehn synthetische Tests bestanden; zwei Reparse-Tests wegen fehlender Berechtigung zur Link-Erstellung übersprungen. Vorab-Abbruch geprüft, Abbruch während Dateiarbeit nicht geprüft. Isolierter temporärer Theme-Harness für Standard, Persistenz und ungültige Werte bestanden; nicht dauerhaft im Testprojekt. App-Start und Explorer-Navigation beobachtet, Größenaktion vor Erkennung deaktiviert. Interaktive Auswahl, Größenausgabe, Theme-Umschaltung, DPI und Kontrast nicht geprüft. Release weiterhin blockiert.

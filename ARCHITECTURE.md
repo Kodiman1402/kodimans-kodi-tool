@@ -7,3 +7,5 @@ Der Aufbau erfolgt inkrementell. Noch nicht implementierte Dienste und UI-Funkti
 Aktuell wird ein selbstständiger Offline-Konsolen-Test-Harness statt xUnit eingesetzt, da xUnit im lokalen NuGet-Cache nicht vorhanden war. Die Shell verwendet zunächst ein kleines eigenes MVVM-Grundgerüst statt CommunityToolkit und DI; beides ist für M1 noch zu entscheiden und zu ergänzen. Diese Entwicklungsabweichungen begründen keine Abnahme von M1.
 
 Die Core-Bibliothek enthält ein gerätebezogenes Fähigkeitsmodell mit begründeten Beobachtungen und explizitem Zustand „nicht geprüft“. Zwischen RPC und Dateizugriff besteht keine implizite Ableitung. Die Integration in tatsächliche Geräteverbindungen und die Oberfläche steht aus.
+
+Die Größenanalyse ist eine explizite, lesende Operation mit Abbruch und Zuständen vollständig/teilweise/nicht verfügbar. Bekannte Reparse Points werden ausgelassen; die Prüfung ist nicht atomar gegen konkurrierende Dateisystemänderungen. Die Kategorien überlappen sich und enthalten logische statt belegter Größen. Das Theme wird lokal in einer App-Einstellung gespeichert, nicht in Kodi-Daten.

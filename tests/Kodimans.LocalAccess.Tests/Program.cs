@@ -6,11 +6,21 @@ using System.Security.Cryptography;
 var testRoot = Path.Combine(Path.GetTempPath(), "KodimansLocalTests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(testRoot);
 int failed = 0;
+int skipped = 0;
 try
 {
     async Task Run(string name, Func<Task> test)
     {
         try { await test(); Console.WriteLine($"PASS {name}"); }
+        catch (Exception ex) { failed++; Console.Error.WriteLine($"FAIL {name}: {ex.Message}"); }
+    }
+    async Task RunOptional(string name, Func<Task<bool>> test)
+    {
+        try
+        {
+            if (await test()) Console.WriteLine($"PASS {name}");
+            else { skipped++; Console.WriteLine($"SKIP {name}: Symbolischer Link konnte in dieser Umgebung nicht erstellt werden."); }
+        }
         catch (Exception ex) { failed++; Console.Error.WriteLine($"FAIL {name}: {ex.Message}"); }
     }
     void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
@@ -99,6 +109,60 @@ try
         try { await detector.DetectAsync([portable], cts.Token); throw new InvalidOperationException("Abbruch nicht beachtet"); }
         catch (OperationCanceledException) { }
     });
+    KodiInstallation SizeFixture(string userData, string? addons = null, string? thumbnails = null) =>
+        new(KodiInstallationKind.UserDataOnly, null, userData, null, addons, null, thumbnails, Array.Empty<string>(), null);
+    var sizeAnalyzer = new KodiDirectorySizeAnalyzer();
+    var sizeUser = Dir("size-fixture/userdata");
+    var sizeAddons = Dir("size-fixture/addons");
+    var sizeThumbs = Dir("size-fixture/userdata/Thumbnails");
+    File.WriteAllBytes(Path.Combine(sizeUser, "config.bin"), new byte[7]);
+    File.WriteAllBytes(Path.Combine(sizeThumbs, "thumb.bin"), new byte[11]);
+    File.WriteAllBytes(Path.Combine(sizeAddons, "addon.bin"), new byte[13]);
+    var sizeFixture = SizeFixture(sizeUser, sizeAddons, sizeThumbs);
+
+    await Run("Größenanalyse zählt logische Dateigrößen je Kategorie", async () => {
+        var result = await sizeAnalyzer.AnalyzeAsync(sizeFixture);
+        Check(result.UserData.State == DirectorySizeState.Complete && result.UserData.Bytes == 18 && result.UserData.FilesCounted == 2, "Userdata-Größe oder Dateianzahl inkorrekt");
+        Check(result.Addons.State == DirectorySizeState.Complete && result.Addons.Bytes == 13 && result.Addons.FilesCounted == 1, "Add-on-Größe inkorrekt");
+        Check(result.Thumbnails.State == DirectorySizeState.Complete && result.Thumbnails.Bytes == 11 && result.Thumbnails.FilesCounted == 1, "Thumbnail-Größe inkorrekt");
+    });
+    await Run("Größenanalyse meldet fehlende Verzeichnisse", async () => {
+        var result = await sizeAnalyzer.AnalyzeAsync(SizeFixture(Path.Combine(testRoot, "missing-size")));
+        Check(result.UserData.State == DirectorySizeState.Unavailable && result.UserData.Bytes is null, "Fehlendes Verzeichnis als messbar gemeldet");
+        Check(result.Addons.State == DirectorySizeState.Unavailable && result.Addons.Bytes is null, "Nicht nachgewiesenes Add-on-Verzeichnis als messbar gemeldet");
+    });
+    await Run("Größenanalyse respektiert vorzeitigen Abbruch", async () => {
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        try { await sizeAnalyzer.AnalyzeAsync(sizeFixture, cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
+    await RunOptional("Größenanalyse überspringt Reparse-Kind", async () => {
+        var target = Dir("reparse-target");
+        File.WriteAllBytes(Path.Combine(target, "outside.bin"), new byte[97]);
+        var link = Path.Combine(sizeUser, "linked-child");
+        try { Directory.CreateSymbolicLink(link, target); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
+        try {
+            var result = await sizeAnalyzer.AnalyzeAsync(sizeFixture);
+            Check(result.UserData.State == DirectorySizeState.Partial, "Ausgelassener Verweis nicht als teilweise markiert");
+            Check(result.UserData.Bytes == 18 && result.UserData.SkippedEntries > 0, "Verweis verfolgt oder Auslassung nicht gemeldet");
+            return true;
+        } finally { Directory.Delete(link); }
+    });
+    await RunOptional("Größenanalyse verweigert Reparse-Wurzel und Vorfahren", async () => {
+        var target = Dir("reparse-root-target");
+        Directory.CreateDirectory(Path.Combine(target, "nested"));
+        var link = Path.Combine(testRoot, "reparse-root-link");
+        try { Directory.CreateSymbolicLink(link, target); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
+        try {
+            var rootResult = await sizeAnalyzer.AnalyzeAsync(SizeFixture(link));
+            var childResult = await sizeAnalyzer.AnalyzeAsync(SizeFixture(Path.Combine(link, "nested")));
+            Check(rootResult.UserData.State == DirectorySizeState.Unavailable && rootResult.UserData.Bytes is null, "Reparse-Wurzel akzeptiert");
+            Check(childResult.UserData.State == DirectorySizeState.Unavailable && childResult.UserData.Bytes is null, "Reparse-Vorfahre akzeptiert");
+            return true;
+        } finally { Directory.Delete(link); }
+    });
     await Run("Testdaten bleiben unverändert", () => {
         Check(hashBefore.SequenceEqual(SHA256.HashData(File.ReadAllBytes(settings))), "Quelldatei verändert");
         return Task.CompletedTask;
@@ -108,8 +172,9 @@ finally
 {
     if (Directory.Exists(testRoot)) Directory.Delete(testRoot, recursive: true);
 }
-Console.WriteLine(failed == 0 ? "Alle Tests bestanden." : $"{failed} Test(s) fehlgeschlagen.");
+Console.WriteLine(failed == 0 ? $"Alle ausgeführten Tests bestanden; {skipped} übersprungen." : $"{failed} Test(s) fehlgeschlagen; {skipped} übersprungen.");
 return failed == 0 ? 0 : 1;
+
 
 
 

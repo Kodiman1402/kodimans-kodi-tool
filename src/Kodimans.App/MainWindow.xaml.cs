@@ -1,4 +1,5 @@
-using System;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 
 namespace Kodimans.App;
@@ -6,15 +7,70 @@ namespace Kodimans.App;
 public partial class MainWindow : Window
 {
     private readonly ShellViewModel _viewModel = new();
+    private readonly ThemeSettings _themeSettings = new();
+    private readonly CancellationTokenSource _windowCancellation = new();
+    private AppTheme _theme = AppTheme.Dark;
 
     public MainWindow()
     {
         InitializeComponent();
         DataContext = _viewModel;
+        ThemeButton.IsEnabled = false;
+        Loaded += OnLoaded;
+    }
+
+    private async void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= OnLoaded;
+        try
+        {
+            _theme = await _themeSettings.LoadAsync(_windowCancellation.Token);
+            SetTheme(_theme);
+        }
+        catch (OperationCanceledException) when (_windowCancellation.IsCancellationRequested) { return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            SetTheme(AppTheme.Dark);
+            ThemeStatus.Text = "Einstellungen konnten nicht gelesen werden; dunkles Design ist aktiv.";
+        }
+        finally
+        {
+            if (!_windowCancellation.IsCancellationRequested) ThemeButton.IsEnabled = true;
+        }
+    }
+
+    private async void ToggleTheme_Click(object sender, RoutedEventArgs e)
+    {
+        ThemeButton.IsEnabled = false;
+        var selected = _theme == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark;
+        SetTheme(selected);
+        ThemeStatus.Text = "Darstellung wird gespeichert …";
+        try
+        {
+            await _themeSettings.SaveAsync(selected, _windowCancellation.Token);
+            ThemeStatus.Text = "Darstellung gespeichert.";
+        }
+        catch (OperationCanceledException) when (_windowCancellation.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ThemeStatus.Text = "Darstellung aktiv, konnte aber nicht gespeichert werden.";
+        }
+        finally
+        {
+            if (!_windowCancellation.IsCancellationRequested) ThemeButton.IsEnabled = true;
+        }
+    }
+
+    private void SetTheme(AppTheme theme)
+    {
+        _theme = theme;
+        ThemeSettings.Apply(Resources, theme);
+        ThemeButton.Content = theme == AppTheme.Dark ? "Helles Design aktivieren" : "Dunkles Design aktivieren";
     }
 
     protected override void OnClosed(EventArgs e)
     {
+        _windowCancellation.Cancel();
         _viewModel.CancelScan();
         base.OnClosed(e);
     }

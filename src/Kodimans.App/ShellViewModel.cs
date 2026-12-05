@@ -15,6 +15,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private bool _isScanning;
     private string _scanStatus = "Noch nicht geprüft.";
     private string _scanResults = "";
+    private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
 
     public ShellViewModel() : this(new KodiInstallationDetector()) { }
 
@@ -27,6 +28,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ScanCommand = new Command(async () => await ScanAsync(null), () => !IsScanning);
         SelectFolderCommand = new Command(async () => await SelectFolderAndScanAsync(), () => !IsScanning);
         CancelScanCommand = new Command(CancelScan, () => IsScanning && _scanCancellation is { IsCancellationRequested: false });
+        AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Count > 0);
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -35,6 +37,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand ScanCommand { get; }
     public ICommand SelectFolderCommand { get; }
     public ICommand CancelScanCommand { get; }
+    public ICommand AnalyzeSizesCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
@@ -78,12 +81,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         using var cancellation = new CancellationTokenSource();
         _scanCancellation = cancellation;
         IsScanning = true;
+        _installations = Array.Empty<KodiInstallation>();
         ScanResults = "";
         ScanStatus = "Prüfung läuft …";
         try
         {
             var result = await _detector.DetectAsync(folder is null ? null : new[] { folder }, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
+            _installations = result.Installations;
             var lines = result.Installations.Select(FormatInstallation).ToList();
             lines.AddRange(result.Installations.Where(x => !string.IsNullOrEmpty(x.AssociationNote)).Select(x => $"Zuordnung {x.UserDataDirectory}: {x.AssociationNote}"));
             lines.AddRange(result.Issues.Select(x => $"Hinweis: {x.Path} – {x.Message}"));
@@ -112,6 +117,41 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
     }
 
+    private async Task AnalyzeSizesAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanStatus = "Größenanalyse läuft …";
+        try
+        {
+            var lines = new List<string> { "Logische Dateigrößen; Kategorien können sich überschneiden." };
+            var analyzer = new KodiDirectorySizeAnalyzer();
+            foreach (var installation in _installations)
+            {
+                var sizes = await analyzer.AnalyzeAsync(installation, cancellation.Token);
+                lines.Add($"{installation.UserDataDirectory}\n{FormatSize("Benutzerdaten", sizes.UserData)}\n{FormatSize("Add-ons", sizes.Addons)}\n{FormatSize("Thumbnails", sizes.Thumbnails)}");
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults += "\n\n" + string.Join("\n\n", lines);
+            ScanStatus = "Größenanalyse abgeschlossen; Teilresultate sind gekennzeichnet.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "Größenanalyse abgebrochen; keine Größen übernommen."; }
+        catch (Exception)
+        { ScanStatus = "Größenanalyse fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
+    }
+
+    private static string FormatSize(string label, DirectorySizeResult result)
+    {
+        var state = result.State switch { DirectorySizeState.Complete => "vollständig", DirectorySizeState.Partial => "teilweise", _ => "nicht verfügbar" };
+        var size = result.Bytes is long bytes ? $"{bytes:N0} Bytes" : "nicht ermittelt";
+        var notes = result.Notices.Count > 0 ? " – " + string.Join(" ", result.Notices) : "";
+        return $"{label}: {size} ({state}; {result.FilesCounted} Dateien; {result.SkippedEntries} ausgelassen){notes}";
+    }
+
     private static string FormatInstallation(KodiInstallation installation)
     {
         var process = installation.ProcessStatus switch
@@ -126,12 +166,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             ? "keine Änderungsdaten ermittelt"
             : string.Join(", ", installation.ConfigurationModifiedUtc.Select(pair => $"{pair.Key}: {pair.Value.ToLocalTime():g}"));
         return $"{installation.Kind} | Version: {installation.Version ?? "unbekannt"}\n" +
+            $"Erkennung: {installation.VerificationNote}\n" +
             $"Programm: {installation.InstallationDirectory ?? "nicht nachgewiesen"}\n" +
             $"Benutzerdaten: {installation.UserDataDirectory}\n" +
-            $"Add-ons: {installation.AddonsDirectory ?? "nicht gefunden"}\n" +
-            $"Datenbanken: {installation.DatabaseDirectory ?? "nicht gefunden"}\n" +
-            $"Thumbnails: {installation.ThumbnailsDirectory ?? "nicht gefunden"}\n" +
-            $"Logs: {(installation.LogFiles.Count == 0 ? "nicht gefunden" : string.Join(", ", installation.LogFiles))}\n" +
+            $"Add-ons: {installation.AddonsDirectory ?? "nicht nachgewiesen"}\n" +
+            $"Datenbanken: {installation.DatabaseDirectory ?? "nicht nachgewiesen"}\n" +
+            $"Thumbnails: {installation.ThumbnailsDirectory ?? "nicht nachgewiesen"}\n" +
+            $"Logs: {(installation.LogFiles.Count == 0 ? "nicht nachgewiesen" : string.Join(", ", installation.LogFiles))}\n" +
             $"Prozess: {process}. Das verwendete Benutzerprofil ist dadurch nicht nachgewiesen.\n" +
             $"Freier Speicher des Laufwerks: {free}\nKonfigurationsdateien, letzte Änderung (lokale Zeit): {modified}";
     }
@@ -158,5 +199,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         public void Execute(object? parameter) => action();
     }
 }
+
+
 
 
