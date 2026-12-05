@@ -13,6 +13,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiSizeAnalyzer _sizeAnalyzer;
     private readonly ILocalKodiProfileAnalyzer _profileAnalyzer;
     private readonly ILocalKodiConfigurationAnalyzer _configurationAnalyzer;
+    private readonly ILocalKodiAddonInventoryAnalyzer _addonAnalyzer;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -21,12 +22,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private string _scanBaseResults = "";
     private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
 
-    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null)
     {
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
         _sizeAnalyzer = sizeAnalyzer ?? throw new ArgumentNullException(nameof(sizeAnalyzer));
         _profileAnalyzer = profileAnalyzer ?? throw new ArgumentNullException(nameof(profileAnalyzer));
         _configurationAnalyzer = configurationAnalyzer ?? new LocalKodiConfigurationAnalyzer(new KodiConfigurationSyntaxAnalyzer());
+        _addonAnalyzer = addonAnalyzer ?? new LocalKodiAddonInventoryAnalyzer(new KodiAddonInventoryAnalyzer());
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowAboutCommand = new Command(() => SetPage("about"));
@@ -36,6 +38,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Count > 0);
         AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Count > 0);
         AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Count > 0);
+        AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Count > 0);
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -47,6 +50,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand AnalyzeSizesCommand { get; }
     public ICommand AnalyzeProfilesCommand { get; }
     public ICommand AnalyzeConfigurationCommand { get; }
+    public ICommand AnalyzeAddonsCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
@@ -128,6 +132,39 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             _scanCancellation = null;
             IsScanning = false;
         }
+    }
+
+    private async Task AnalyzeAddonsAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanResults = _scanBaseResults;
+        ScanStatus = "Add-on-Inventar wird gelesen …";
+        try
+        {
+            var lines = new List<string> { "Lokale Metadaten; Aktivierung und Vollständigkeit sind nicht durch Kodi bestätigt." };
+            foreach (var installation in _installations)
+            {
+                if (installation.AddonsDirectory is null)
+                { lines.Add($"{installation.UserDataDirectory}: Add-on-Verzeichnis nicht nachgewiesen."); continue; }
+                var result = await _addonAnalyzer.AnalyzeAsync(installation.AddonsDirectory, cancellation.Token);
+                var state = result.State switch { AddonInventoryState.Complete => "vollständig gelesen", AddonInventoryState.Partial => "teilweise gelesen", _ => "nicht verfügbar" };
+                lines.Add($"{installation.AddonsDirectory}: {state}; {result.Addons.Count} Add-ons, {result.Skipped} ausgelassen. " + string.Join(" ", result.Notices));
+                foreach (var addon in result.Addons.Take(200))
+                    lines.Add($"  {addon.Id} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
+                if (result.Addons.Count > 200) lines.Add("  Anzeige auf 200 Add-ons begrenzt.");
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanStatus = "Add-on-Inventar abgeschlossen; Einzelstatus beachten.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "Add-on-Inventar abgebrochen; keine Ergebnisse übernommen."; }
+        catch (Exception)
+        { ScanStatus = "Add-on-Inventar fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
     }
 
     private async Task AnalyzeConfigurationAsync()

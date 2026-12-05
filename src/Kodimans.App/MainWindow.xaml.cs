@@ -67,7 +67,7 @@ public partial class MainWindow : Window
     {
         _theme = theme;
         ThemeSettings.Apply(Resources, theme);
-        ThemeButton.Content = theme == AppTheme.Dark ? "Helles Design aktivieren" : "Dunkles Design aktivieren";
+        ThemeButton.Content = theme == AppTheme.Dark ? "Heller Modus" : "Dunkler Modus";
     }
 
     protected override void OnClosed(EventArgs e)

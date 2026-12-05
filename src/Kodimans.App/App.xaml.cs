@@ -13,7 +13,8 @@ public partial class App : Application
         var sizes = new LocalKodiSizeAnalyzer(new KodiDirectorySizeAnalyzer());
         var profiles = new LocalKodiProfileAnalyzer(new KodiProfileAnalyzer());
         var config = new LocalKodiConfigurationAnalyzer(new KodiConfigurationSyntaxAnalyzer());
-        var viewModel = new ShellViewModel(detector, sizes, profiles, config);
+        var addons = new LocalKodiAddonInventoryAnalyzer(new KodiAddonInventoryAnalyzer());
+        var viewModel = new ShellViewModel(detector, sizes, profiles, config, addons);
         var window = new MainWindow(viewModel, new ThemeSettings());
         MainWindow = window;
         window.Show();

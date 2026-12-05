@@ -21,7 +21,9 @@ KodiDirectorySizes Sizes(long bytes) => new(Size(bytes), Size(0), Size(0));
 var detector = new Detector();
 var sizes = new SizeAnalyzer();
 var profiles = new ProfileAnalyzer();
-ShellViewModel Fresh() => new(detector, sizes, profiles);
+var configuration = new ConfigurationAnalyzer();
+var addons = new AddonAnalyzer();
+ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
 
  tests.Add(("Scan zeigt injiziertes Ergebnis und aktiviert Folgeaktionen", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
@@ -65,6 +67,25 @@ ShellViewModel Fresh() => new(detector, sizes, profiles);
     vm.AnalyzeProfilesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("3: Testprofil") && vm.ScanResults.Contains("verfügbar"), "Profil fehlt");
 }));
+ tests.Add(("XML-Prüfung zeigt Einzelstatus und ersetzt alte Ergebnisse", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Invalid, "XML ungültig") });
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("sources.xml") && vm.ScanResults.Contains("XML ungültig"), "Einzelstatus fehlt");
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("Syntax gültig") && !vm.ScanResults.Contains("XML ungültig"), "Alte Prüfung blieb sichtbar");
+}));
+ tests.Add(("Add-on-Inventar zeigt begrenzte Metadaten", async () => {
+    var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
+        new[] { new KodiAddonInfo("plugin.video.example", "1.0", Array.Empty<KodiAddonDependency>()) }, 0, Array.Empty<string>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("plugin.video.example") && vm.ScanResults.Contains("1.0"), "Inventar fehlt");
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -88,5 +109,15 @@ sealed class ProfileAnalyzer : ILocalKodiProfileAnalyzer
 {
     public Func<string, CancellationToken, Task<KodiProfileAnalysis>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
     public Task<KodiProfileAnalysis> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
+}
+sealed class ConfigurationAnalyzer : ILocalKodiConfigurationAnalyzer
+{
+    public Func<string, CancellationToken, Task<IReadOnlyList<KodiXmlSyntaxResult>>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
+    public Task<IReadOnlyList<KodiXmlSyntaxResult>> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
+}
+sealed class AddonAnalyzer : ILocalKodiAddonInventoryAnalyzer
+{
+    public Func<string, CancellationToken, Task<KodiAddonInventory>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
+    public Task<KodiAddonInventory> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
 }
 

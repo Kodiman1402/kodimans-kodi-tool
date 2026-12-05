@@ -46,6 +46,54 @@ try
     var absent = Path.Combine(testRoot, "absent");
     var hashBefore = SHA256.HashData(File.ReadAllBytes(settings));
 
+    var addonAnalyzer = new KodiAddonInventoryAnalyzer();
+    await Run("Add-ons: Pflicht- und optionale Abhängigkeiten", async () => {
+        var root = Dir("addon-valid");
+        var path = Path.Combine(root, "plugin.example", "addon.xml");
+        FileAt(path, "<addon id=\"plugin.example\" version=\"1.2.3\"><requires><import addon=\"xbmc.python\" version=\"3.0.0\"/><import addon=\"script.optional\" optional=\"true\"/></requires><extension point=\"example\"><import addon=\"not.a.dependency\"/></extension></addon>");
+        var before = SHA256.HashData(File.ReadAllBytes(path));
+        var result = await addonAnalyzer.AnalyzeAsync(root);
+        var addon = result.Addons.Single();
+        Check(result.State == AddonInventoryState.Complete && addon.Id == "plugin.example" && addon.Version == "1.2.3", "Add-on-Metadaten falsch");
+        Check(addon.Dependencies.Count == 2, "Falsche Anzahl Abhängigkeiten oder Import außerhalb requires erfasst");
+        Check(addon.Dependencies.Any(x => x.Id == "xbmc.python" && x.MinimumVersion == "3.0.0" && !x.Optional), "Pflichtabhängigkeit falsch");
+        Check(addon.Dependencies.Any(x => x.Id == "script.optional" && x.MinimumVersion is null && x.Optional), "Optionale Abhängigkeit falsch");
+        Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))), "Manifest verändert");
+    });
+    await Run("Add-ons: fehlerhaftes XML und Geheimnis", async () => {
+        var root = Dir("addon-invalid");
+        FileAt(Path.Combine(root, "bad", "addon.xml"), "<addon id=\"plugin.bad\"><secret>secret-addon-password</addon>");
+        var result = await addonAnalyzer.AnalyzeAsync(root);
+        Check(result.State == AddonInventoryState.Partial && result.Skipped > 0 && result.Addons.Count == 0, "Ungültiges Manifest nicht als unvollständig markiert");
+        Check(!System.Text.Json.JsonSerializer.Serialize(result).Contains("secret-addon-password"), "Geheimnis ausgegeben");
+    });
+    await Run("Add-ons: DTD und externe Entitäten verboten", async () => {
+        var root = Dir("addon-xxe");
+        var secretPath = Path.Combine(testRoot, "addon-external-secret.txt");
+        FileAt(secretPath, "secret-addon-xxe");
+        var uri = new Uri(secretPath).AbsoluteUri;
+        FileAt(Path.Combine(root, "bad", "addon.xml"), $"<!DOCTYPE addon [<!ENTITY ext SYSTEM \"{uri}\">]><addon id=\"plugin.bad\">&ext;</addon>");
+        var result = await addonAnalyzer.AnalyzeAsync(root);
+        var serialized = System.Text.Json.JsonSerializer.Serialize(result);
+        Check(result.State == AddonInventoryState.Partial && result.Skipped > 0 && result.Addons.Count == 0, "DTD/XXE akzeptiert");
+        Check(!serialized.Contains("secret-addon-xxe") && !serialized.Contains(uri), "Externe Daten oder Pfad ausgegeben");
+    });
+    await Run("Add-ons: Größenlimit", async () => {
+        var root = Dir("addon-large");
+        FileAt(Path.Combine(root, "large", "addon.xml"), "<addon id=\"plugin.large\">" + new string('x', 1024 * 1024) + "</addon>");
+        var result = await addonAnalyzer.AnalyzeAsync(root);
+        Check(result.State == AddonInventoryState.Partial && result.Skipped > 0 && result.Addons.Count == 0, "Überdimensioniertes Manifest akzeptiert");
+    });
+    await Run("Add-ons: fehlender Pfad", async () => {
+        var result = await addonAnalyzer.AnalyzeAsync(Path.Combine(testRoot, "addon-absent"));
+        Check(result.State == AddonInventoryState.Unavailable && result.Addons.Count == 0, "Fehlender Pfad falsch bewertet");
+    });
+    await Run("Add-ons: vorzeitiger Abbruch", async () => {
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        try { await addonAnalyzer.AnalyzeAsync(Dir("addon-cancel"), cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
+
     var profileAnalyzer = new KodiProfileAnalyzer();
     await Run("Profile: gültige Einträge ohne sensible Felder", async () => {
         var root = Dir("profile-valid");

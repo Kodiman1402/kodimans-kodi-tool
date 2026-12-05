@@ -10,3 +10,4 @@
 - Erkennung des Kodi-Store-Datenpfads, dauerhafte Theme-Tests und Korrektur veralteter Größenresultate ergänzt; Explorer gegen portable Kodi-Testinstallation interaktiv geprüft.
 - Austauschbare lokale Dienste und explizite, XML-sichere Profilübersicht integriert; Theme-Abbruch und Zustand nach Ordnerdialogfehler korrigiert.
 - Lesende XML-Syntaxprüfung im Explorer und App-Diensttests ergänzt; Profilparser gegen verschachtelte Sperrdaten gehärtet.
+- Lokales Add-on-Inventar mit begrenztem XML-Parser, UI-Verbesserungen und zusätzlichen Tests ergänzt; Profil-/XML-Prüfung vom UI-Thread entkoppelt.

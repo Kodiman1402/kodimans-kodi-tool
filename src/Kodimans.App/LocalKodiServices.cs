@@ -24,10 +24,21 @@ public interface ILocalKodiConfigurationAnalyzer
     Task<IReadOnlyList<KodiXmlSyntaxResult>> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken);
 }
 
+public interface ILocalKodiAddonInventoryAnalyzer
+{
+    Task<KodiAddonInventory> AnalyzeAsync(string directory, CancellationToken cancellationToken);
+}
+
+internal sealed class LocalKodiAddonInventoryAnalyzer(KodiAddonInventoryAnalyzer analyzer) : ILocalKodiAddonInventoryAnalyzer
+{
+    public Task<KodiAddonInventory> AnalyzeAsync(string directory, CancellationToken cancellationToken) =>
+        analyzer.AnalyzeAsync(directory, cancellationToken);
+}
+
 internal sealed class LocalKodiConfigurationAnalyzer(KodiConfigurationSyntaxAnalyzer analyzer) : ILocalKodiConfigurationAnalyzer
 {
     public Task<IReadOnlyList<KodiXmlSyntaxResult>> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken) =>
-        analyzer.AnalyzeAsync(userDataDirectory, cancellationToken);
+        Task.Run(() => analyzer.AnalyzeAsync(userDataDirectory, cancellationToken), cancellationToken);
 }
 
 internal sealed class LocalKodiDetector(KodiInstallationDetector detector) : ILocalKodiDetector
@@ -45,5 +56,5 @@ internal sealed class LocalKodiSizeAnalyzer(KodiDirectorySizeAnalyzer analyzer) 
 internal sealed class LocalKodiProfileAnalyzer(KodiProfileAnalyzer analyzer) : ILocalKodiProfileAnalyzer
 {
     public Task<KodiProfileAnalysis> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken) =>
-        analyzer.AnalyzeAsync(userDataDirectory, cancellationToken);
+        Task.Run(() => analyzer.AnalyzeAsync(userDataDirectory, cancellationToken), cancellationToken);
 }
