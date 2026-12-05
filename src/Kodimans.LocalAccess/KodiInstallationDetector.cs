@@ -128,6 +128,19 @@ public sealed class KodiInstallationDetector
             { issues.Add(new(defaultUserData, $"Prüfung nicht möglich: {ex.Message}")); }
         }
         DetectStoreData(found, seen, issues, processes, token);
+        foreach (var group in found.Where(x => x.Kind == KodiInstallationKind.Standard && x.UserDataDirectory is not null)
+                     .GroupBy(x => Path.TrimEndingDirectorySeparator(x.UserDataDirectory!), StringComparer.OrdinalIgnoreCase)
+                     .Where(x => x.Count() > 1))
+        {
+            issues.Add(new(group.Key, "Mehrere Standardprogramme könnten dasselbe Benutzerprofil verwenden; die Zuordnung ist nicht verifiziert."));
+        }
+        // A selected data directory can also be found through its program root.
+        // Keep distinct program installations, but do not report their same data root twice.
+        var associatedData = new HashSet<string>(found
+            .Where(x => x.Kind != KodiInstallationKind.UserDataOnly && x.UserDataDirectory is not null)
+            .Select(x => Path.TrimEndingDirectorySeparator(x.UserDataDirectory!)), StringComparer.OrdinalIgnoreCase);
+        found.RemoveAll(x => x.Kind == KodiInstallationKind.UserDataOnly && x.UserDataDirectory is not null &&
+            associatedData.Contains(Path.TrimEndingDirectorySeparator(x.UserDataDirectory)));
         return new(found.AsReadOnly(), issues.AsReadOnly());
     }
 

@@ -105,8 +105,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             var result = await _detector.DetectAsync(folder is null ? null : new[] { folder }, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             _installations = result.Installations;
-            var lines = result.Installations.Select(FormatInstallation).ToList();
-            lines.AddRange(result.Installations.Where(x => !string.IsNullOrEmpty(x.AssociationNote)).Select(x => $"Zuordnung {x.UserDataDirectory}: {x.AssociationNote}"));
+            var lines = result.Installations.Select((installation, index) =>
+                FormatInstallation(installation) + "\n" + LocalCapabilityPresenter.Describe(installation, index)).ToList();
+            lines.AddRange(result.Installations.Where(x => !string.IsNullOrEmpty(x.AssociationNote)).Select(x => $"Zuordnung {InstallationLabel(x)}: {x.AssociationNote}"));
             lines.AddRange(result.Issues.Select(x => $"Hinweis: {x.Path} – {x.Message}"));
             ScanResults = string.Join("\n\n", lines);
             _scanBaseResults = ScanResults;
@@ -145,10 +146,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         try
         {
             var lines = new List<string> { "Nur lokales Benutzer-Add-on-Verzeichnis; Kodi-System-Add-ons, Aktivierung und Kompatibilität sind nicht geprüft." };
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var installation in _installations)
             {
                 if (installation.AddonsDirectory is null)
-                { lines.Add($"{installation.UserDataDirectory}: Add-on-Verzeichnis nicht nachgewiesen."); continue; }
+                { lines.Add($"{InstallationLabel(installation)}: Add-on-Verzeichnis nicht nachgewiesen."); continue; }
+                if (!seenPaths.Add(installation.AddonsDirectory))
+                { lines.Add($"{InstallationLabel(installation)}: Gleiches Add-on-Verzeichnis bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var result = await _addonAnalyzer.AnalyzeAsync(installation.AddonsDirectory, cancellation.Token);
                 var state = result.State switch { AddonInventoryState.Complete => "ohne bekannte Auslassungen gelesen", AddonInventoryState.Partial => "teilweise gelesen", _ => "nicht verfügbar" };
                 lines.Add($"{installation.AddonsDirectory}: {state}; {result.Addons.Count} Add-ons, {result.Skipped} ausgelassen. " + string.Join(" ", result.Notices));
@@ -178,10 +182,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         try
         {
             var lines = new List<string> { "XML-Syntaxprüfung; Kodi-Inhalt und Bedeutung werden nicht geprüft." };
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var installation in _installations)
             {
                 if (installation.UserDataDirectory is null)
-                { lines.Add($"{installation.InstallationDirectory}: Benutzerprofil nicht nachgewiesen; XML-Prüfung nicht verfügbar."); continue; }
+                { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; XML-Prüfung nicht verfügbar."); continue; }
+                if (!seenPaths.Add(installation.UserDataDirectory))
+                { lines.Add($"{InstallationLabel(installation)}: Gleiches Benutzerprofil bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var results = await _configurationAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
                 lines.Add(installation.UserDataDirectory + "\n" + string.Join("\n", results.Select(x => $"{x.FileName}: {x.Message}")));
             }
@@ -207,10 +214,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         try
         {
             var lines = new List<string>();
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var installation in _installations)
             {
                 if (installation.UserDataDirectory is null)
-                { lines.Add($"{installation.InstallationDirectory}: Benutzerprofil nicht nachgewiesen; Profilanalyse nicht verfügbar."); continue; }
+                { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; Profilanalyse nicht verfügbar."); continue; }
+                if (!seenPaths.Add(installation.UserDataDirectory))
+                { lines.Add($"{InstallationLabel(installation)}: Gleiches Benutzerprofil bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var result = await _profileAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
                 var names = string.Join("\n", result.Profiles.Select(x => $"  {x.Id}: {x.Name}"));
                 var state = result.State switch { KodiProfileAnalysisState.Available => "verfügbar", KodiProfileAnalysisState.Partial => "teilweise", KodiProfileAnalysisState.Invalid => "ungültig", _ => "nicht verfügbar" };
@@ -239,8 +249,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         try
         {
             var lines = new List<string> { "Logische Dateigrößen; Kategorien können sich überschneiden." };
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var installation in _installations)
             {
+                if (installation.UserDataDirectory is null)
+                { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; Größenanalyse nicht verfügbar."); continue; }
+                var sizeKey = $"{installation.UserDataDirectory}\0{installation.AddonsDirectory}\0{installation.ThumbnailsDirectory}";
+                if (!seenPaths.Add(sizeKey))
+                { lines.Add($"{InstallationLabel(installation)}: Gleiche Verzeichnisse bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var sizes = await _sizeAnalyzer.AnalyzeAsync(installation, cancellation.Token);
                 lines.Add($"{installation.UserDataDirectory}\n{FormatSize("Benutzerdaten", sizes.UserData)}\n{FormatSize("Add-ons", sizes.Addons)}\n{FormatSize("Thumbnails", sizes.Thumbnails)}");
             }
@@ -262,6 +278,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         var notes = result.Notices.Count > 0 ? " – " + string.Join(" ", result.Notices) : "";
         return $"{label}: {size} ({state}; {result.FilesCounted} Dateien; {result.SkippedEntries} ausgelassen){notes}";
     }
+
+    private static string InstallationLabel(KodiInstallation installation) =>
+        installation.UserDataDirectory ?? installation.InstallationDirectory ?? "Unbekannter Eintrag";
 
     private static string FormatInstallation(KodiInstallation installation)
     {

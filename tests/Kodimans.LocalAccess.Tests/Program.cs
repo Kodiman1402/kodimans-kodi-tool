@@ -273,6 +273,75 @@ try
         var result = await detector.DetectAsync([portable, portable]);
         Check(result.Installations.Count(x => x.InstallationDirectory == portable) == 1, "Installation mehrfach ausgegeben");
     });
+    await Run("Mehrere portable Installationen bleiben getrennt", async () => {
+        var second = Dir("portable-second");
+        var secondData = Path.Combine(second, "portable_data", "userdata");
+        FileAt(Path.Combine(second, "kodi.exe"));
+        FileAt(Path.Combine(secondData, "profiles.xml"), "<profiles />");
+        var result = await detector.DetectAsync([portable, second]);
+        var firstItem = result.Installations.Single(x => x.InstallationDirectory == portable);
+        var secondItem = result.Installations.Single(x => x.InstallationDirectory == second);
+        Check(firstItem.Kind == KodiInstallationKind.Portable && secondItem.Kind == KodiInstallationKind.Portable, "Portable Installationen nicht erkannt");
+        Check(firstItem.UserDataDirectory == Path.Combine(data, "userdata") && secondItem.UserDataDirectory == secondData,
+            "Portable Profile verwechselt oder zusammengeführt");
+        Check(!string.Equals(firstItem.UserDataDirectory, secondItem.UserDataDirectory, StringComparison.OrdinalIgnoreCase), "Getrennte Profile identisch");
+    });
+    await Run("Zwei Standardprogramme mit demselben Profil bleiben getrennt", async () => {
+        var standardOne = Dir("standard-program-one");
+        var standardTwo = Dir("standard-program-two");
+        FileAt(Path.Combine(standardOne, "kodi.exe"));
+        FileAt(Path.Combine(standardTwo, "kodi.exe"));
+        var standardDetector = new KodiInstallationDetector([standardOne, standardTwo], globalData, "");
+        var result = await standardDetector.DetectAsync();
+        var profile = Path.Combine(globalData, "userdata");
+        var programs = result.Installations.Where(x => x.Kind == KodiInstallationKind.Standard &&
+            string.Equals(x.UserDataDirectory, profile, StringComparison.OrdinalIgnoreCase)).ToList();
+        Check(programs.Count == 2 && programs.Any(x => x.InstallationDirectory == standardOne) &&
+            programs.Any(x => x.InstallationDirectory == standardTwo), "Standardprogramme wurden zusammengeführt oder verloren");
+        Check(programs.All(x => !string.IsNullOrWhiteSpace(x.AssociationNote) && x.AssociationNote.Contains("nicht verifiziert")),
+            "Unbestätigte Profilzuordnung nicht bei beiden Programmen erläutert");
+        Check(result.Issues.Any(x => string.Equals(x.Path, profile, StringComparison.OrdinalIgnoreCase) &&
+            x.Message.Contains("Mehrere Standardprogramme") && x.Message.Contains("nicht verifiziert")),
+            "Mehrdeutige Zuordnung nicht gemeldet");
+    });
+    await Run("Gleiches Datenprofil über mehrere Pfade nur einmal", async () => {
+        var result = await detector.DetectAsync([dataOnly, Path.Combine(dataOnly, "userdata"), dataOnly]);
+        var matches = result.Installations.Where(x => string.Equals(x.UserDataDirectory, Path.Combine(dataOnly, "userdata"), StringComparison.OrdinalIgnoreCase)).ToList();
+        Check(matches.Count == 1 && matches[0].Kind == KodiInstallationKind.UserDataOnly, "Gleiches Profil mehrfach oder falsch ausgewiesen");
+        Check(matches[0].InstallationDirectory is null && matches[0].ProcessStatus == KodiProcessStatus.Unknown, "Nicht nachgewiesene Zuordnung oder Prozessstatus behauptet");
+    });
+    await Run("Portables Profil und Programm in beiden Reihenfolgen dedupliziert", async () => {
+        foreach (var selection in new[] {
+            new[] { portable, data, Path.Combine(data, "userdata") },
+            new[] { Path.Combine(data, "userdata"), data, portable }
+        }) {
+            var result = await detector.DetectAsync(selection);
+            var matches = result.Installations.Where(x => string.Equals(x.UserDataDirectory, Path.Combine(data, "userdata"), StringComparison.OrdinalIgnoreCase)).ToList();
+            Check(matches.Count == 1, "Portables Profil bei gemischter Auswahl mehrfach ausgegeben");
+            Check(matches[0].Kind == KodiInstallationKind.Portable && matches[0].InstallationDirectory == portable,
+                "Spezifischer Portable-Nachweis nicht beibehalten");
+        }
+    });
+    await Run("Fehlende portable Profildaten bleiben unbekannt", async () => {
+        var incomplete = Dir("portable-without-profile");
+        FileAt(Path.Combine(incomplete, "kodi.exe"));
+        Directory.CreateDirectory(Path.Combine(incomplete, "portable_data"));
+        var result = await detector.DetectAsync([incomplete]);
+        var item = result.Installations.Single(x => x.InstallationDirectory == incomplete);
+        Check(item.Kind == KodiInstallationKind.InstallationOnly && item.UserDataDirectory is null, "Leeres portable_data als Profil behauptet");
+        Check(item.AddonsDirectory is null && item.DatabaseDirectory is null && item.ThumbnailsDirectory is null && item.LogFiles.Count == 0, "Nicht belegte Datenpfade ausgegeben");
+        Check(!string.IsNullOrWhiteSpace(item.AssociationNote), "Unbekanntes Profil nicht erläutert");
+        Check(result.Installations.Any(x => x.Kind == KodiInstallationKind.UserDataOnly && x.InstallationDirectory is null && x.UserDataDirectory == Path.Combine(globalData, "userdata")), "Separates Standardprofil nicht getrennt ausgewiesen");
+    });
+    await Run("Keine rekursive Suche außerhalb ausgewählter Verzeichnisse", async () => {
+        var parent = Dir("unselected-parent");
+        var nested = Path.Combine(parent, "nested-kodi");
+        FileAt(Path.Combine(nested, "kodi.exe"));
+        FileAt(Path.Combine(nested, "portable_data", "userdata", "guisettings.xml"), "<settings />");
+        var result = await detector.DetectAsync([parent]);
+        Check(!result.Installations.Any(x => string.Equals(x.InstallationDirectory, nested, StringComparison.OrdinalIgnoreCase)), "Nicht ausgewähltes Unterverzeichnis rekursiv durchsucht");
+        Check(result.Issues.Any(x => x.Path == parent), "Nicht erkannter Auswahlpfad nicht gemeldet");
+    });
     var packageName = "XBMCFoundation.Kodi_4n2hpmxwrvr6p";
     string StoreData(string packages, string name) => Path.Combine(packages, name, "LocalCache", "Roaming", "Kodi");
     var storePackages = Dir("store-packages");

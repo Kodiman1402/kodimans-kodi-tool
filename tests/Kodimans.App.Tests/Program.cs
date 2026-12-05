@@ -42,6 +42,21 @@ ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
     Check(vm.ScanResults.Contains("Benutzerdaten: nicht nachgewiesen"), "Profilstatus fehlt");
     Check(!vm.AnalyzeSizesCommand.CanExecute(null) && !vm.AnalyzeProfilesCommand.CanExecute(null) && !vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.AnalyzeAddonsCommand.CanExecute(null), "Aktion ohne Datenpfad verfügbar");
 }));
+ tests.Add(("Fähigkeiten unterscheiden Metadaten von ungeprüftem Zugriff", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("Versionsmetadaten: nachgewiesen") && vm.ScanResults.Contains("Lokaler Profilzugriff: nicht geprüft"), "Lokale Nachweise falsch dargestellt");
+    Check(vm.ScanResults.Contains("JSON-RPC: nicht geprüft") && vm.ScanResults.Contains("Sicherung durch diese App: nicht verfügbar"), "Ungeprüfte Funktionen oder Entwicklungsstand falsch dargestellt");
+}));
+ tests.Add(("Gemeinsame Profile werden bei Folgeanalyse nur einmal gelesen", async () => {
+    var other = installation with { InstallationDirectory = @"C:\synthetic\other" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { installation, other }, Array.Empty<KodiDetectionIssue>()));
+    var calls = 0; sizes.Run = (_, _) => { calls++; return Task.FromResult(Sizes(42)); };
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains(@"C:\synthetic\other") && vm.ScanResults.Contains(@"C:\synthetic\Kodi"), "Programme nicht getrennt dargestellt");
+    vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(calls == 1 && vm.ScanResults.Contains("Gleiche Verzeichnisse bereits einmal geprüft"), "Gemeinsames Profil mehrfach analysiert");
+}));
  tests.Add(("Erneute Größenanalyse ersetzt alte Werte", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);

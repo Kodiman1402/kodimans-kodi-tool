@@ -10,5 +10,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kodimans.LocalAccess\Kodimans.LocalAccess.csproj" />
+    <ProjectReference Include="..\Kodimans.Core\Kodimans.Core.csproj" />
   </ItemGroup>
 </Project>
