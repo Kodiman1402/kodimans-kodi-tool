@@ -6,13 +6,15 @@ namespace Kodimans.App;
 
 public partial class MainWindow : Window
 {
-    private readonly ShellViewModel _viewModel = new();
-    private readonly ThemeSettings _themeSettings = new();
+    private readonly ShellViewModel _viewModel;
+    private readonly IThemeSettings _themeSettings;
     private readonly CancellationTokenSource _windowCancellation = new();
     private AppTheme _theme = AppTheme.Dark;
 
-    public MainWindow()
+    internal MainWindow(ShellViewModel viewModel, IThemeSettings themeSettings)
     {
+        _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        _themeSettings = themeSettings ?? throw new ArgumentNullException(nameof(themeSettings));
         InitializeComponent();
         DataContext = _viewModel;
         ThemeButton.IsEnabled = false;

@@ -8,3 +8,4 @@
 - Explorer um Abbruch, Status, direkte userdata-Auswahl und lesende Metadaten ergänzt; WPF-Startfehler behoben. Gerätebezogene Fähigkeitsgrundlage hinzugefügt.
 - Explizite Größenanalyse, Hell-/Dunkelmodus und verbesserte Hinweise auf Erkennungs- und Zugriffsgrenzen ergänzt.
 - Erkennung des Kodi-Store-Datenpfads, dauerhafte Theme-Tests und Korrektur veralteter Größenresultate ergänzt; Explorer gegen portable Kodi-Testinstallation interaktiv geprüft.
+- Austauschbare lokale Dienste und explizite, XML-sichere Profilübersicht integriert; Theme-Abbruch und Zustand nach Ordnerdialogfehler korrigiert.

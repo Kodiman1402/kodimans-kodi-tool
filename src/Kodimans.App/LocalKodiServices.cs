@@ -1,0 +1,38 @@
+using Kodimans.LocalAccess;
+
+namespace Kodimans.App;
+
+/// <summary>Read-only detection of Kodi installations.</summary>
+public interface ILocalKodiDetector
+{
+    Task<KodiDetectionResult> DetectAsync(IEnumerable<string>? roots, CancellationToken cancellationToken);
+}
+
+/// <summary>Read-only measurement, explicitly requested by the user.</summary>
+public interface ILocalKodiSizeAnalyzer
+{
+    Task<KodiDirectorySizes> AnalyzeAsync(KodiInstallation installation, CancellationToken cancellationToken);
+}
+
+public interface ILocalKodiProfileAnalyzer
+{
+    Task<KodiProfileAnalysis> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken);
+}
+
+internal sealed class LocalKodiDetector(KodiInstallationDetector detector) : ILocalKodiDetector
+{
+    public Task<KodiDetectionResult> DetectAsync(IEnumerable<string>? roots, CancellationToken cancellationToken) =>
+        detector.DetectAsync(roots, cancellationToken);
+}
+
+internal sealed class LocalKodiSizeAnalyzer(KodiDirectorySizeAnalyzer analyzer) : ILocalKodiSizeAnalyzer
+{
+    public Task<KodiDirectorySizes> AnalyzeAsync(KodiInstallation installation, CancellationToken cancellationToken) =>
+        analyzer.AnalyzeAsync(installation, cancellationToken);
+}
+
+internal sealed class LocalKodiProfileAnalyzer(KodiProfileAnalyzer analyzer) : ILocalKodiProfileAnalyzer
+{
+    public Task<KodiProfileAnalysis> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken) =>
+        analyzer.AnalyzeAsync(userDataDirectory, cancellationToken);
+}

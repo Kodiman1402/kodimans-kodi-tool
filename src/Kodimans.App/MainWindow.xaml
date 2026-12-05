@@ -46,6 +46,7 @@
                         <Button Content="Bekannte Orte prüfen" Command="{Binding ScanCommand}" Margin="0,0,10,0"/>
                         <Button Content="Ordner auswählen und prüfen" Command="{Binding SelectFolderCommand}" Margin="0,0,10,0"/>
                         <Button Content="Größen analysieren" Command="{Binding AnalyzeSizesCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Profile anzeigen" Command="{Binding AnalyzeProfilesCommand}" Margin="0,0,10,0"/>
                         <Button Content="Prüfung abbrechen" Command="{Binding CancelScanCommand}"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding ScanStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Status der lokalen Prüfung" Margin="0,12,0,0" TextWrapping="Wrap"/>

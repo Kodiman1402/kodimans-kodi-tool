@@ -9,7 +9,9 @@ namespace Kodimans.App;
 
 public sealed class ShellViewModel : INotifyPropertyChanged
 {
-    private readonly KodiInstallationDetector _detector;
+    private readonly ILocalKodiDetector _detector;
+    private readonly ILocalKodiSizeAnalyzer _sizeAnalyzer;
+    private readonly ILocalKodiProfileAnalyzer _profileAnalyzer;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -18,11 +20,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private string _scanBaseResults = "";
     private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
 
-    public ShellViewModel() : this(new KodiInstallationDetector()) { }
-
-    public ShellViewModel(KodiInstallationDetector detector)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer)
     {
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
+        _sizeAnalyzer = sizeAnalyzer ?? throw new ArgumentNullException(nameof(sizeAnalyzer));
+        _profileAnalyzer = profileAnalyzer ?? throw new ArgumentNullException(nameof(profileAnalyzer));
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowAboutCommand = new Command(() => SetPage("about"));
@@ -30,6 +32,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         SelectFolderCommand = new Command(async () => await SelectFolderAndScanAsync(), () => !IsScanning);
         CancelScanCommand = new Command(CancelScan, () => IsScanning && _scanCancellation is { IsCancellationRequested: false });
         AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Count > 0);
+        AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Count > 0);
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -39,6 +42,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand SelectFolderCommand { get; }
     public ICommand CancelScanCommand { get; }
     public ICommand AnalyzeSizesCommand { get; }
+    public ICommand AnalyzeProfilesCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
@@ -48,7 +52,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", _ => "Entwicklung läuft" };
     public string SectionText => _page switch {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
-        "explorer" => "Prüft bekannte Standardorte und auf Wunsch einen ausgewählten Ordner. Es werden nur Dateinamen und Metadaten gelesen; Konfigurationsinhalte werden nicht angezeigt.",
+        "explorer" => "Prüft bekannte Standardorte und auf Wunsch einen ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft." };
     public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
     public string DetailText => _page == "about"
@@ -66,11 +70,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
+            ResetScanState();
             ScanStatus = "Ordnerauswahl fehlgeschlagen.";
             ScanResults = ex.Message;
         }
         catch (Exception)
         {
+            ResetScanState();
             ScanStatus = "Ordnerauswahl unerwartet fehlgeschlagen.";
             ScanResults = "Bitte versuche es erneut.";
         }
@@ -120,6 +126,36 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
     }
 
+    private async Task AnalyzeProfilesAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanResults = _scanBaseResults;
+        ScanStatus = "Profilanalyse läuft …";
+        try
+        {
+            var lines = new List<string>();
+            foreach (var installation in _installations)
+            {
+                var result = await _profileAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
+                var names = string.Join("\n", result.Profiles.Select(x => $"  {x.Id}: {x.Name}"));
+                var state = result.State switch { KodiProfileAnalysisState.Available => "verfügbar", KodiProfileAnalysisState.Partial => "teilweise", KodiProfileAnalysisState.Invalid => "ungültig", _ => "nicht verfügbar" };
+                lines.Add($"Profile für {installation.UserDataDirectory}: {state}\n{result.Message}" +
+                    (names.Length == 0 ? "" : "\n" + names));
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
+            ScanStatus = "Profilanalyse abgeschlossen; nicht verfügbare und teilweise Ergebnisse sind gekennzeichnet.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "Profilanalyse abgebrochen; keine Profile übernommen."; }
+        catch (Exception)
+        { ScanStatus = "Profilanalyse fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
+    }
+
     private async Task AnalyzeSizesAsync()
     {
         if (IsScanning || _installations.Count == 0) return;
@@ -131,10 +167,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         try
         {
             var lines = new List<string> { "Logische Dateigrößen; Kategorien können sich überschneiden." };
-            var analyzer = new KodiDirectorySizeAnalyzer();
             foreach (var installation in _installations)
             {
-                var sizes = await analyzer.AnalyzeAsync(installation, cancellation.Token);
+                var sizes = await _sizeAnalyzer.AnalyzeAsync(installation, cancellation.Token);
                 lines.Add($"{installation.UserDataDirectory}\n{FormatSize("Benutzerdaten", sizes.UserData)}\n{FormatSize("Add-ons", sizes.Addons)}\n{FormatSize("Thumbnails", sizes.Thumbnails)}");
             }
             cancellation.Token.ThrowIfCancellationRequested();
@@ -185,6 +220,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         if (_scanCancellation is not { IsCancellationRequested: false } cancellation) return;
         cancellation.Cancel();
         ScanStatus = "Abbruch angefordert …";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ResetScanState()
+    {
+        _installations = Array.Empty<KodiInstallation>();
+        _scanBaseResults = "";
         CommandManager.InvalidateRequerySuggested();
     }
 

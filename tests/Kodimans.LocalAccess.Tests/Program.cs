@@ -46,6 +46,57 @@ try
     var absent = Path.Combine(testRoot, "absent");
     var hashBefore = SHA256.HashData(File.ReadAllBytes(settings));
 
+    var profileAnalyzer = new KodiProfileAnalyzer();
+    await Run("Profile: gültige Einträge ohne sensible Felder", async () => {
+        var root = Dir("profile-valid");
+        var path = Path.Combine(root, "profiles.xml");
+        FileAt(path, "<profiles><profile><id>0</id><name>Master</name><directory>secret-test-path</directory><lockcode>secret-test-password</lockcode></profile><profile><id>7</id><name>Familie</name></profile></profiles>");
+        var before = SHA256.HashData(File.ReadAllBytes(path));
+        var result = await profileAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiProfileAnalysisState.Available && result.Profiles.Count == 2, "Gültige Profile nicht vollständig erkannt");
+        Check(result.Profiles[0].Id == 0 && result.Profiles[0].Name == "Master" && result.Profiles[1].Id == 7, "Profilinformationen falsch");
+        var serialized = System.Text.Json.JsonSerializer.Serialize(result);
+        Check(!serialized.Contains("secret-test-password") && !serialized.Contains("secret-test-path"), "Sensible Profilinformationen ausgegeben");
+        Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))), "Profilquelldatei verändert");
+    });
+    await Run("Profile: ungültige Einträge bleiben unvollständig", async () => {
+        var root = Dir("profile-partial");
+        FileAt(Path.Combine(root, "profiles.xml"), "<profiles><profile><id>0</id><name>Master</name></profile><profile><id>0</id><name>Duplikat</name></profile><profile><id>n/a</id><name>Fehler</name></profile></profiles>");
+        var result = await profileAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiProfileAnalysisState.Partial && result.Profiles.Count == 1, "Fehlerhafte Profile nicht als unvollständig behandelt");
+    });
+    await Run("Profile: fehlerhaftes XML wird abgelehnt", async () => {
+        var root = Dir("profile-invalid");
+        FileAt(Path.Combine(root, "profiles.xml"), "<profiles><profile><id>0</id>");
+        var result = await profileAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiProfileAnalysisState.Invalid && result.Profiles.Count == 0, "Defektes XML nicht abgelehnt");
+    });
+    await Run("Profile: DTD und externe Entitäten werden abgelehnt", async () => {
+        var root = Dir("profile-xxe");
+        var secretPath = Path.Combine(root, "synthetic-secret.txt");
+        FileAt(secretPath, "secret-test-xxe");
+        var secretUri = new Uri(secretPath).AbsoluteUri;
+        FileAt(Path.Combine(root, "profiles.xml"), $"<!DOCTYPE profiles [<!ENTITY xxe SYSTEM \"{secretUri}\">]><profiles><profile><id>0</id><name>&xxe;</name></profile></profiles>");
+        var result = await profileAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiProfileAnalysisState.Invalid && result.Profiles.Count == 0, "DTD/XXE nicht abgelehnt");
+        Check(!System.Text.Json.JsonSerializer.Serialize(result).Contains("secret-test-xxe"), "Externe Testdaten ausgegeben");
+    });
+    await Run("Profile: fehlende Datei ist nicht verfügbar", async () => {
+        var result = await profileAnalyzer.AnalyzeAsync(Dir("profile-missing"));
+        Check(result.State == KodiProfileAnalysisState.Unavailable && result.Profiles.Count == 0, "Fehlende Datei falsch bewertet");
+    });
+    await Run("Profile: Größenlimit wird durchgesetzt", async () => {
+        var root = Dir("profile-large");
+        FileAt(Path.Combine(root, "profiles.xml"), "<profiles>" + new string('x', 1024 * 1024) + "</profiles>");
+        var result = await profileAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiProfileAnalysisState.Invalid && result.Profiles.Count == 0, "Zu große Datei akzeptiert");
+    });
+    await Run("Profile: vorzeitiger Abbruch", async () => {
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        try { await profileAnalyzer.AnalyzeAsync(Dir("profile-cancel"), cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
+
     await Run("Fähigkeiten bleiben pro Gerät unabhängig", () => {
         var first = new KodiCapabilityProfile("first");
         var second = new KodiCapabilityProfile("second");

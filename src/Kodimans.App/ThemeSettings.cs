@@ -7,8 +7,14 @@ namespace Kodimans.App;
 
 internal enum AppTheme { Dark, Light }
 
+internal interface IThemeSettings
+{
+    Task<AppTheme> LoadAsync(CancellationToken cancellationToken = default);
+    Task SaveAsync(AppTheme theme, CancellationToken cancellationToken = default);
+}
+
 /// <summary>Theme preference is local to this application and never stored in Kodi.</summary>
-internal sealed class ThemeSettings
+internal sealed class ThemeSettings : IThemeSettings
 {
     private const int MaxSettingsBytes = 4096;
     private readonly string _settingsPath;
@@ -22,6 +28,7 @@ internal sealed class ThemeSettings
 
     public async Task<AppTheme> LoadAsync(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (!File.Exists(_settingsPath)) return AppTheme.Dark;
         await using var stream = new FileStream(_settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read,
             4096, FileOptions.Asynchronous | FileOptions.SequentialScan);

@@ -27,6 +27,11 @@ try
         Check(await settings.LoadAsync() == AppTheme.Dark, "Unerwarteter Standardwert");
         Check(!File.Exists(path), "Lesen hat eine Einstellung angelegt");
     });
+    await Run("Abgebrochenes Laden einer fehlenden Einstellung", async () => {
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        await Expect<OperationCanceledException>(async () => { await settings.LoadAsync(cts.Token); });
+        Check(!File.Exists(path), "Abbruch hat eine Einstellung angelegt");
+    });
     await Run("Helles und dunkles Design werden gespeichert und neu geladen", async () => {
         await settings.SaveAsync(AppTheme.Light);
         Check(await new ThemeSettings(path).LoadAsync() == AppTheme.Light, "Hell nicht gespeichert");
