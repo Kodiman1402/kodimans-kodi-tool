@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.vs/
+artifacts/
+builds/
+*.user
+*.suo
+.dotnet-local/
