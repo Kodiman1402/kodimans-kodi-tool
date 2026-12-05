@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Kodimans.LocalAccess/Kodimans.LocalAccess.csproj" />
+    <ProjectReference Include="..\..\src\Kodimans.Core\Kodimans.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -11,3 +11,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: echte portable Testinstallation
 
 05.12.2026: Eine vom Benutzer bereitgestellte portable Windows-Testinstallation unter `test-environment/Kodi` wurde lesend mit `KodiInstallationDetector.DetectAsync` und ausdrücklich ausgewähltem Pfad geprüft. Ergebnis: bestanden; Kodi 21.3 wurde als portable Installation erkannt, einschließlich portablem Userdata-, Add-on- und Datenbankverzeichnis sowie einer Logdatei. Es wurden keine Kodi-Dateien geändert. Geprüft wurde die Detector-API; ein interaktiver UI-Test, JSON-RPC, Fernsteuerung, Sicherung und Wiederherstellung bleiben nicht durchgeführt. Der Testordner ist durch .gitignore ausgeschlossen. Releasebewertung weiterhin blockiert.
+
+## Ergänzung: M1/M2-Arbeitspaket
+
+05.12.2026: Serieller Release-Build bestanden, 0 Warnungen und Fehler; elf isolierte automatisierte Tests bestanden. Diese decken auch unabhängige Fähigkeitszustände, direkte userdata-Auswahl und Konfigurationszeitstempel ab. Bei einem interaktiven Starttest wurde ein Absturz durch eine WPF-TwoWay-Bindung an eine schreibgeschützte Eigenschaft festgestellt und durch OneWay-Bindung behoben. Anschließend wurden Fensterstart und Navigation zum lokalen Explorer per Tastatur beobachtet. Ordnerauswahl, angezeigte echte Scanergebnisse, Abbruch, DPI und vollständiger UI-Test wurden nicht nachgewiesen. Keine neue Kodi-End-to-End-Prüfung. Release weiterhin blockiert.

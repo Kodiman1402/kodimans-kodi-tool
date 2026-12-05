@@ -5,3 +5,5 @@ Zielplattform ist Windows 11 x64, UI WPF und .NET 10 LTS. Die Oberfläche soll d
 Der Aufbau erfolgt inkrementell. Noch nicht implementierte Dienste und UI-Funktionen dürfen nicht als verfügbar dargestellt werden. Bibliotheken und ihre Lizenzen werden vor ihrer Aufnahme geprüft; mögliche Abweichungen vom bevorzugten Stack werden hier bei ihrer Einführung begründet.
 
 Aktuell wird ein selbstständiger Offline-Konsolen-Test-Harness statt xUnit eingesetzt, da xUnit im lokalen NuGet-Cache nicht vorhanden war. Die Shell verwendet zunächst ein kleines eigenes MVVM-Grundgerüst statt CommunityToolkit und DI; beides ist für M1 noch zu entscheiden und zu ergänzen. Diese Entwicklungsabweichungen begründen keine Abnahme von M1.
+
+Die Core-Bibliothek enthält ein gerätebezogenes Fähigkeitsmodell mit begründeten Beobachtungen und explizitem Zustand „nicht geprüft“. Zwischen RPC und Dateizugriff besteht keine implizite Ableitung. Die Integration in tatsächliche Geräteverbindungen und die Oberfläche steht aus.

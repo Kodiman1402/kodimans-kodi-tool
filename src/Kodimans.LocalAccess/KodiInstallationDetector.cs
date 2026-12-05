@@ -3,6 +3,7 @@ using System.Diagnostics;
 namespace Kodimans.LocalAccess;
 
 public enum KodiInstallationKind { Standard, Portable, UserDataOnly }
+public enum KodiProcessStatus { Unknown, NotRunning, Running }
 
 /// <summary>Only file names and metadata are collected; configuration contents are never read.</summary>
 public sealed record KodiInstallation(
@@ -14,7 +15,14 @@ public sealed record KodiInstallation(
     string? DatabaseDirectory,
     string? ThumbnailsDirectory,
     IReadOnlyList<string> LogFiles,
-    string? AssociationNote);
+    string? AssociationNote)
+{
+    // The executable path alone cannot establish which Kodi profile a process uses.
+    public KodiProcessStatus ProcessStatus { get; init; } = KodiProcessStatus.Unknown;
+    public long? FreeSpaceBytes { get; init; }
+    public IReadOnlyDictionary<string, DateTimeOffset> ConfigurationModifiedUtc { get; init; } =
+        new System.Collections.ObjectModel.ReadOnlyDictionary<string, DateTimeOffset>(new Dictionary<string, DateTimeOffset>());
+}
 
 public sealed record KodiDetectionIssue(string Path, string Message);
 public sealed record KodiDetectionResult(
@@ -53,6 +61,7 @@ public sealed class KodiInstallationDetector
         var knownStandardRoots = new HashSet<string>(standardRoots.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
         if (additionalRoots is not null) roots.AddRange(additionalRoots.Where(x => !string.IsNullOrWhiteSpace(x)));
         var defaultUserData = defaultKodiDataRoot is null ? null : Path.GetFullPath(defaultKodiDataRoot);
+        var processes = GetKodiProcesses(issues, token);
 
         foreach (var root in roots)
         {
@@ -60,15 +69,23 @@ public sealed class KodiInstallationDetector
             try
             {
                 var full = Path.GetFullPath(root);
-                if (!Directory.Exists(full)) { issues.Add(new(root, "Verzeichnis nicht vorhanden oder nicht zugänglich.")); continue; }
+                try
+                {
+                    if ((File.GetAttributes(full) & FileAttributes.Directory) == 0)
+                    { issues.Add(new(root, "Der ausgewählte Pfad ist kein Verzeichnis.")); continue; }
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                { issues.Add(new(root, "Verzeichnis nicht vorhanden.")); continue; }
+                var dataRoot = string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(full)), "userdata", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(full)) ?? full : full;
                 var exe = Path.Combine(full, "kodi.exe");
                 var portable = Path.Combine(full, "portable_data");
                 if (File.Exists(exe) && HasUserDataMarkers(portable))
-                    Add(found, seen, Build(KodiInstallationKind.Portable, full, portable, exe));
+                    Add(found, seen, Build(KodiInstallationKind.Portable, full, portable, exe, processes, issues, token));
                 else if (File.Exists(exe) && knownStandardRoots.Contains(full) && defaultUserData is not null && HasUserDataMarkers(defaultUserData))
-                    Add(found, seen, Build(KodiInstallationKind.Standard, full, defaultUserData, exe));
-                else if (HasUserDataMarkers(full))
-                    Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, full, null));
+                    Add(found, seen, Build(KodiInstallationKind.Standard, full, defaultUserData, exe, processes, issues, token));
+                else if (HasUserDataMarkers(dataRoot))
+                    Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, dataRoot, null, processes, issues, token));
                 else if (File.Exists(exe))
                     issues.Add(new(full, "Kodi-Programm gefunden; ein zugehöriges Benutzerverzeichnis wurde nicht nachgewiesen."));
                 else
@@ -83,7 +100,7 @@ public sealed class KodiInstallationDetector
             try
             {
                 if (HasUserDataMarkers(defaultUserData) && !found.Any(x => StringComparer.OrdinalIgnoreCase.Equals(x.UserDataDirectory, Path.Combine(defaultUserData, "userdata"))))
-                    Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, defaultUserData, null));
+                    Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, defaultUserData, null, processes, issues, token));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             { issues.Add(new(defaultUserData, $"Prüfung nicht möglich: {ex.Message}")); }
@@ -96,20 +113,84 @@ public sealed class KodiInstallationDetector
          File.Exists(Path.Combine(root, "userdata", "profiles.xml")) ||
          (Directory.Exists(Path.Combine(root, "userdata")) && Directory.Exists(Path.Combine(root, "addons"))));
 
-    private static KodiInstallation Build(KodiInstallationKind kind, string? install, string data, string? exe)
+    private static KodiInstallation Build(KodiInstallationKind kind, string? install, string data, string? exe,
+        ProcessSnapshot processes, List<KodiDetectionIssue> issues, CancellationToken token)
     {
         var userdata = Path.Combine(data, "userdata");
         string? version = null;
         if (exe is not null)
         {
             try { version = FileVersionInfo.GetVersionInfo(exe).ProductVersion; }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            { issues.Add(new(exe, $"Version nicht lesbar: {ex.Message}")); }
         }
+        token.ThrowIfCancellationRequested();
+        var modified = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in new[] { "guisettings.xml", "advancedsettings.xml", "sources.xml", "profiles.xml", "passwords.xml", "favourites.xml" })
+        {
+            token.ThrowIfCancellationRequested();
+            var path = Path.Combine(userdata, name);
+            try
+            {
+                // Read timestamps only, never configuration contents.
+                if (File.Exists(path)) modified[name] = File.GetLastWriteTimeUtc(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            { issues.Add(new(path, $"Änderungsdatum nicht lesbar: {ex.Message}")); }
+        }
+        long? free = null;
+        try
+        {
+            var root = Path.GetPathRoot(data);
+            if (!string.IsNullOrEmpty(root)) free = new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { issues.Add(new(data, $"Freier Speicherplatz nicht ermittelbar: {ex.Message}")); }
         var logs = new[] { Path.Combine(data, "kodi.log"), Path.Combine(data, "kodi.old.log") }.Where(File.Exists).ToArray();
         return new(kind, install, userdata, version,
             Existing(Path.Combine(data, "addons")), Existing(Path.Combine(userdata, "Database")),
             Existing(Path.Combine(userdata, "Thumbnails")), Array.AsReadOnly(logs),
-            kind == KodiInstallationKind.Standard ? "Das übliche Benutzerprofil wird angenommen; die Zuordnung ist nicht verifiziert." : null);
+            kind == KodiInstallationKind.Standard ? "Das übliche Benutzerprofil wird angenommen; die Zuordnung ist nicht verifiziert." : null)
+        {
+            ProcessStatus = exe is null ? KodiProcessStatus.Unknown :
+                processes.Paths.Contains(exe) ? KodiProcessStatus.Running :
+                processes.Incomplete ? KodiProcessStatus.Unknown : KodiProcessStatus.NotRunning,
+            FreeSpaceBytes = free,
+            ConfigurationModifiedUtc = new System.Collections.ObjectModel.ReadOnlyDictionary<string, DateTimeOffset>(modified)
+        };
+    }
+
+    private sealed record ProcessSnapshot(HashSet<string> Paths, bool Incomplete);
+
+    private static ProcessSnapshot GetKodiProcesses(List<KodiDetectionIssue> issues, CancellationToken token)
+    {
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var incomplete = false;
+        Process[] processes;
+        try { processes = Process.GetProcessesByName("kodi"); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            issues.Add(new("Kodi-Prozesse", $"Prozessstatus nicht ermittelbar: {ex.Message}"));
+            return new(paths, true);
+        }
+        try
+        {
+            foreach (var process in processes)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    var path = process.MainModule?.FileName;
+                    if (path is null) incomplete = true;
+                    else paths.Add(Path.GetFullPath(path));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException or UnauthorizedAccessException or ArgumentException)
+                { incomplete = true; }
+            }
+        }
+        finally { foreach (var process in processes) process.Dispose(); }
+        if (incomplete) issues.Add(new("Kodi-Prozesse", "Mindestens ein Kodi-Prozess konnte nicht eindeutig zugeordnet werden; unbekannte Prozesszustände bleiben ungeprüft."));
+        return new(paths, incomplete);
     }
     private static string? Existing(string path) => Directory.Exists(path) ? path : null;
     private static void AddPath(List<string> paths, string root, string child)

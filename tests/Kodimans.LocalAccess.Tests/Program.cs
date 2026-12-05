@@ -1,4 +1,5 @@
 using Kodimans.LocalAccess;
+using Kodimans.Core;
 using System.Security.Cryptography;
 
 // Synthetic data only. Standard system paths may also be read by the detector.
@@ -23,6 +24,8 @@ try
     FileAt(Path.Combine(portable, "kodi.exe"));
     var settings = Path.Combine(data, "userdata", "guisettings.xml");
     FileAt(settings, "<settings>synthetic</settings>");
+    var expectedModifiedUtc = new DateTime(2020, 3, 4, 12, 30, 0, DateTimeKind.Utc);
+    File.SetLastWriteTimeUtc(settings, expectedModifiedUtc);
     FileAt(Path.Combine(data, "kodi.log"), "synthetic log");
     Directory.CreateDirectory(Path.Combine(data, "userdata", "Database"));
     var dataOnly = Dir("user-data");
@@ -33,6 +36,20 @@ try
     var absent = Path.Combine(testRoot, "absent");
     var hashBefore = SHA256.HashData(File.ReadAllBytes(settings));
 
+    await Run("Fähigkeiten bleiben pro Gerät unabhängig", () => {
+        var first = new KodiCapabilityProfile("first");
+        var second = new KodiCapabilityProfile("second");
+        first.Record(new(KodiCapability.JsonRpc, CapabilityState.Available, "Antwort erhalten"));
+        Check(first.Get(KodiCapability.JsonRpc).State == CapabilityState.Available, "Beobachtung fehlt");
+        Check(first.Get(KodiCapability.RemoteFileAccess).State == CapabilityState.NotChecked, "Dateizugriff unzulässig abgeleitet");
+        Check(second.Get(KodiCapability.JsonRpc).State == CapabilityState.NotChecked, "Beobachtung auf anderes Gerät übertragen");
+        return Task.CompletedTask;
+    });
+    await Run("Fähigkeit benötigt Begründung", () => {
+        try { _ = new CapabilityObservation(KodiCapability.Backup, CapabilityState.Available, " "); throw new InvalidOperationException("Leere Begründung akzeptiert"); }
+        catch (ArgumentException) { }
+        return Task.CompletedTask;
+    });
     await Run("Portable Merkmale und Metadaten", async () => {
         var result = await detector.DetectAsync([portable]);
         var item = result.Installations.Single(x => x.InstallationDirectory == portable);
@@ -44,6 +61,22 @@ try
     await Run("Manuell gewähltes Benutzerverzeichnis", async () => {
         var result = await detector.DetectAsync([dataOnly]);
         Check(result.Installations.Any(x => x.Kind == KodiInstallationKind.UserDataOnly && x.UserDataDirectory == Path.Combine(dataOnly, "userdata")), "Benutzerverzeichnis nicht erkannt");
+    });
+    await Run("Direkt gewählter userdata-Ordner", async () => {
+        var selected = Path.Combine(dataOnly, "userdata");
+        var result = await detector.DetectAsync([selected]);
+        var item = result.Installations.Single(x => string.Equals(x.UserDataDirectory, selected, StringComparison.OrdinalIgnoreCase));
+        Check(item.Kind == KodiInstallationKind.UserDataOnly, "userdata nicht als Datenprofil erkannt");
+        Check(item.InstallationDirectory is null, "Programmverzeichnis ohne Nachweis zugeordnet");
+        Check(item.ProcessStatus == KodiProcessStatus.Unknown, "Prozessstatus ohne Programmverzeichnis behauptet");
+    });
+    await Run("Konfigurationsänderung als Metadatum", async () => {
+        var result = await detector.DetectAsync([portable]);
+        var item = result.Installations.Single(x => x.InstallationDirectory == portable);
+        Check(item.ConfigurationModifiedUtc.TryGetValue("guisettings.xml", out var modified), "Änderungsdatum fehlt");
+        Check(modified.UtcDateTime == File.GetLastWriteTimeUtc(settings), "Änderungsdatum stimmt nicht mit Datei überein");
+        Check(modified.UtcDateTime == expectedModifiedUtc, "Festgelegtes Änderungsdatum ging verloren");
+        Check(!item.ConfigurationModifiedUtc.ContainsKey("passwords.xml"), "Nicht vorhandene Konfiguration aufgeführt");
     });
     await Run("Unpassende und fehlende Verzeichnisse", async () => {
         var result = await detector.DetectAsync([empty, absent]);
@@ -77,5 +110,6 @@ finally
 }
 Console.WriteLine(failed == 0 ? "Alle Tests bestanden." : $"{failed} Test(s) fehlgeschlagen.");
 return failed == 0 ? 0 : 1;
+
 
 
