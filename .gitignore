@@ -7,3 +7,4 @@ builds/
 *.suo
 .dotnet-local/
 **/.dotnet/
+/test-environment/
