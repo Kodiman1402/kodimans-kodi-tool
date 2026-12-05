@@ -42,6 +42,13 @@ ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
     Check(vm.ScanResults.Contains("Benutzerdaten: nicht nachgewiesen"), "Profilstatus fehlt");
     Check(!vm.AnalyzeSizesCommand.CanExecute(null) && !vm.AnalyzeProfilesCommand.CanExecute(null) && !vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.AnalyzeAddonsCommand.CanExecute(null), "Aktion ohne Datenpfad verfügbar");
 }));
+ tests.Add(("Unterprofil bietet keine Hauptprofilübersicht", async () => {
+    var item = new KodiInstallation(KodiInstallationKind.SubProfile, null, @"C:\synthetic\userdata\profiles\Family", null, null, null, null, Array.Empty<string>(), "Registrierung ungeprüft");
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("Unterprofil") && !vm.AnalyzeProfilesCommand.CanExecute(null), "Unterprofil oder Profilübersicht falsch behandelt");
+    Check(vm.AnalyzeConfigurationCommand.CanExecute(null) && vm.AnalyzeSizesCommand.CanExecute(null), "Lokale Unterprofilaktionen fehlen");
+}));
  tests.Add(("Fähigkeiten unterscheiden Metadaten von ungeprüftem Zugriff", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -159,6 +166,44 @@ tests.Add(("XML-Prüfung meldet Dienstfehler ohne alte Ergebnisse", async () => 
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("stale.xml"), "Fehlerstatus oder alte Ergebnisse falsch");
     Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeConfigurationCommand.CanExecute(null), "Fehlerdetail ausgegeben oder erneuter Versuch nicht verfügbar");
+}));
+tests.Add(("Fähigkeiten bleiben pro Eintrag unabhängig trotz laufendem Prozess", async () => {
+    var linked = installation with { ProcessStatus = KodiProcessStatus.Running, AddonsDirectory = @"C:\synthetic\addon-a" };
+    var programOnly = new KodiInstallation(KodiInstallationKind.InstallationOnly, @"C:\synthetic\program-b", null,
+        null, null, null, null, Array.Empty<string>(), "Profil nicht nachgewiesen") { ProcessStatus = KodiProcessStatus.Running };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { linked, programOnly }, Array.Empty<KodiDetectionIssue>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    var entries = vm.ScanResults.Split("Fähigkeiten dieses Eintrags (Momentaufnahme):", StringSplitOptions.None);
+    Check(entries.Length == 3, "Fähigkeiten nicht je Eintrag dargestellt");
+    Check(entries[1].Contains("Versionsmetadaten: nachgewiesen") && entries[1].Contains("Lokaler Profilzugriff: nicht geprüft"), "Erster Eintrag erhält unzutreffende Berechtigungen");
+    Check(entries[2].Contains("Versionsmetadaten: nicht geprüft") && entries[2].Contains("Lokaler Profilzugriff: nicht verfügbar"), "Fähigkeiten des zweiten Eintrags wurden übernommen");
+    foreach (var entry in entries.Skip(1))
+    {
+        Check(entry.Contains("JSON-RPC: nicht geprüft") && entry.Contains("Gerät erreichbar: nicht geprüft") && entry.Contains("Entfernter Dateizugriff: nicht geprüft"), "Konnektivität unzulässig aus Pfad oder Prozess abgeleitet");
+        Check(entry.Contains("Sicherung durch diese App: nicht verfügbar") && entry.Contains("Wiederherstellung durch diese App: nicht verfügbar"), "Nicht implementierte App-Funktionen falsch dargestellt");
+    }
+}));
+tests.Add(("Mehrfachanalysen deduplizieren nur identische Datenpfade", async () => {
+    var first = installation with { AddonsDirectory = @"C:\synthetic\addon-a", ThumbnailsDirectory = @"C:\synthetic\thumb-a" };
+    var second = first with { InstallationDirectory = @"C:\synthetic\program-b", AddonsDirectory = @"C:\synthetic\addon-b" };
+    var duplicate = first with { InstallationDirectory = @"C:\synthetic\program-c", UserDataDirectory = first.UserDataDirectory!.ToUpperInvariant() + "\\", AddonsDirectory = first.AddonsDirectory!.ToUpperInvariant() + "\\", ThumbnailsDirectory = first.ThumbnailsDirectory!.ToUpperInvariant() + "\\" };
+    var distinct = first with { InstallationDirectory = @"C:\synthetic\program-d", UserDataDirectory = @"C:\synthetic\profile-b" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { first, second, duplicate, distinct }, Array.Empty<KodiDetectionIssue>()));
+    var addonPaths = new List<string>(); var profilePaths = new List<string>(); var xmlPaths = new List<string>(); var sizeInputs = new List<KodiInstallation>();
+    addons.Run = (path, _) => { addonPaths.Add(path); return Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete, Array.Empty<KodiAddonInfo>(), 0, Array.Empty<string>())); };
+    profiles.Run = (path, _) => { profilePaths.Add(path); return Task.FromResult(new KodiProfileAnalysis(KodiProfileAnalysisState.Available, new[] { new KodiProfileInfo(1, "Test") }, "Synthetisch")); };
+    configuration.Run = (path, _) => { xmlPaths.Add(path); return Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(Array.Empty<KodiXmlSyntaxResult>()); };
+    sizes.Run = (item, _) => { sizeInputs.Add(item); return Task.FromResult(Sizes(42)); };
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains(@"C:\synthetic\program-b") && vm.ScanResults.Contains(@"C:\synthetic\program-c") && vm.ScanResults.Contains(@"C:\synthetic\program-d"), "Programme wurden zusammengefasst");
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(addonPaths.Count == 2 && addonPaths.Contains(@"C:\synthetic\addon-a") && addonPaths.Contains(@"C:\synthetic\addon-b"), "Add-on-Pfade falsch dedupliziert");
+    vm.AnalyzeProfilesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(profilePaths.Count == 2 && profilePaths.Contains(first.UserDataDirectory!) && profilePaths.Contains(distinct.UserDataDirectory!), "Profilpfade falsch dedupliziert");
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(xmlPaths.Count == 2 && xmlPaths.Contains(first.UserDataDirectory!) && xmlPaths.Contains(distinct.UserDataDirectory!), "XML-Pfade falsch dedupliziert");
+    vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(sizeInputs.Count == 3 && sizeInputs.Any(x => x.InstallationDirectory == second.InstallationDirectory) && sizeInputs.Any(x => x.InstallationDirectory == distinct.InstallationDirectory), "Unterschiedliche Größenpfade wurden zusammengefasst");
 }));
 int failed = 0;
 foreach (var (name, run) in tests)

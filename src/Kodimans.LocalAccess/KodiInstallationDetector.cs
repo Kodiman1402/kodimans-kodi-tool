@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Kodimans.LocalAccess;
 
-public enum KodiInstallationKind { Standard, Portable, UserDataOnly, MicrosoftStore, InstallationOnly }
+public enum KodiInstallationKind { Standard, Portable, UserDataOnly, MicrosoftStore, InstallationOnly, SubProfile }
 public enum KodiProcessStatus { Unknown, NotRunning, Running }
 
 /// <summary>Only file names and metadata are collected; configuration contents are never read.</summary>
@@ -66,9 +66,9 @@ public sealed class KodiInstallationDetector
         var issues = new List<KodiDetectionIssue>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var roots = new List<string>(standardRoots);
-        var knownStandardRoots = new HashSet<string>(standardRoots.Select(Path.GetFullPath), StringComparer.OrdinalIgnoreCase);
+        var knownStandardRoots = new HashSet<string>(standardRoots.Select(NormalizePath), StringComparer.OrdinalIgnoreCase);
         if (additionalRoots is not null) roots.AddRange(additionalRoots.Where(x => !string.IsNullOrWhiteSpace(x)));
-        var defaultUserData = defaultKodiDataRoot is null ? null : Path.GetFullPath(defaultKodiDataRoot);
+        var defaultUserData = defaultKodiDataRoot is null ? null : NormalizePath(defaultKodiDataRoot);
         var processes = GetKodiProcesses(issues, token);
 
         foreach (var root in roots)
@@ -76,7 +76,7 @@ public sealed class KodiInstallationDetector
             token.ThrowIfCancellationRequested();
             try
             {
-                var full = Path.GetFullPath(root);
+                var full = NormalizePath(root);
                 try
                 {
                     if ((File.GetAttributes(full) & FileAttributes.Directory) == 0)
@@ -88,6 +88,17 @@ public sealed class KodiInstallationDetector
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 { issues.Add(new(root, "Verzeichnis nicht vorhanden.")); continue; }
+                if (IsSubProfilePath(full))
+                {
+                    var oldIssues = issues.Count;
+                    if (IsExplicitSubProfile(full, issues, token))
+                        Add(found, seen, new KodiInstallation(KodiInstallationKind.SubProfile, null, full, null,
+                            null, null, null, Array.Empty<string>(),
+                            "Unterprofil anhand von Dateimerkmalen erkannt; Registrierung, aktives Profil und Programmzuordnung sind nicht geprüft."));
+                    else if (oldIssues == issues.Count)
+                        issues.Add(new(full, "Unterprofil nicht nachgewiesen; notwendige Dateimerkmale fehlen."));
+                    continue;
+                }
                 var dataRoot = string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(full)), "userdata", StringComparison.OrdinalIgnoreCase)
                     ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(full)) ?? full : full;
                 var exe = Path.Combine(full, "kodi.exe");
@@ -151,7 +162,7 @@ public sealed class KodiInstallationDetector
         // A Windows package family has one data directory per Windows user. Do not
         // infer other package names, inspect other profiles, or search the whole drive.
         string current;
-        try { current = Path.GetFullPath(storePackagesRoot); }
+        try { current = NormalizePath(storePackagesRoot); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
         { issues.Add(new(storePackagesRoot, $"Store-Pfad nicht prüfbar: {ex.Message}")); return; }
         try
@@ -194,6 +205,52 @@ public sealed class KodiInstallationDetector
             StringComparer.OrdinalIgnoreCase.Equals(x.UserDataDirectory, installation.UserDataDirectory));
         if (existing >= 0) { found[existing] = installation; return; }
         Add(found, seen, installation);
+    }
+
+    // Conservative recognition only for an explicitly selected userdata/profiles/<name>.
+    // Markers are not proof that Kodi registered or currently uses this profile.
+    private static bool IsSubProfilePath(string path)
+    {
+        var profile = new DirectoryInfo(Path.TrimEndingDirectorySeparator(path));
+        var profiles = profile.Parent;
+        var userdata = profiles?.Parent;
+        return profiles is not null && userdata is not null &&
+            string.Equals(profiles.Name, "profiles", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(userdata.Name, "userdata", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsExplicitSubProfile(string path, List<KodiDetectionIssue> issues, CancellationToken token)
+    {
+        var profile = new DirectoryInfo(path);
+        var userdata = profile.Parent!.Parent!;
+        try
+        {
+            for (var current = profile; current is not null; current = current.Parent)
+            {
+                token.ThrowIfCancellationRequested();
+                if ((File.GetAttributes(current.FullName) & FileAttributes.ReparsePoint) != 0)
+                {
+                    issues.Add(new(path, "Unterprofilpfad enthält einen Verweis; Erkennung ausgelassen."));
+                    return false;
+                }
+            }
+            bool SafeFile(string candidate)
+            {
+                try
+                {
+                    var attributes = File.GetAttributes(candidate);
+                    return (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0;
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return false; }
+            }
+            return SafeFile(Path.Combine(userdata.FullName, "profiles.xml")) &&
+                (SafeFile(Path.Combine(path, "guisettings.xml")) || SafeFile(Path.Combine(path, "sources.xml")));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            issues.Add(new(path, "Unterprofilmerkmale konnten nicht vollständig geprüft werden."));
+            return false;
+        }
     }
 
     private static bool HasUserDataMarkers(string root, List<KodiDetectionIssue> issues) =>
@@ -319,9 +376,11 @@ public sealed class KodiInstallationDetector
         HasEntry(path, isDirectory: true, issues) ? path : null;
     private static void AddPath(List<string> paths, string root, string child)
     { if (!string.IsNullOrWhiteSpace(root)) paths.Add(Path.Combine(root, child)); }
+    // Lexical normalization only: junctions, hard links and other physical aliases remain distinct.
+    private static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     private static void Add(List<KodiInstallation> found, HashSet<string> seen, KodiInstallation item)
     {
-        var key = $"{item.InstallationDirectory}|{item.UserDataDirectory}";
+        var key = $"{(item.InstallationDirectory is null ? null : NormalizePath(item.InstallationDirectory))}|{(item.UserDataDirectory is null ? null : NormalizePath(item.UserDataDirectory))}";
         if (seen.Add(key)) found.Add(item);
     }
 }

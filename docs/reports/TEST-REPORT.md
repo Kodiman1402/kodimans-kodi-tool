@@ -43,3 +43,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Fähigkeiten und Mehrfachinstallationen
 
 05.12.2026: Solution-Release-Build und drei Harnesses bestanden, 66 Prüfungen bestanden, zwei Reparse-Link-Fälle mangels Berechtigung übersprungen. Synthetische Fälle decken mehrere portable Installationen, Datenpfad-Deduplizierung in beiden Reihenfolgen, mehrere Standardprogramme mit gemeinsamem Profil und einmalige Folgeprüfung ab. Die vorsichtige Fähigkeitsansicht wurde in der WPF-Oberfläche mit der portablen Kodi-21.3-Testinstallation angezeigt. Keine RPC- oder Gerätefähigkeiten getestet. Release weiterhin blockiert.
+
+## Ergänzung: Unterprofile und Separatoren
+
+05.12.2026: Solution-Release-Build erfolgreich, 0 Warnungen/Fehler. Erster Testlauf hatte zwei fehlschlagende synthetische Fixture-Vergleiche durch gemischte Pfadtrenner; nach Korrektur der Fixture-Pfade wurden alle drei Test-Harnesses erneut ausgeführt: 73 bestanden, zwei Reparse-Link-Fälle mangels Berechtigung übersprungen. Unterprofile, Status und deduplizierte Folgeaktionen ausschließlich mit synthetischen Testdaten geprüft; keine echte Unterprofil- oder UI-Prüfung für diese Änderung. Release weiterhin blockiert.

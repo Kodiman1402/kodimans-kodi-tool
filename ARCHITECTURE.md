@@ -21,3 +21,5 @@ Das lokale Add-on-Inventar untersucht nur direkte Unterordner des erkannten Benu
 Ein gefundenes Programm ohne nachgewiesenes Benutzerprofil wird als InstallationOnly mit null Datenpfad dargestellt; daraus folgen keine datenbezogenen Fähigkeiten. Lokale Add-on-Daten decken weder Kodi-System-Add-ons noch deren Aktivierung oder Kompatibilität ab. Fehlende Manifeste und Versionsangaben sind als Einschränkung ausgewiesen; Kodi-kompatible Versionsregeln sind noch nicht implementiert.
 
 Lokale Scanergebnisse erhalten eine konservative Fähigkeitsanzeige. Ein ermittelter Pfad belegt keine umfassende Berechtigung; Netzwerkfähigkeiten bleiben ungeprüft. Backup und Restore sind App-seitig nicht implementiert. Mehrere Programme werden nicht zusammengelegt, redundante reine Datenprofile jedoch entfernt; bei geteilter angenommener Profilzuordnung erscheint ein Hinweis.
+
+Unterprofile werden nur nach expliziter Auswahl und anhand konservativer Strukturmerkmale erkannt. Es wird keine Registrierung, aktive Nutzung oder Programmzuordnung behauptet. Lexikalische Pfadnormalisierung löst keine physischen Aliase auf; Reparse-Prüfungen bleiben nicht atomar.

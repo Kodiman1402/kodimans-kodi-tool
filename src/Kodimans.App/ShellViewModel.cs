@@ -36,7 +36,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         SelectFolderCommand = new Command(async () => await SelectFolderAndScanAsync(), () => !IsScanning);
         CancelScanCommand = new Command(CancelScan, () => IsScanning && _scanCancellation is { IsCancellationRequested: false });
         AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
-        AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
+        AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null && x.Kind != KodiInstallationKind.SubProfile));
         AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
         AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Any(x => x.AddonsDirectory is not null));
     }
@@ -151,7 +151,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             {
                 if (installation.AddonsDirectory is null)
                 { lines.Add($"{InstallationLabel(installation)}: Add-on-Verzeichnis nicht nachgewiesen."); continue; }
-                if (!seenPaths.Add(installation.AddonsDirectory))
+                if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(installation.AddonsDirectory)))
                 { lines.Add($"{InstallationLabel(installation)}: Gleiches Add-on-Verzeichnis bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var result = await _addonAnalyzer.AnalyzeAsync(installation.AddonsDirectory, cancellation.Token);
                 var state = result.State switch { AddonInventoryState.Complete => "ohne bekannte Auslassungen gelesen", AddonInventoryState.Partial => "teilweise gelesen", _ => "nicht verfügbar" };
@@ -187,7 +187,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             {
                 if (installation.UserDataDirectory is null)
                 { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; XML-Prüfung nicht verfügbar."); continue; }
-                if (!seenPaths.Add(installation.UserDataDirectory))
+                if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(installation.UserDataDirectory)))
                 { lines.Add($"{InstallationLabel(installation)}: Gleiches Benutzerprofil bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var results = await _configurationAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
                 lines.Add(installation.UserDataDirectory + "\n" + string.Join("\n", results.Select(x => $"{x.FileName}: {x.Message}")));
@@ -219,7 +219,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             {
                 if (installation.UserDataDirectory is null)
                 { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; Profilanalyse nicht verfügbar."); continue; }
-                if (!seenPaths.Add(installation.UserDataDirectory))
+                if (installation.Kind == KodiInstallationKind.SubProfile)
+                { lines.Add($"{InstallationLabel(installation)}: Profilübersicht nur für ein erkanntes Haupt-Benutzerdatenverzeichnis verfügbar."); continue; }
+                if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(installation.UserDataDirectory)))
                 { lines.Add($"{InstallationLabel(installation)}: Gleiches Benutzerprofil bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var result = await _profileAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
                 var names = string.Join("\n", result.Profiles.Select(x => $"  {x.Id}: {x.Name}"));
@@ -254,7 +256,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             {
                 if (installation.UserDataDirectory is null)
                 { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; Größenanalyse nicht verfügbar."); continue; }
-                var sizeKey = $"{installation.UserDataDirectory}\0{installation.AddonsDirectory}\0{installation.ThumbnailsDirectory}";
+                var sizeKey = $"{Path.TrimEndingDirectorySeparator(installation.UserDataDirectory)}\0{TrimOptional(installation.AddonsDirectory)}\0{TrimOptional(installation.ThumbnailsDirectory)}";
                 if (!seenPaths.Add(sizeKey))
                 { lines.Add($"{InstallationLabel(installation)}: Gleiche Verzeichnisse bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var sizes = await _sizeAnalyzer.AnalyzeAsync(installation, cancellation.Token);
@@ -282,6 +284,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private static string InstallationLabel(KodiInstallation installation) =>
         installation.UserDataDirectory ?? installation.InstallationDirectory ?? "Unbekannter Eintrag";
 
+    private static string? TrimOptional(string? path) => path is null ? null : Path.TrimEndingDirectorySeparator(path);
+
     private static string FormatInstallation(KodiInstallation installation)
     {
         var process = installation.ProcessStatus switch
@@ -295,7 +299,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         var modified = installation.ConfigurationModifiedUtc.Count == 0
             ? "keine Änderungsdaten ermittelt"
             : string.Join(", ", installation.ConfigurationModifiedUtc.Select(pair => $"{pair.Key}: {pair.Value.ToLocalTime():g}"));
-        return $"{installation.Kind} | Version: {installation.Version ?? "unbekannt"}\n" +
+        var kind = installation.Kind == KodiInstallationKind.SubProfile ? "Unterprofil" : installation.Kind.ToString();
+        return $"{kind} | Version: {installation.Version ?? "unbekannt"}\n" +
             $"Erkennung: {installation.VerificationNote}\n" +
             $"Programm: {installation.InstallationDirectory ?? "nicht nachgewiesen"}\n" +
             $"Benutzerdaten: {installation.UserDataDirectory ?? "nicht nachgewiesen"}\n" +

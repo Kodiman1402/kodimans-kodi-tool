@@ -13,3 +13,4 @@
 - Lokales Add-on-Inventar mit begrenztem XML-Parser, UI-Verbesserungen und zusätzlichen Tests ergänzt; Profil-/XML-Prüfung vom UI-Thread entkoppelt.
 - Nicht zugeordnete Kodi-Programme als eigenen Zustand anzeigen; Add-on-Abdeckung und asynchrone Fehler-/Abbruchtests präzisiert.
 - Lokale Fähigkeits-Momentaufnahme integriert und doppelte Datenprofile sowie mehrdeutige Mehrfachzuordnungen behandelt.
+- Ausdrücklich ausgewählte Unterprofile anhand begrenzter Merkmale erkennen und lexikalische Pfadduplikate vermeiden.

@@ -24,7 +24,7 @@ try
         catch (Exception ex) { failed++; Console.Error.WriteLine($"FAIL {name}: {ex.Message}"); }
     }
     void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
-    string Dir(string name) { var p = Path.Combine(testRoot, name); Directory.CreateDirectory(p); return p; }
+    string Dir(string name) { var p = Path.GetFullPath(Path.Combine(testRoot, name)); Directory.CreateDirectory(p); return p; }
     void FileAt(string path, string content = "fixture") { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, content); }
     var globalData = Dir("global-data");
     FileAt(Path.Combine(globalData, "userdata", "guisettings.xml"), "<settings />");
@@ -272,6 +272,51 @@ try
     await Run("Doppelte Auswahl", async () => {
         var result = await detector.DetectAsync([portable, portable]);
         Check(result.Installations.Count(x => x.InstallationDirectory == portable) == 1, "Installation mehrfach ausgegeben");
+    });
+    await Run("Programmverzeichnisse mit und ohne Separator deduplizieren", async () => {
+        var standard = Dir("separator-standard");
+        FileAt(Path.Combine(standard, "kodi.exe"));
+        var standardDetector = new KodiInstallationDetector([standard], globalData, "");
+        foreach (var choices in new[] { new[] { standard, standard + Path.DirectorySeparatorChar }, new[] { standard + Path.DirectorySeparatorChar, standard } }) {
+            var result = await standardDetector.DetectAsync(choices);
+            var matches = result.Installations.Where(x => string.Equals(x.InstallationDirectory?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), standard, StringComparison.OrdinalIgnoreCase)).ToList();
+            Check(matches.Count == 1 && matches[0].Kind == KodiInstallationKind.Standard, "Standardpfad mit Separator mehrfach oder falsch erkannt");
+        }
+        foreach (var choices in new[] { new[] { portable, portable + Path.DirectorySeparatorChar }, new[] { portable + Path.DirectorySeparatorChar, portable } }) {
+            var result = await detector.DetectAsync(choices);
+            var matches = result.Installations.Where(x => string.Equals(x.InstallationDirectory?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), portable, StringComparison.OrdinalIgnoreCase)).ToList();
+            Check(matches.Count == 1 && matches[0].Kind == KodiInstallationKind.Portable, "Portabler Pfad mit Separator mehrfach oder falsch erkannt");
+        }
+    });
+    await Run("Direkt gewähltes Unterprofil nur anhand von Merkmalen", async () => {
+        var userdata = Dir("subprofile-fixture/userdata");
+        FileAt(Path.Combine(userdata, "profiles.xml"), "<profiles><profile><id>1</id><name>Synthetic</name></profile></profiles>");
+        var sub = Path.Combine(userdata, "profiles", "Family");
+        FileAt(Path.Combine(sub, "guisettings.xml"), "<settings />");
+        var result = await detector.DetectAsync([sub, sub + Path.DirectorySeparatorChar]);
+        var matches = result.Installations.Where(x => string.Equals(x.UserDataDirectory, sub, StringComparison.OrdinalIgnoreCase)).ToList();
+        Check(matches.Count == 1 && matches[0].Kind == KodiInstallationKind.SubProfile, "Unterprofil nicht erkannt oder doppelt ausgegeben");
+        var item = matches[0];
+        Check(item.InstallationDirectory is null && item.AddonsDirectory is null && item.DatabaseDirectory is null && item.ProcessStatus == KodiProcessStatus.Unknown, "Programm, Rechte oder weitere Pfade ohne Nachweis zugeordnet");
+        Check(item.AssociationNote is not null && item.AssociationNote.Contains("nicht geprüft"), "Ungeprüfte Registrierung nicht erläutert");
+    });
+    await Run("Unvollständige und unpassende Unterprofilstruktur", async () => {
+        var userdata = Dir("subprofile-invalid/userdata");
+        var noMarker = Dir("subprofile-invalid/userdata/profiles/no-marker");
+        var noRegistry = Dir("subprofile-no-registry/userdata/profiles/no-registry");
+        FileAt(Path.Combine(noRegistry, "sources.xml"), "<sources />");
+        FileAt(Path.Combine(userdata, "profiles.xml"), "<profiles />");
+        var wrong = Dir("subprofile-invalid/wrong/profiles/wrong");
+        FileAt(Path.Combine(wrong, "guisettings.xml"), "<settings />");
+        var result = await detector.DetectAsync([noMarker, noRegistry, wrong]);
+        Check(!result.Installations.Any(x => x.Kind == KodiInstallationKind.SubProfile && (x.UserDataDirectory == noMarker || x.UserDataDirectory == noRegistry || x.UserDataDirectory == wrong)), "Unvollständige oder unpassende Struktur als Unterprofil erkannt");
+        Check(result.Issues.Any(x => x.Path == noMarker) && result.Issues.Any(x => x.Path == noRegistry) && result.Issues.Any(x => x.Path == wrong), "Nicht erkannte Struktur nicht gemeldet");
+    });
+    await Run("Unterprofil: vorab abgebrochene Erkennung", async () => {
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        var sub = Path.Combine(testRoot, "subprofile-fixture", "userdata", "profiles", "Family");
+        try { await detector.DetectAsync([sub], cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
     });
     await Run("Mehrere portable Installationen bleiben getrennt", async () => {
         var second = Dir("portable-second");
