@@ -9,3 +9,4 @@
 - Explizite Größenanalyse, Hell-/Dunkelmodus und verbesserte Hinweise auf Erkennungs- und Zugriffsgrenzen ergänzt.
 - Erkennung des Kodi-Store-Datenpfads, dauerhafte Theme-Tests und Korrektur veralteter Größenresultate ergänzt; Explorer gegen portable Kodi-Testinstallation interaktiv geprüft.
 - Austauschbare lokale Dienste und explizite, XML-sichere Profilübersicht integriert; Theme-Abbruch und Zustand nach Ordnerdialogfehler korrigiert.
+- Lesende XML-Syntaxprüfung im Explorer und App-Diensttests ergänzt; Profilparser gegen verschachtelte Sperrdaten gehärtet.

@@ -29,6 +29,12 @@ public sealed class KodiProfileAnalyzer
         {
             var filePath = Path.Combine(Path.GetFullPath(userDataDirectory), "profiles.xml");
             // Best-effort reparse check; this is not an atomic path-containment guarantee.
+            for (var directory = new DirectoryInfo(Path.GetDirectoryName(filePath)!); directory is not null; directory = directory.Parent)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if ((File.GetAttributes(directory.FullName) & FileAttributes.ReparsePoint) != 0)
+                    return Result(KodiProfileAnalysisState.Unavailable, "Der Profilpfad enthält einen Verweis und wird nicht ausgewertet.");
+            }
             if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
                 return Result(KodiProfileAnalysisState.Unavailable, "profiles.xml ist ein Verweis und wird nicht ausgewertet.");
             await using var file = new FileStream(filePath, FileMode.Open, FileAccess.Read,
@@ -67,8 +73,12 @@ public sealed class KodiProfileAnalyzer
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (profiles.Count >= MaxProfiles) { incomplete = true; break; }
-                var name = (string?)element.Element("name");
-                var idText = (string?)element.Element("id");
+                var nameElement = element.Element("name");
+                var idElement = element.Element("id");
+                if (nameElement is null || idElement is null || nameElement.HasElements || idElement.HasElements)
+                { incomplete = true; continue; }
+                var name = (string?)nameElement;
+                var idText = (string?)idElement;
                 if (!int.TryParse(idText, System.Globalization.NumberStyles.None,
                         System.Globalization.CultureInfo.InvariantCulture, out var id) || id < 0 ||
                     string.IsNullOrWhiteSpace(name) || name.Length > MaxNameCharacters ||

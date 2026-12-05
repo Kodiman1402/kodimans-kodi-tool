@@ -65,6 +65,14 @@ try
         var result = await profileAnalyzer.AnalyzeAsync(root);
         Check(result.State == KodiProfileAnalysisState.Partial && result.Profiles.Count == 1, "Fehlerhafte Profile nicht als unvollständig behandelt");
     });
+    await Run("Profile: verschachtelte Sperrdaten sind kein Profilname", async () => {
+        var root = Dir("profile-nested-lock");
+        FileAt(Path.Combine(root, "profiles.xml"), "<profiles><profile><id>0</id><name>Master</name></profile><profile><id>1</id><name><lockcode>secret-nested-lock</lockcode></name></profile></profiles>");
+        var result = await profileAnalyzer.AnalyzeAsync(root);
+        Check(!System.Text.Json.JsonSerializer.Serialize(result).Contains("secret-nested-lock"), "Verschachtelter Sperrcode ausgegeben");
+        Check(!result.Profiles.Any(x => x.Id == 1), "Verschachteltes Element als Profilname akzeptiert");
+        Check(result.State == KodiProfileAnalysisState.Partial, "Ungültiger Eintrag nicht als teilweise gekennzeichnet");
+    });
     await Run("Profile: fehlerhaftes XML wird abgelehnt", async () => {
         var root = Dir("profile-invalid");
         FileAt(Path.Combine(root, "profiles.xml"), "<profiles><profile><id>0</id>");
@@ -94,6 +102,47 @@ try
     await Run("Profile: vorzeitiger Abbruch", async () => {
         using var cts = new CancellationTokenSource(); cts.Cancel();
         try { await profileAnalyzer.AnalyzeAsync(Dir("profile-cancel"), cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
+
+    var configAnalyzer = new KodiConfigurationSyntaxAnalyzer();
+    await Run("Konfiguration: gültige und fehlende XML-Dateien", async () => {
+        var root = Dir("config-valid");
+        var path = Path.Combine(root, "guisettings.xml");
+        FileAt(path, "<settings><value>secret-config-value</value></settings>");
+        var before = SHA256.HashData(File.ReadAllBytes(path));
+        var results = await configAnalyzer.AnalyzeAsync(root);
+        Check(results.Count == 6, "Unerwartete Anzahl geprüfter Dateinamen");
+        Check(results.Single(x => x.FileName == "guisettings.xml").State == KodiXmlSyntaxState.Valid, "Gültiges XML nicht erkannt");
+        Check(results.Single(x => x.FileName == "sources.xml").State == KodiXmlSyntaxState.Missing, "Fehlende Datei falsch bewertet");
+        Check(!System.Text.Json.JsonSerializer.Serialize(results).Contains("secret-config-value"), "Konfigurationsinhalt ausgegeben");
+        Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))), "Konfigurationsquelle verändert");
+    });
+    await Run("Konfiguration: fehlerhaftes XML ohne Geheimnisausgabe", async () => {
+        var root = Dir("config-malformed");
+        FileAt(Path.Combine(root, "passwords.xml"), "<passwords><secret>secret-malformed-password</passwords>");
+        var results = await configAnalyzer.AnalyzeAsync(root);
+        Check(results.Single(x => x.FileName == "passwords.xml").State == KodiXmlSyntaxState.Invalid, "Fehlerhaftes XML akzeptiert");
+        Check(!System.Text.Json.JsonSerializer.Serialize(results).Contains("secret-malformed-password"), "Geheimnis in Diagnose ausgegeben");
+    });
+    await Run("Konfiguration: DTD und externe Entitäten abgelehnt", async () => {
+        var root = Dir("config-xxe");
+        var secretPath = Path.Combine(root, "external-secret.txt");
+        FileAt(secretPath, "secret-config-xxe");
+        var uri = new Uri(secretPath).AbsoluteUri;
+        FileAt(Path.Combine(root, "sources.xml"), $"<!DOCTYPE sources [<!ENTITY ext SYSTEM \"{uri}\">]><sources>&ext;</sources>");
+        var results = await configAnalyzer.AnalyzeAsync(root);
+        Check(results.Single(x => x.FileName == "sources.xml").State == KodiXmlSyntaxState.Invalid, "DTD/XXE akzeptiert");
+        var text = System.Text.Json.JsonSerializer.Serialize(results);
+        Check(!text.Contains("secret-config-xxe") && !text.Contains(uri), "Externe Testdaten oder Pfad ausgegeben");
+    });
+    await Run("Konfiguration: Größenlimit und Abbruch", async () => {
+        var root = Dir("config-large");
+        FileAt(Path.Combine(root, "advancedsettings.xml"), "<settings>" + new string('x', 4 * 1024 * 1024) + "</settings>");
+        var results = await configAnalyzer.AnalyzeAsync(root);
+        Check(results.Single(x => x.FileName == "advancedsettings.xml").State == KodiXmlSyntaxState.TooLarge, "Zu große Datei nicht abgelehnt");
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        try { await configAnalyzer.AnalyzeAsync(root, cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
         catch (OperationCanceledException) { }
     });
 

@@ -27,3 +27,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Profile und Komposition
 
 05.12.2026: Serieller Solution-Build und automatisierte Tests bestanden: 33 Prüfungen bestanden, zwei Reparse-Link-Prüfungen mangels Berechtigung übersprungen. Sieben Profiltests prüfen gültige/ungültige XML, DTD/XXE, Größenlimit, fehlende Datei, Abbruch und Vertraulichkeit synthetischer Sperrdaten. Ein weiterer Theme-Test prüft Abbruch bei fehlender Datei. App-Build nach deutscher Statusbezeichnung erfolgreich, 0 Warnungen/Fehler. Die WPF-Oberfläche hat die portable Kodi-21.3-Testinstallation erkannt und das Standardprofil lesend angezeigt; die danach geänderte Statusübersetzung ist nicht erneut interaktiv geprüft. UI-Abbruch, echte Store-Daten und Reparse-Tests bleiben offen. Release weiterhin blockiert.
+
+## Ergänzung: XML-Syntax und App-Dienste
+
+05.12.2026: Solution-Release-Build und drei automatisierte Test-Harnesses bestanden: 43 Prüfungen bestanden, zwei Reparse-Link-Fälle mangels Berechtigung übersprungen. Tests beinhalten fehlerhafte/zu große XML, DTD/XXE, Geheimnisschutz, verschachtelte Sperrdaten in Profilnamen und App-Testdoubles für laufenden Abbruch. Die XML-Syntaxprüfung wurde über die Oberfläche mit der portablen Kodi-21.3-Testinstallation lesend ausgeführt. Syntaxprüfung belegt keine Kodi-semantische Gültigkeit. Release weiterhin blockiert.

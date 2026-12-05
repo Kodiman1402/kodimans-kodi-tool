@@ -12,6 +12,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiDetector _detector;
     private readonly ILocalKodiSizeAnalyzer _sizeAnalyzer;
     private readonly ILocalKodiProfileAnalyzer _profileAnalyzer;
+    private readonly ILocalKodiConfigurationAnalyzer _configurationAnalyzer;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -20,11 +21,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private string _scanBaseResults = "";
     private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
 
-    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null)
     {
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
         _sizeAnalyzer = sizeAnalyzer ?? throw new ArgumentNullException(nameof(sizeAnalyzer));
         _profileAnalyzer = profileAnalyzer ?? throw new ArgumentNullException(nameof(profileAnalyzer));
+        _configurationAnalyzer = configurationAnalyzer ?? new LocalKodiConfigurationAnalyzer(new KodiConfigurationSyntaxAnalyzer());
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowAboutCommand = new Command(() => SetPage("about"));
@@ -33,6 +35,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         CancelScanCommand = new Command(CancelScan, () => IsScanning && _scanCancellation is { IsCancellationRequested: false });
         AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Count > 0);
         AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Count > 0);
+        AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Count > 0);
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -43,6 +46,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand CancelScanCommand { get; }
     public ICommand AnalyzeSizesCommand { get; }
     public ICommand AnalyzeProfilesCommand { get; }
+    public ICommand AnalyzeConfigurationCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
@@ -124,6 +128,33 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             _scanCancellation = null;
             IsScanning = false;
         }
+    }
+
+    private async Task AnalyzeConfigurationAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanResults = _scanBaseResults;
+        ScanStatus = "XML-Syntaxprüfung läuft …";
+        try
+        {
+            var lines = new List<string> { "XML-Syntaxprüfung; Kodi-Inhalt und Bedeutung werden nicht geprüft." };
+            foreach (var installation in _installations)
+            {
+                var results = await _configurationAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
+                lines.Add(installation.UserDataDirectory + "\n" + string.Join("\n", results.Select(x => $"{x.FileName}: {x.Message}")));
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
+            ScanStatus = "XML-Syntaxprüfung abgeschlossen; Einzelstatus beachten.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "XML-Syntaxprüfung abgebrochen; keine Ergebnisse übernommen."; }
+        catch (Exception)
+        { ScanStatus = "XML-Syntaxprüfung fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
     }
 
     private async Task AnalyzeProfilesAsync()
