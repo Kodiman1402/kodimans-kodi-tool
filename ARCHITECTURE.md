@@ -23,3 +23,5 @@ Ein gefundenes Programm ohne nachgewiesenes Benutzerprofil wird als Installation
 Lokale Scanergebnisse erhalten eine konservative Fähigkeitsanzeige. Ein ermittelter Pfad belegt keine umfassende Berechtigung; Netzwerkfähigkeiten bleiben ungeprüft. Backup und Restore sind App-seitig nicht implementiert. Mehrere Programme werden nicht zusammengelegt, redundante reine Datenprofile jedoch entfernt; bei geteilter angenommener Profilzuordnung erscheint ein Hinweis.
 
 Unterprofile werden nur nach expliziter Auswahl und anhand konservativer Strukturmerkmale erkannt. Es wird keine Registrierung, aktive Nutzung oder Programmzuordnung behauptet. Lexikalische Pfadnormalisierung löst keine physischen Aliase auf; Reparse-Prüfungen bleiben nicht atomar.
+
+Die Installationserkennung kontrolliert Pfadkomponenten und Marker best effort auf Reparse Points. Dies schützt nicht atomar gegen gleichzeitige Pfadänderungen; geeignete Reparse-Tests müssen noch in einer Umgebung mit Link-Erstellungsrechten ausgeführt werden. Der UI-Automation-Name des Prüfstatus spiegelt den aktuellen Text; ein Screenreader-Test steht aus.

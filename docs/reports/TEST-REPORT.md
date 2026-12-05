@@ -47,3 +47,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Unterprofile und Separatoren
 
 05.12.2026: Solution-Release-Build erfolgreich, 0 Warnungen/Fehler. Erster Testlauf hatte zwei fehlschlagende synthetische Fixture-Vergleiche durch gemischte Pfadtrenner; nach Korrektur der Fixture-Pfade wurden alle drei Test-Harnesses erneut ausgeführt: 73 bestanden, zwei Reparse-Link-Fälle mangels Berechtigung übersprungen. Unterprofile, Status und deduplizierte Folgeaktionen ausschließlich mit synthetischen Testdaten geprüft; keine echte Unterprofil- oder UI-Prüfung für diese Änderung. Release weiterhin blockiert.
+
+## Ergänzung: Pfadverweise und UI-Status
+
+05.12.2026: Serieller Solution-Build erfolgreich, 0 Warnungen/Fehler; 73 Prüfungen bestanden, fünf Reparse-Link-Fälle mangels Link-Erstellungsrecht übersprungen. Der Ausgangsstatus ist im UI-Automation-Baum sichtbar. Screenreader, kleines Fenster, hohe DPI und Windows-Hochkontrast nicht nachgewiesen; Verkleinerungsversuch hat die Größe nicht nachweislich geändert. Keine neue echte Kodi-End-to-End-Prüfung. Release blockiert.

@@ -14,3 +14,4 @@
 - Nicht zugeordnete Kodi-Programme als eigenen Zustand anzeigen; Add-on-Abdeckung und asynchrone Fehler-/Abbruchtests präzisiert.
 - Lokale Fähigkeits-Momentaufnahme integriert und doppelte Datenprofile sowie mehrdeutige Mehrfachzuordnungen behandelt.
 - Ausdrücklich ausgewählte Unterprofile anhand begrenzter Merkmale erkennen und lexikalische Pfadduplikate vermeiden.
+- Lokale Erkennung prüft Pfadkomponenten best effort auf Verweise; dynamischen Prüfstatus für UI Automation zugänglich gemacht.

@@ -451,6 +451,62 @@ try
         try { await sizeAnalyzer.AnalyzeAsync(sizeFixture, cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
         catch (OperationCanceledException) { }
     });
+    await RunOptional("Erkennung verweigert ausgewählte Reparse-Programm- und Datenwurzeln", async () => {
+        var target = Dir("detection-link-target");
+        FileAt(Path.Combine(target, "kodi.exe"));
+        FileAt(Path.Combine(target, "portable_data", "userdata", "guisettings.xml"), "<settings />");
+        var programLink = Path.Combine(testRoot, "detection-program-link");
+        var dataLink = Path.Combine(testRoot, "detection-data-link");
+        try {
+            try {
+                Directory.CreateSymbolicLink(programLink, target);
+                Directory.CreateSymbolicLink(dataLink, Path.Combine(target, "portable_data"));
+            } catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
+            var result = await detector.DetectAsync([programLink, dataLink]);
+            Check(!result.Installations.Any(x => x.InstallationDirectory == programLink || x.UserDataDirectory?.StartsWith(dataLink, StringComparison.OrdinalIgnoreCase) == true), "Reparse-Auswahl als Installation oder Profil erkannt");
+            Check(result.Issues.Any(x => x.Path == programLink) && result.Issues.Any(x => x.Path == dataLink), "Ausgelassene Reparse-Auswahl nicht gemeldet");
+            Check(File.Exists(Path.Combine(target, "kodi.exe")), "Testziel verändert");
+            return true;
+        } finally {
+            if (Directory.Exists(programLink)) Directory.Delete(programLink);
+            if (Directory.Exists(dataLink)) Directory.Delete(dataLink);
+        }
+    });
+    await RunOptional("Profil- und XML-Prüfung verweigern Reparse-Vorfahren", async () => {
+        var target = Dir("analyzer-link-target");
+        FileAt(Path.Combine(target, "profiles.xml"), "<profiles><profile><id>1</id><name>Synthetic</name></profile></profiles>");
+        FileAt(Path.Combine(target, "guisettings.xml"), "<settings />");
+        var link = Path.Combine(testRoot, "analyzer-directory-link");
+        try { Directory.CreateSymbolicLink(link, target); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
+        try {
+            var profile = await profileAnalyzer.AnalyzeAsync(link);
+            var config = await configAnalyzer.AnalyzeAsync(link);
+            Check(profile.State == KodiProfileAnalysisState.Unavailable && profile.Profiles.Count == 0, "Profil über Reparse-Verzeichnis gelesen");
+            Check(config.All(x => x.State == KodiXmlSyntaxState.Unavailable), "XML über Reparse-Verzeichnis gelesen");
+            return true;
+        } finally { Directory.Delete(link); }
+    });
+    await RunOptional("Profil- und XML-Prüfung verweigern Reparse-Dateien", async () => {
+        var root = Dir("analyzer-file-link-root");
+        var target = Path.Combine(testRoot, "analyzer-file-link-target.xml");
+        FileAt(target, "<profiles><profile><id>1</id><name>Synthetic</name></profile></profiles>");
+        var profileLink = Path.Combine(root, "profiles.xml");
+        var settingsLink = Path.Combine(root, "guisettings.xml");
+        try {
+            try { File.CreateSymbolicLink(profileLink, target); File.CreateSymbolicLink(settingsLink, target); }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
+            var profile = await profileAnalyzer.AnalyzeAsync(root);
+            var config = await configAnalyzer.AnalyzeAsync(root);
+            Check(profile.State == KodiProfileAnalysisState.Unavailable && profile.Profiles.Count == 0, "Profil über Reparse-Datei gelesen");
+            Check(config.Single(x => x.FileName == "profiles.xml").State == KodiXmlSyntaxState.Unavailable && config.Single(x => x.FileName == "guisettings.xml").State == KodiXmlSyntaxState.Unavailable, "XML über Reparse-Datei gelesen");
+            Check(File.Exists(target), "Testziel verändert");
+            return true;
+        } finally {
+            if (File.Exists(profileLink)) File.Delete(profileLink);
+            if (File.Exists(settingsLink)) File.Delete(settingsLink);
+        }
+    });
     await RunOptional("Größenanalyse überspringt Reparse-Kind", async () => {
         var target = Dir("reparse-target");
         File.WriteAllBytes(Path.Combine(target, "outside.bin"), new byte[97]);
