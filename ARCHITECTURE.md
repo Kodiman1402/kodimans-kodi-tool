@@ -9,3 +9,5 @@ Aktuell wird ein selbstständiger Offline-Konsolen-Test-Harness statt xUnit eing
 Die Core-Bibliothek enthält ein gerätebezogenes Fähigkeitsmodell mit begründeten Beobachtungen und explizitem Zustand „nicht geprüft“. Zwischen RPC und Dateizugriff besteht keine implizite Ableitung. Die Integration in tatsächliche Geräteverbindungen und die Oberfläche steht aus.
 
 Die Größenanalyse ist eine explizite, lesende Operation mit Abbruch und Zuständen vollständig/teilweise/nicht verfügbar. Bekannte Reparse Points werden ausgelassen; die Prüfung ist nicht atomar gegen konkurrierende Dateisystemänderungen. Die Kategorien überlappen sich und enthalten logische statt belegter Größen. Das Theme wird lokal in einer App-Einstellung gespeichert, nicht in Kodi-Daten.
+
+Die Store-Erkennung liest nur den bekannten Kodi-Paketfamilien-Datenpfad des aktuellen Windows-Profils; sie belegt weder App-Installation noch Programmversion. Theme-Tests verlinken den Produktionsquelltext in einen separaten Windows-Test-Harness; die Testskripte führen beide Harnesses explizit aus.

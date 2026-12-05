@@ -7,3 +7,4 @@
 - Portable Testinstallation aus Git ausgeschlossen und lokale Erkennung gegen Kodi 21.3 lesend geprüft.
 - Explorer um Abbruch, Status, direkte userdata-Auswahl und lesende Metadaten ergänzt; WPF-Startfehler behoben. Gerätebezogene Fähigkeitsgrundlage hinzugefügt.
 - Explizite Größenanalyse, Hell-/Dunkelmodus und verbesserte Hinweise auf Erkennungs- und Zugriffsgrenzen ergänzt.
+- Erkennung des Kodi-Store-Datenpfads, dauerhafte Theme-Tests und Korrektur veralteter Größenresultate ergänzt; Explorer gegen portable Kodi-Testinstallation interaktiv geprüft.

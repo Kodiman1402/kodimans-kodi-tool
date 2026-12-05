@@ -2,7 +2,7 @@ using Kodimans.LocalAccess;
 using Kodimans.Core;
 using System.Security.Cryptography;
 
-// Synthetic data only. Standard system paths may also be read by the detector.
+// Synthetic file-system fixtures only; system Kodi and Store paths are not probed.
 var testRoot = Path.Combine(Path.GetTempPath(), "KodimansLocalTests-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(testRoot);
 int failed = 0;
@@ -28,7 +28,7 @@ try
     void FileAt(string path, string content = "fixture") { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, content); }
     var globalData = Dir("global-data");
     FileAt(Path.Combine(globalData, "userdata", "guisettings.xml"), "<settings />");
-    var detector = new KodiInstallationDetector([], globalData);
+    var detector = new KodiInstallationDetector([], globalData, "");
     var portable = Dir("portable");
     var data = Path.Combine(portable, "portable_data");
     FileAt(Path.Combine(portable, "kodi.exe"));
@@ -103,6 +103,38 @@ try
     await Run("Doppelte Auswahl", async () => {
         var result = await detector.DetectAsync([portable, portable]);
         Check(result.Installations.Count(x => x.InstallationDirectory == portable) == 1, "Installation mehrfach ausgegeben");
+    });
+    var packageName = "XBMCFoundation.Kodi_4n2hpmxwrvr6p";
+    string StoreData(string packages, string name) => Path.Combine(packages, name, "LocalCache", "Roaming", "Kodi");
+    var storePackages = Dir("store-packages");
+    var storeData = StoreData(storePackages, packageName);
+    FileAt(Path.Combine(storeData, "userdata", "guisettings.xml"), "<settings />");
+    var storeDetector = new KodiInstallationDetector([], globalData, storePackages);
+    await Run("Store-Paketfamilie mit Kodi-Daten erkennen", async () => {
+        var result = await storeDetector.DetectAsync();
+        var item = result.Installations.Single(x => x.UserDataDirectory == Path.Combine(storeData, "userdata"));
+        Check(item.Kind == KodiInstallationKind.MicrosoftStore, "Store-Daten nicht als solche erkannt");
+        Check(item.InstallationDirectory is null && item.Version is null, "Store-Programm oder Version ohne Nachweis behauptet");
+        Check(item.ProcessStatus == KodiProcessStatus.Unknown, "Store-Prozess ohne Nachweis behauptet");
+    });
+    await Run("Ähnlich benannter Fremdordner ist kein Store-Paket", async () => {
+        var packages = Dir("store-other");
+        var otherData = StoreData(packages, packageName + "-other");
+        FileAt(Path.Combine(otherData, "userdata", "guisettings.xml"), "<settings />");
+        var result = await new KodiInstallationDetector([], globalData, packages).DetectAsync();
+        Check(!result.Installations.Any(x => x.Kind == KodiInstallationKind.MicrosoftStore), "Ähnlicher Fremdordner als Kodi-Store-Paket erkannt");
+    });
+    await Run("Leerer Store-Datenordner ist kein Nachweis", async () => {
+        var packages = Dir("store-empty");
+        Directory.CreateDirectory(StoreData(packages, packageName));
+        var result = await new KodiInstallationDetector([], globalData, packages).DetectAsync();
+        Check(!result.Installations.Any(x => x.Kind == KodiInstallationKind.MicrosoftStore), "Leerer Store-Datenordner als Kodi erkannt");
+    });
+    await Run("Manuell gewähltes Store-Profil wird dedupliziert", async () => {
+        var result = await storeDetector.DetectAsync([storeData, Path.Combine(storeData, "userdata")]);
+        var matches = result.Installations.Where(x => string.Equals(x.UserDataDirectory, Path.Combine(storeData, "userdata"), StringComparison.OrdinalIgnoreCase)).ToList();
+        Check(matches.Count == 1, "Store-Profil mehrfach ausgegeben");
+        Check(matches[0].Kind == KodiInstallationKind.MicrosoftStore, "Spezifischer Store-Nachweis nicht beibehalten");
     });
     await Run("Vorab abgebrochener Vorgang", async () => {
         using var cts = new CancellationTokenSource(); cts.Cancel();

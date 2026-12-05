@@ -19,3 +19,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Größen und Themes
 
 05.12.2026: Solution-Release-Build erfolgreich, 0 Warnungen/Fehler. Vierzehn synthetische Tests bestanden; zwei Reparse-Tests wegen fehlender Berechtigung zur Link-Erstellung übersprungen. Vorab-Abbruch geprüft, Abbruch während Dateiarbeit nicht geprüft. Isolierter temporärer Theme-Harness für Standard, Persistenz und ungültige Werte bestanden; nicht dauerhaft im Testprojekt. App-Start und Explorer-Navigation beobachtet, Größenaktion vor Erkennung deaktiviert. Interaktive Auswahl, Größenausgabe, Theme-Umschaltung, DPI und Kontrast nicht geprüft. Release weiterhin blockiert.
+
+## Ergänzung: Store, Theme und echte Oberfläche
+
+05.12.2026: Solution-Release-Build und beide Test-Harnesses bestanden; 25 Prüfungen bestanden, zwei Reparse-Link-Prüfungen mangels Link-Erstellungsrecht übersprungen. Vier Store-Fälle sind synthetisch; reale Store-App nicht getestet. Der Theme-Harness prüft u. a. Default, Persistenz, ungültige Daten und Abbruch an temporären Dateien. Die WPF-Oberfläche hat die portable Kodi-21.3-Testinstallation über die Ordnerwahl erkannt und die Größenanalyse ausgeführt. Die nachfolgende Korrektur für wiederholte Größenanalysen ist gebaut, aber interaktiv nicht erneut geprüft. UI-Abbruch, Theme-Wechsel, DPI und Kontrast bleiben offen. Release weiterhin blockiert.

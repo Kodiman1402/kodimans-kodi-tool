@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Kodimans.LocalAccess;
 
-public enum KodiInstallationKind { Standard, Portable, UserDataOnly }
+public enum KodiInstallationKind { Standard, Portable, UserDataOnly, MicrosoftStore }
 public enum KodiProcessStatus { Unknown, NotRunning, Running }
 
 /// <summary>Only file names and metadata are collected; configuration contents are never read.</summary>
@@ -37,10 +37,13 @@ public sealed class KodiInstallationDetector
 {
     private readonly string[] standardRoots;
     private readonly string? defaultKodiDataRoot;
+    private readonly string? storePackagesRoot;
 
     /// <param name="standardRoots">Known standard installation roots; null selects Windows defaults.</param>
     /// <param name="defaultKodiDataRoot">Kodi data root (parent of userdata); null selects %APPDATA%\Kodi.</param>
-    public KodiInstallationDetector(IEnumerable<string>? standardRoots = null, string? defaultKodiDataRoot = null)
+    /// <param name="storePackagesRoot">Packages root; null uses LocalAppData, an empty string disables Store probing.</param>
+    public KodiInstallationDetector(IEnumerable<string>? standardRoots = null, string? defaultKodiDataRoot = null,
+        string? storePackagesRoot = null)
     {
         var defaults = new List<string>();
         AddPath(defaults, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kodi");
@@ -48,6 +51,8 @@ public sealed class KodiInstallationDetector
         this.standardRoots = (standardRoots ?? defaults).ToArray();
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         this.defaultKodiDataRoot = defaultKodiDataRoot ?? (string.IsNullOrEmpty(appData) ? null : Path.Combine(appData, "Kodi"));
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        this.storePackagesRoot = storePackagesRoot ?? (string.IsNullOrEmpty(localAppData) ? null : Path.Combine(localAppData, "Packages"));
     }
 
     /// <remarks>No drive-wide search is performed. Additional roots are checked only as selected by the caller.</remarks>
@@ -112,7 +117,60 @@ public sealed class KodiInstallationDetector
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
             { issues.Add(new(defaultUserData, $"Prüfung nicht möglich: {ex.Message}")); }
         }
+        DetectStoreData(found, seen, issues, processes, token);
         return new(found.AsReadOnly(), issues.AsReadOnly());
+    }
+
+    private void DetectStoreData(List<KodiInstallation> found, HashSet<string> seen,
+        List<KodiDetectionIssue> issues, ProcessSnapshot processes, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(storePackagesRoot)) return;
+        // A Windows package family has one data directory per Windows user. Do not
+        // infer other package names, inspect other profiles, or search the whole drive.
+        string current;
+        try { current = Path.GetFullPath(storePackagesRoot); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+        { issues.Add(new(storePackagesRoot, $"Store-Pfad nicht prüfbar: {ex.Message}")); return; }
+        try
+        {
+            var rootAttributes = File.GetAttributes(current);
+            if ((rootAttributes & FileAttributes.Directory) == 0) return;
+            if ((rootAttributes & FileAttributes.ReparsePoint) != 0)
+            { issues.Add(new(current, "Store-Paketverzeichnis ist ein Verweis; Prüfung ausgelassen.")); return; }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        { issues.Add(new(current, $"Store-Paketverzeichnis nicht prüfbar: {ex.Message}")); return; }
+        foreach (var component in new[] { "XBMCFoundation.Kodi_4n2hpmxwrvr6p", "LocalCache", "Roaming", "Kodi" })
+        {
+            token.ThrowIfCancellationRequested();
+            current = Path.Combine(current, component);
+            try
+            {
+                var attributes = File.GetAttributes(current);
+                if ((attributes & FileAttributes.Directory) == 0) return;
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    issues.Add(new(current, "Store-Datenpfad enthält einen Verweis; Prüfung ausgelassen."));
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            { issues.Add(new(current, $"Store-Datenpfad nicht prüfbar: {ex.Message}")); return; }
+        }
+        token.ThrowIfCancellationRequested();
+        if (!HasUserDataMarkers(current, issues)) return;
+        var installation = Build(KodiInstallationKind.MicrosoftStore, null, current, null, processes, issues, token) with
+        {
+            VerificationNote = "Store-Datenpfad anhand der Kodi-Paketfamilie und Dateimerkmalen erkannt; installierte App, Identität und Unversehrtheit sind nicht verifiziert."
+        };
+        // A manually selected data root may already have produced an unclassified result.
+        // Replace that weaker observation instead of emitting the same profile twice.
+        var existing = found.FindIndex(x => x.Kind == KodiInstallationKind.UserDataOnly &&
+            StringComparer.OrdinalIgnoreCase.Equals(x.UserDataDirectory, installation.UserDataDirectory));
+        if (existing >= 0) { found[existing] = installation; return; }
+        Add(found, seen, installation);
     }
 
     private static bool HasUserDataMarkers(string root, List<KodiDetectionIssue> issues) =>

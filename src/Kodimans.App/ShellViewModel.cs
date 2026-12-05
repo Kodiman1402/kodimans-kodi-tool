@@ -15,6 +15,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private bool _isScanning;
     private string _scanStatus = "Noch nicht geprüft.";
     private string _scanResults = "";
+    private string _scanBaseResults = "";
     private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
 
     public ShellViewModel() : this(new KodiInstallationDetector()) { }
@@ -82,6 +83,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _scanCancellation = cancellation;
         IsScanning = true;
         _installations = Array.Empty<KodiInstallation>();
+        _scanBaseResults = "";
         ScanResults = "";
         ScanStatus = "Prüfung läuft …";
         try
@@ -93,6 +95,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             lines.AddRange(result.Installations.Where(x => !string.IsNullOrEmpty(x.AssociationNote)).Select(x => $"Zuordnung {x.UserDataDirectory}: {x.AssociationNote}"));
             lines.AddRange(result.Issues.Select(x => $"Hinweis: {x.Path} – {x.Message}"));
             ScanResults = string.Join("\n\n", lines);
+            _scanBaseResults = ScanResults;
             ScanStatus = $"Prüfung abgeschlossen: {result.Installations.Count} Ergebnis(se), {result.Issues.Count} Hinweis(e).";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -123,6 +126,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         using var cancellation = new CancellationTokenSource();
         _scanCancellation = cancellation;
         IsScanning = true;
+        ScanResults = _scanBaseResults;
         ScanStatus = "Größenanalyse läuft …";
         try
         {
@@ -134,7 +138,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 lines.Add($"{installation.UserDataDirectory}\n{FormatSize("Benutzerdaten", sizes.UserData)}\n{FormatSize("Add-ons", sizes.Addons)}\n{FormatSize("Thumbnails", sizes.Thumbnails)}");
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults += "\n\n" + string.Join("\n\n", lines);
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
             ScanStatus = "Größenanalyse abgeschlossen; Teilresultate sind gekennzeichnet.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
