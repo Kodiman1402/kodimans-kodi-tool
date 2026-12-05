@@ -59,14 +59,19 @@ public sealed class KodiAddonInventoryAnalyzer
                     var manifest = Path.Combine(child, "addon.xml");
                     FileAttributes manifestAttributes;
                     try { manifestAttributes = File.GetAttributes(manifest); }
-                    catch (FileNotFoundException) { continue; }
-                    catch (DirectoryNotFoundException) { continue; }
+                    catch (FileNotFoundException) { skipped++; notices.Add("Verzeichnisse ohne addon.xml wurden nicht eingeordnet."); continue; }
+                    catch (DirectoryNotFoundException) { skipped++; notices.Add("Verzeichnisse ohne addon.xml wurden nicht eingeordnet."); continue; }
                     if ((manifestAttributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
                     { skipped++; notices.Add("Verweise wurden ausgelassen."); continue; }
                     var addon = ReadManifest(manifest, token);
                     if (addon is null)
                     { skipped++; notices.Add("Mindestens ein Manifest ist ungültig oder überschreitet eine Grenze."); }
-                    else addons.Add(addon);
+                    else
+                    {
+                        addons.Add(addon);
+                        if (addon.Version is null || addon.Dependencies.Any(x => x.MinimumVersion is null))
+                            notices.Add("Mindestens eine Versionsangabe fehlt; Kompatibilität wurde nicht geprüft.");
+                    }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or XmlException or ArgumentException or NotSupportedException)
                 { skipped++; notices.Add("Mindestens ein Manifest konnte nicht sicher gelesen werden."); }

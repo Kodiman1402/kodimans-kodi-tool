@@ -35,6 +35,13 @@ ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
     Check(vm.ScanResults.Contains("21.3") && vm.ScanResults.Contains(@"C:\synthetic\Kodi"), "Ergebnis fehlt");
     Check(vm.AnalyzeSizesCommand.CanExecute(null) && vm.AnalyzeProfilesCommand.CanExecute(null), "Folgeaktionen fehlen");
 }));
+ tests.Add(("Programm ohne Profil deaktiviert datenabhängige Aktionen", async () => {
+    var item = new KodiInstallation(KodiInstallationKind.InstallationOnly, @"C:\synthetic\Kodi", null, "21.3", null, null, null, Array.Empty<string>(), "Profil nicht nachgewiesen");
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("Benutzerdaten: nicht nachgewiesen"), "Profilstatus fehlt");
+    Check(!vm.AnalyzeSizesCommand.CanExecute(null) && !vm.AnalyzeProfilesCommand.CanExecute(null) && !vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.AnalyzeAddonsCommand.CanExecute(null), "Aktion ohne Datenpfad verfügbar");
+}));
  tests.Add(("Erneute Größenanalyse ersetzt alte Werte", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -85,6 +92,58 @@ ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("plugin.video.example") && vm.ScanResults.Contains("1.0"), "Inventar fehlt");
+}));
+tests.Add(("Laufendes Add-on-Inventar abbrechen verwirft Ergebnisse", async () => {
+    var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
+        new[] { new KodiAddonInfo("plugin.video.stale", "1.0", Array.Empty<KodiAddonDependency>()) }, 0, Array.Empty<string>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("plugin.video.stale"), "Vorheriges Inventar fehlt");
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    addons.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); throw new InvalidOperationException("Unerreichbar"); };
+    vm.AnalyzeAddonsCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null), "Laufender Abbruch nicht verfügbar");
+    vm.CancelScan(); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("plugin.video.stale"), "Abbruch oder Löschung alter Ergebnisse fehlerhaft");
+    Check(vm.AnalyzeAddonsCommand.CanExecute(null) && !vm.CancelScanCommand.CanExecute(null), "Bedienzustand nach Abbruch falsch");
+}));
+tests.Add(("Add-on-Inventar meldet Dienstfehler ohne alte Ergebnisse", async () => {
+    var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
+        new[] { new KodiAddonInfo("plugin.video.stale", "1.0", Array.Empty<KodiAddonDependency>()) }, 0, Array.Empty<string>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    addons.Run = (_, _) => Task.FromException<KodiAddonInventory>(new IOException("SYNTHETIC_SECRET"));
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("plugin.video.stale"), "Fehlerstatus oder alte Ergebnisse falsch");
+    Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeAddonsCommand.CanExecute(null), "Fehlerdetail ausgegeben oder erneuter Versuch nicht verfügbar");
+}));
+tests.Add(("Laufende XML-Prüfung abbrechen verwirft Ergebnisse", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("stale.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("stale.xml"), "Vorheriger XML-Status fehlt");
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    configuration.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); throw new InvalidOperationException("Unerreichbar"); };
+    vm.AnalyzeConfigurationCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null), "Laufender Abbruch nicht verfügbar");
+    vm.CancelScan(); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("stale.xml"), "Abbruch oder Löschung alter Ergebnisse fehlerhaft");
+    Check(vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.CancelScanCommand.CanExecute(null), "Bedienzustand nach Abbruch falsch");
+}));
+tests.Add(("XML-Prüfung meldet Dienstfehler ohne alte Ergebnisse", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("stale.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    configuration.Run = (_, _) => Task.FromException<IReadOnlyList<KodiXmlSyntaxResult>>(new IOException("SYNTHETIC_SECRET"));
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("stale.xml"), "Fehlerstatus oder alte Ergebnisse falsch");
+    Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeConfigurationCommand.CanExecute(null), "Fehlerdetail ausgegeben oder erneuter Versuch nicht verfügbar");
 }));
 int failed = 0;
 foreach (var (name, run) in tests)

@@ -2,14 +2,14 @@ using System.Diagnostics;
 
 namespace Kodimans.LocalAccess;
 
-public enum KodiInstallationKind { Standard, Portable, UserDataOnly, MicrosoftStore }
+public enum KodiInstallationKind { Standard, Portable, UserDataOnly, MicrosoftStore, InstallationOnly }
 public enum KodiProcessStatus { Unknown, NotRunning, Running }
 
 /// <summary>Only file names and metadata are collected; configuration contents are never read.</summary>
 public sealed record KodiInstallation(
     KodiInstallationKind Kind,
     string? InstallationDirectory,
-    string UserDataDirectory,
+    string? UserDataDirectory,
     string? Version,
     string? AddonsDirectory,
     string? DatabaseDirectory,
@@ -80,7 +80,11 @@ public sealed class KodiInstallationDetector
                 try
                 {
                     if ((File.GetAttributes(full) & FileAttributes.Directory) == 0)
-                    { issues.Add(new(root, "Der ausgewählte Pfad ist kein Verzeichnis.")); continue; }
+                    {
+                        if (!string.Equals(Path.GetFileName(full), "kodi.exe", StringComparison.OrdinalIgnoreCase))
+                        { issues.Add(new(root, "Der ausgewählte Pfad ist weder ein Verzeichnis noch kodi.exe.")); continue; }
+                        full = Path.GetDirectoryName(full)!;
+                    }
                 }
                 catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
                 { issues.Add(new(root, "Verzeichnis nicht vorhanden.")); continue; }
@@ -94,12 +98,18 @@ public sealed class KodiInstallationDetector
                     Add(found, seen, Build(KodiInstallationKind.Portable, full, portable, exe, processes, issues, token));
                 else if (hasExecutable && knownStandardRoots.Contains(full) && defaultUserData is not null && HasUserDataMarkers(defaultUserData, issues))
                     Add(found, seen, Build(KodiInstallationKind.Standard, full, defaultUserData, exe, processes, issues, token));
+                else if (hasExecutable)
+                {
+                    Add(found, seen, BuildInstallationOnly(full, exe, processes, issues));
+                    if (HasUserDataMarkers(dataRoot, issues))
+                        Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, dataRoot, null, processes, issues, token));
+                    if (issues.Count > previousIssues)
+                        issues.Add(new(full, "Die Kodi-Merkmale konnten nicht vollständig geprüft werden."));
+                }
                 else if (HasUserDataMarkers(dataRoot, issues))
                     Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, dataRoot, null, processes, issues, token));
                 else if (issues.Count > previousIssues)
                     issues.Add(new(full, "Die Kodi-Merkmale konnten nicht vollständig geprüft werden."));
-                else if (hasExecutable)
-                    issues.Add(new(full, "Kodi-Programm gefunden; ein zugehöriges Benutzerverzeichnis wurde nicht nachgewiesen."));
                 else
                     issues.Add(new(full, "Keine ausreichenden Kodi-Merkmale gefunden."));
             }
@@ -195,6 +205,21 @@ public sealed class KodiInstallationDetector
             issues.Add(new(path, $"Merkmal nicht prüfbar: {ex.Message}"));
             return false;
         }
+    }
+
+    private static KodiInstallation BuildInstallationOnly(string install, string exe,
+        ProcessSnapshot processes, List<KodiDetectionIssue> issues)
+    {
+        string? version = null;
+        try { version = FileVersionInfo.GetVersionInfo(exe).ProductVersion; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        { issues.Add(new(exe, $"Version nicht lesbar: {ex.Message}")); }
+        return new(KodiInstallationKind.InstallationOnly, install, null, version, null, null, null,
+            Array.Empty<string>(), "Ein zugehöriges Benutzerprofil wurde nicht nachgewiesen.")
+        {
+            ProcessStatus = processes.Paths.Contains(exe) ? KodiProcessStatus.Running :
+                processes.Incomplete ? KodiProcessStatus.Unknown : KodiProcessStatus.NotRunning
+        };
     }
 
     private static KodiInstallation Build(KodiInstallationKind kind, string? install, string data, string? exe,

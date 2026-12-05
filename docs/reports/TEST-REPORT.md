@@ -35,3 +35,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Add-on-Inventar und UI
 
 05.12.2026: Serieller Solution-Build bestanden, 0 Warnungen/Fehler; 51 automatisierte Prüfungen bestanden, zwei symbolische-Link-Tests mangels Berechtigung übersprungen. UI-Test: aus portabler Kodi-21.3-Testinstallation wurden acht lokale Add-on-Manifeste lesend inventarisiert. Hell-/Dunkelumschaltung visuell ausgeführt, Fokusrahmen beobachtet; gekürzte Theme-Beschriftung danach gebaut, nicht erneut visuell geprüft. DPI, kleines Fenster, echte Store-Installation und interaktiver Abbruch bleiben offen. Release blockiert.
+
+## Ergänzung: InstallationOnly und Fehlerpfade
+
+05.12.2026: Solution-Release-Build und drei Test-Harnesses bestanden, 58 Prüfungen bestanden, zwei Reparse-Link-Fälle mangels Berechtigung übersprungen. Synthetische Tests prüfen manuell gewähltes Programmverzeichnis und direkte EXE, getrenntes Profil, fehlende Manifeste/Versionsangaben und datenabhängige UI-Sperren. App-Testdoubles prüfen Abbruch und Fehler für XML und Add-ons. Kein neuer echter Kodi- oder UI-End-to-End-Test in diesem Arbeitspaket. Release weiterhin blockiert.

@@ -58,7 +58,18 @@ try
         Check(addon.Dependencies.Count == 2, "Falsche Anzahl Abhängigkeiten oder Import außerhalb requires erfasst");
         Check(addon.Dependencies.Any(x => x.Id == "xbmc.python" && x.MinimumVersion == "3.0.0" && !x.Optional), "Pflichtabhängigkeit falsch");
         Check(addon.Dependencies.Any(x => x.Id == "script.optional" && x.MinimumVersion is null && x.Optional), "Optionale Abhängigkeit falsch");
+        Check(result.Notices.Any(x => x.Contains("Versionsangabe fehlt")), "Fehlende Mindestversion nicht erläutert");
         Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))), "Manifest verändert");
+    });
+    await Run("Add-ons: fehlende Manifeste und Versionen werden eingeordnet", async () => {
+        var root = Dir("addon-missing-metadata");
+        Directory.CreateDirectory(Path.Combine(root, "unclassified"));
+        FileAt(Path.Combine(root, "valid", "addon.xml"), "<addon id=\"plugin.noversion\"><requires><import addon=\"script.noversion\"/></requires></addon>");
+        var result = await addonAnalyzer.AnalyzeAsync(root);
+        Check(result.State == AddonInventoryState.Partial && result.Skipped == 1, "Fehlendes Manifest nicht als ungeklärt erfasst");
+        Check(result.Addons.Single().Version is null && result.Addons.Single().Dependencies.Single().MinimumVersion is null, "Fehlende Versionen falsch ergänzt");
+        Check(result.Notices.Any(x => x.Contains("ohne addon.xml") && x.Contains("nicht eingeordnet")), "Fehlendes Manifest nicht erläutert");
+        Check(result.Notices.Any(x => x.Contains("Versionsangabe fehlt") && x.Contains("nicht geprüft")), "Fehlende Version nicht erläutert");
     });
     await Run("Add-ons: fehlerhaftes XML und Geheimnis", async () => {
         var root = Dir("addon-invalid");
@@ -238,15 +249,25 @@ try
     });
     await Run("Unpassende und fehlende Verzeichnisse", async () => {
         var result = await detector.DetectAsync([empty, absent]);
-        Check(!result.Installations.Any(x => x.InstallationDirectory == empty || x.UserDataDirectory.StartsWith(empty, StringComparison.OrdinalIgnoreCase)), "Leeres Verzeichnis falsch erkannt");
+        Check(!result.Installations.Any(x => x.InstallationDirectory == empty || x.UserDataDirectory?.StartsWith(empty, StringComparison.OrdinalIgnoreCase) == true), "Leeres Verzeichnis falsch erkannt");
         Check(result.Issues.Any(x => x.Path == empty), "Leeres Verzeichnis nicht gemeldet");
         Check(result.Issues.Any(x => x.Path == absent), "Fehlendes Verzeichnis nicht gemeldet");
     });
     await Run("Manuell gewähltes Programm ohne portable Daten", async () => {
         var result = await detector.DetectAsync([executableOnly]);
-        Check(!result.Installations.Any(x => x.InstallationDirectory == executableOnly), "Nicht verifizierte Profilzuordnung");
-        Check(result.Issues.Any(x => x.Path == executableOnly), "Fehlende Profilzuordnung nicht gemeldet");
-        Check(result.Installations.Any(x => x.Kind == KodiInstallationKind.UserDataOnly && x.UserDataDirectory == Path.Combine(globalData, "userdata")), "Synthetisches globales Profil nicht erkannt");
+        var program = result.Installations.Single(x => x.InstallationDirectory == executableOnly);
+        Check(program.Kind == KodiInstallationKind.InstallationOnly && program.UserDataDirectory is null, "Programm oder Profilzuordnung falsch erkannt");
+        Check(program.AddonsDirectory is null && program.DatabaseDirectory is null && program.ThumbnailsDirectory is null && program.LogFiles.Count == 0, "Nicht nachgewiesene Datenpfade zugeordnet");
+        Check(!string.IsNullOrWhiteSpace(program.AssociationNote), "Fehlende Profilzuordnung nicht erläutert");
+        var profile = result.Installations.Single(x => x.Kind == KodiInstallationKind.UserDataOnly && x.UserDataDirectory == Path.Combine(globalData, "userdata"));
+        Check(profile.InstallationDirectory is null, "Globalem Profil ohne Nachweis ein Programm zugeordnet");
+    });
+    await Run("Direkt gewählte kodi.exe wird dedupliziert", async () => {
+        var result = await detector.DetectAsync([Path.Combine(executableOnly, "kodi.exe"), executableOnly]);
+        var matches = result.Installations.Where(x => x.InstallationDirectory == executableOnly).ToList();
+        Check(matches.Count == 1 && matches[0].Kind == KodiInstallationKind.InstallationOnly, "Direkt gewählte Programmdatei fehlt oder wurde doppelt erfasst");
+        Check(matches[0].UserDataDirectory is null, "Programmdatei fälschlich einem Profil zugeordnet");
+        Check(result.Installations.Any(x => x.Kind == KodiInstallationKind.UserDataOnly && x.InstallationDirectory is null && x.UserDataDirectory == Path.Combine(globalData, "userdata")), "Globales Profil nicht getrennt aufgeführt");
     });
     await Run("Doppelte Auswahl", async () => {
         var result = await detector.DetectAsync([portable, portable]);

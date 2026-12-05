@@ -35,10 +35,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ScanCommand = new Command(async () => await ScanAsync(null), () => !IsScanning);
         SelectFolderCommand = new Command(async () => await SelectFolderAndScanAsync(), () => !IsScanning);
         CancelScanCommand = new Command(CancelScan, () => IsScanning && _scanCancellation is { IsCancellationRequested: false });
-        AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Count > 0);
-        AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Count > 0);
-        AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Count > 0);
-        AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Count > 0);
+        AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
+        AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
+        AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
+        AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Any(x => x.AddonsDirectory is not null));
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -144,13 +144,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ScanStatus = "Add-on-Inventar wird gelesen …";
         try
         {
-            var lines = new List<string> { "Lokale Metadaten; Aktivierung und Vollständigkeit sind nicht durch Kodi bestätigt." };
+            var lines = new List<string> { "Nur lokales Benutzer-Add-on-Verzeichnis; Kodi-System-Add-ons, Aktivierung und Kompatibilität sind nicht geprüft." };
             foreach (var installation in _installations)
             {
                 if (installation.AddonsDirectory is null)
                 { lines.Add($"{installation.UserDataDirectory}: Add-on-Verzeichnis nicht nachgewiesen."); continue; }
                 var result = await _addonAnalyzer.AnalyzeAsync(installation.AddonsDirectory, cancellation.Token);
-                var state = result.State switch { AddonInventoryState.Complete => "vollständig gelesen", AddonInventoryState.Partial => "teilweise gelesen", _ => "nicht verfügbar" };
+                var state = result.State switch { AddonInventoryState.Complete => "ohne bekannte Auslassungen gelesen", AddonInventoryState.Partial => "teilweise gelesen", _ => "nicht verfügbar" };
                 lines.Add($"{installation.AddonsDirectory}: {state}; {result.Addons.Count} Add-ons, {result.Skipped} ausgelassen. " + string.Join(" ", result.Notices));
                 foreach (var addon in result.Addons.Take(200))
                     lines.Add($"  {addon.Id} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
@@ -180,6 +180,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             var lines = new List<string> { "XML-Syntaxprüfung; Kodi-Inhalt und Bedeutung werden nicht geprüft." };
             foreach (var installation in _installations)
             {
+                if (installation.UserDataDirectory is null)
+                { lines.Add($"{installation.InstallationDirectory}: Benutzerprofil nicht nachgewiesen; XML-Prüfung nicht verfügbar."); continue; }
                 var results = await _configurationAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
                 lines.Add(installation.UserDataDirectory + "\n" + string.Join("\n", results.Select(x => $"{x.FileName}: {x.Message}")));
             }
@@ -207,6 +209,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             var lines = new List<string>();
             foreach (var installation in _installations)
             {
+                if (installation.UserDataDirectory is null)
+                { lines.Add($"{installation.InstallationDirectory}: Benutzerprofil nicht nachgewiesen; Profilanalyse nicht verfügbar."); continue; }
                 var result = await _profileAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
                 var names = string.Join("\n", result.Profiles.Select(x => $"  {x.Id}: {x.Name}"));
                 var state = result.State switch { KodiProfileAnalysisState.Available => "verfügbar", KodiProfileAnalysisState.Partial => "teilweise", KodiProfileAnalysisState.Invalid => "ungültig", _ => "nicht verfügbar" };
@@ -275,7 +279,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         return $"{installation.Kind} | Version: {installation.Version ?? "unbekannt"}\n" +
             $"Erkennung: {installation.VerificationNote}\n" +
             $"Programm: {installation.InstallationDirectory ?? "nicht nachgewiesen"}\n" +
-            $"Benutzerdaten: {installation.UserDataDirectory}\n" +
+            $"Benutzerdaten: {installation.UserDataDirectory ?? "nicht nachgewiesen"}\n" +
             $"Add-ons: {installation.AddonsDirectory ?? "nicht nachgewiesen"}\n" +
             $"Datenbanken: {installation.DatabaseDirectory ?? "nicht nachgewiesen"}\n" +
             $"Thumbnails: {installation.ThumbnailsDirectory ?? "nicht nachgewiesen"}\n" +
