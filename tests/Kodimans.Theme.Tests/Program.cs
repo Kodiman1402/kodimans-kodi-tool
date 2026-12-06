@@ -23,45 +23,53 @@ try
         throw new InvalidOperationException($"{typeof(T).Name} wurde nicht ausgelöst.");
     }
 
-    await Run("Fehlende Einstellung ergibt dunkles Design", async () => {
+    await Run("Fehlende Einstellung ergibt dunkles Design", async () =>
+    {
         Check(await settings.LoadAsync() == AppTheme.Dark, "Unerwarteter Standardwert");
         Check(!File.Exists(path), "Lesen hat eine Einstellung angelegt");
     });
-    await Run("Abgebrochenes Laden einer fehlenden Einstellung", async () => {
+    await Run("Abgebrochenes Laden einer fehlenden Einstellung", async () =>
+    {
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await Expect<OperationCanceledException>(async () => { await settings.LoadAsync(cts.Token); });
         Check(!File.Exists(path), "Abbruch hat eine Einstellung angelegt");
     });
-    await Run("Helles und dunkles Design werden gespeichert und neu geladen", async () => {
+    await Run("Helles und dunkles Design werden gespeichert und neu geladen", async () =>
+    {
         await settings.SaveAsync(AppTheme.Light);
         Check(await new ThemeSettings(path).LoadAsync() == AppTheme.Light, "Hell nicht gespeichert");
         await settings.SaveAsync(AppTheme.Dark);
         Check(await new ThemeSettings(path).LoadAsync() == AppTheme.Dark, "Dunkel nicht gespeichert");
         Check(!Directory.EnumerateFiles(root, ".settings-*.tmp").Any(), "Temporäre Datei verblieben");
     });
-    await Run("Beschädigtes JSON wird abgelehnt", async () => {
+    await Run("Beschädigtes JSON wird abgelehnt", async () =>
+    {
         await File.WriteAllTextAsync(path, "{\"theme\":");
         await Expect<JsonException>(async () => { await settings.LoadAsync(); });
     });
-    await Run("Ungültiger oder fehlender Theme-Wert wird abgelehnt", async () => {
+    await Run("Ungültiger oder fehlender Theme-Wert wird abgelehnt", async () =>
+    {
         foreach (var json in new[] { "{}", "{\"theme\":42}", "{\"theme\":\"unknown\"}", "[]" })
         {
             await File.WriteAllTextAsync(path, json);
             await Expect<InvalidDataException>(async () => { await settings.LoadAsync(); });
         }
     });
-    await Run("Zu große Einstellungen werden abgelehnt", async () => {
+    await Run("Zu große Einstellungen werden abgelehnt", async () =>
+    {
         await File.WriteAllTextAsync(path, new string('x', 4097));
         await Expect<InvalidDataException>(async () => { await settings.LoadAsync(); });
     });
-    await Run("Abgebrochener Schreibvorgang erhält bestehende Einstellung", async () => {
+    await Run("Abgebrochener Schreibvorgang erhält bestehende Einstellung", async () =>
+    {
         await settings.SaveAsync(AppTheme.Dark);
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await Expect<OperationCanceledException>(() => settings.SaveAsync(AppTheme.Light, cts.Token));
         Check(await settings.LoadAsync() == AppTheme.Dark, "Bestehende Einstellung wurde verändert");
         Check(!Directory.EnumerateFiles(root, ".settings-*.tmp").Any(), "Temporäre Datei verblieben");
     });
-    await Run("Abgebrochenes Laden einer existierenden Einstellung", async () => {
+    await Run("Abgebrochenes Laden einer existierenden Einstellung", async () =>
+    {
         using var cts = new CancellationTokenSource(); cts.Cancel();
         await Expect<OperationCanceledException>(async () => { await settings.LoadAsync(cts.Token); });
     });

@@ -30,7 +30,8 @@ var sources = new SourcesAnalyzer();
 var logs = new LogAnalyzer();
 ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons, sources, logs);
 
-tests.Add(("Scan protokolliert ausschließlich feste Ereignisse für Erfolg und Fehler", async () => {
+tests.Add(("Scan protokolliert ausschließlich feste Ereignisse für Erfolg und Fehler", async () =>
+{
     var events = new DiagnosticEventLog();
     var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
     detector.Run = (_, _) => Task.FromResult(Success());
@@ -45,12 +46,15 @@ tests.Add(("Scan protokolliert ausschließlich feste Ereignisse für Erfolg und 
     Check(snapshot.All(x => !x.ToString().Contains(secret)), "Vertraulicher Fehlertext im Ereignisprotokoll");
     Check(!vm.ScanResults.Contains(secret) && !vm.ScanStatus.Contains(secret), "Vertraulicher Fehlertext in der Oberfläche");
     Check(vm.ScanResults.Contains("Zugriffsrechte") && vm.ScanStatus == "Prüfung fehlgeschlagen.", "Verständliche feste Fehlermeldung fehlt");
-}));
-tests.Add(("Scanfehler zeigt auch bei unterschiedlichen Ausnahmen keine Geheimnisse", async () => {
+}
+));
+tests.Add(("Scanfehler zeigt auch bei unterschiedlichen Ausnahmen keine Geheimnisse", async () =>
+{
     const string secret = "SYNTHETIC_SECRET_USER_PATH";
     var events = new DiagnosticEventLog();
     var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
-    foreach (var error in new Exception[] { new UnauthorizedAccessException(secret), new ArgumentException(secret), new InvalidOperationException(secret), new Exception(secret) }) {
+    foreach (var error in new Exception[] { new UnauthorizedAccessException(secret), new ArgumentException(secret), new InvalidOperationException(secret), new Exception(secret) })
+    {
         detector.Run = (_, _) => Task.FromException<KodiDetectionResult>(error);
         vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
         Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains(secret) && !vm.ScanStatus.Contains(secret), "Ausnahmeinhalt wurde angezeigt oder Fehlerstatus fehlt");
@@ -58,8 +62,10 @@ tests.Add(("Scanfehler zeigt auch bei unterschiedlichen Ausnahmen keine Geheimni
     }
     Check(events.Snapshot().Count(x => x.Code == DiagnosticEventCode.LocalScanFailed) == 4 &&
         events.Snapshot().All(x => !x.ToString().Contains(secret)), "Ereignisprotokoll oder Geheimnisschutz falsch");
-}));
-tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
+}
+));
+tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () =>
+{
     var events = new DiagnosticEventLog(1);
     var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -68,9 +74,11 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     vm.CancelScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(events.Snapshot().Count == 1 && events.Snapshot()[0].Code == DiagnosticEventCode.LocalScanCancelled,
         "Abbruchereignis oder Kapazitätsgrenze falsch");
-}));
+}
+));
 
- tests.Add(("Mehrfachauswahl übergibt beide Pfade und dedupliziert", async () => {
+tests.Add(("Mehrfachauswahl übergibt beide Pfade und dedupliziert", async () =>
+{
     var vm = Fresh();
     var first = Path.GetFullPath(@"C:\synthetic\select-first");
     var second = Path.GetFullPath(@"C:\synthetic\select-second");
@@ -81,8 +89,10 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(captured is not null && captured.Length == 2 && captured.Contains(first) && captured.Contains(second), "Scan erhielt nicht beide ausgewählten Pfade");
     Check(vm.ScanResults.Contains("21.3") && vm.AnalyzeSizesCommand.CanExecute(null), "Scanergebnis fehlt");
- }));
- tests.Add(("Entfernen und Leeren invalidiert alte Scanergebnisse", async () => {
+}
+));
+tests.Add(("Entfernen und Leeren invalidiert alte Scanergebnisse", async () =>
+{
     var vm = Fresh();
     var first = Path.GetFullPath(@"C:\synthetic\remove-first");
     var second = Path.GetFullPath(@"C:\synthetic\remove-second");
@@ -98,8 +108,10 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     Check(vm.ClearSelectedFoldersCommand.CanExecute(null), "Leeren nicht verfügbar");
     vm.ClearSelectedFoldersCommand.Execute(null);
     Check(vm.SelectedFolders.Count == 0 && !vm.ScanResults.Contains("21.3") && !vm.AnalyzeSizesCommand.CanExecute(null), "Leeren behielt Auswahl oder altes Ergebnis");
- }));
- tests.Add(("Laufender Scan sperrt Änderungen der Auswahl", async () => {
+}
+));
+tests.Add(("Laufender Scan sperrt Änderungen der Auswahl", async () =>
+{
     var vm = Fresh();
     var first = Path.GetFullPath(@"C:\synthetic\busy-first");
     var second = Path.GetFullPath(@"C:\synthetic\busy-second");
@@ -111,8 +123,10 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     Check(!vm.RemoveSelectedFolderCommand.CanExecute(null) && !vm.ClearSelectedFoldersCommand.CanExecute(null), "Änderungsbefehle während Scan verfügbar");
     pending.SetResult(Success()); await Until(() => !vm.IsScanning);
     Check(vm.SelectedFolders.Count == 1 && vm.SelectedFolders.Contains(first), "Auswahl während Scan verändert");
- }));
- tests.Add(("Scan zeigt injiziertes Ergebnis und aktiviert Folgeaktionen", async () => {
+}
+));
+tests.Add(("Scan zeigt injiziertes Ergebnis und aktiviert Folgeaktionen", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh();
     Check(!vm.AnalyzeSizesCommand.CanExecute(null), "Größen vor Scan verfügbar");
@@ -121,28 +135,36 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     Check(vm.ScanStatus.Contains("1 Ergebnis"), "Scanstatus falsch");
     Check(vm.ScanResults.Contains("21.3") && vm.ScanResults.Contains(@"C:\synthetic\Kodi"), "Ergebnis fehlt");
     Check(vm.AnalyzeSizesCommand.CanExecute(null) && vm.AnalyzeProfilesCommand.CanExecute(null), "Folgeaktionen fehlen");
-}));
- tests.Add(("Programm ohne Profil deaktiviert datenabhängige Aktionen", async () => {
+}
+));
+tests.Add(("Programm ohne Profil deaktiviert datenabhängige Aktionen", async () =>
+{
     var item = new KodiInstallation(KodiInstallationKind.InstallationOnly, @"C:\synthetic\Kodi", null, "21.3", null, null, null, Array.Empty<string>(), "Profil nicht nachgewiesen");
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("Benutzerdaten: nicht nachgewiesen"), "Profilstatus fehlt");
     Check(!vm.AnalyzeSizesCommand.CanExecute(null) && !vm.AnalyzeProfilesCommand.CanExecute(null) && !vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.AnalyzeAddonsCommand.CanExecute(null), "Aktion ohne Datenpfad verfügbar");
-}));
- tests.Add(("Unterprofil bietet keine Hauptprofilübersicht", async () => {
+}
+));
+tests.Add(("Unterprofil bietet keine Hauptprofilübersicht", async () =>
+{
     var item = new KodiInstallation(KodiInstallationKind.SubProfile, null, @"C:\synthetic\userdata\profiles\Family", null, null, null, null, Array.Empty<string>(), "Registrierung ungeprüft");
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("Unterprofil") && !vm.AnalyzeProfilesCommand.CanExecute(null), "Unterprofil oder Profilübersicht falsch behandelt");
     Check(vm.AnalyzeConfigurationCommand.CanExecute(null) && vm.AnalyzeSizesCommand.CanExecute(null), "Lokale Unterprofilaktionen fehlen");
-}));
- tests.Add(("Fähigkeiten unterscheiden Metadaten von ungeprüftem Zugriff", async () => {
+}
+));
+tests.Add(("Fähigkeiten unterscheiden Metadaten von ungeprüftem Zugriff", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("Versionsmetadaten: nachgewiesen") && vm.ScanResults.Contains("Lokaler Profilzugriff: nicht geprüft"), "Lokale Nachweise falsch dargestellt");
     Check(vm.ScanResults.Contains("JSON-RPC: nicht geprüft") && vm.ScanResults.Contains("Sicherung durch diese App: nicht verfügbar"), "Ungeprüfte Funktionen oder Entwicklungsstand falsch dargestellt");
-}));
- tests.Add(("Gemeinsame Profile werden bei Folgeanalyse nur einmal gelesen", async () => {
+}
+));
+tests.Add(("Gemeinsame Profile werden bei Folgeanalyse nur einmal gelesen", async () =>
+{
     var other = installation with { InstallationDirectory = @"C:\synthetic\other" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { installation, other }, Array.Empty<KodiDetectionIssue>()));
     var calls = 0; sizes.Run = (_, _) => { calls++; return Task.FromResult(Sizes(42)); };
@@ -150,8 +172,10 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     Check(vm.ScanResults.Contains(@"C:\synthetic\other") && vm.ScanResults.Contains(@"C:\synthetic\Kodi"), "Programme nicht getrennt dargestellt");
     vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(calls == 1 && vm.ScanResults.Contains("Gleiche Verzeichnisse bereits einmal geprüft"), "Gemeinsames Profil mehrfach analysiert");
-}));
- tests.Add(("Erneute Größenanalyse ersetzt alte Werte", async () => {
+}
+));
+tests.Add(("Erneute Größenanalyse ersetzt alte Werte", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     long value = 117; sizes.Run = (_, _) => Task.FromResult(Sizes(value));
@@ -159,39 +183,49 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     Check(vm.ScanResults.Contains("117 Bytes"), "Erster Messwert fehlt");
     value = 239; vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("239 Bytes") && !vm.ScanResults.Contains("117 Bytes"), "Alte Messwerte blieben sichtbar");
-}));
- tests.Add(("Scanfehler entfernt vorherige Ergebnisse", async () => {
+}
+));
+tests.Add(("Scanfehler entfernt vorherige Ergebnisse", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success()); var vm = Fresh();
     vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     detector.Run = (_, _) => Task.FromException<KodiDetectionResult>(new IOException("synthetischer Fehler"));
     vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen"), "Fehlerstatus fehlt");
     Check(!vm.AnalyzeSizesCommand.CanExecute(null) && !vm.ScanResults.Contains("21.3"), "Veraltete Installation blieb verfügbar");
-}));
- tests.Add(("Abbruch eines laufenden Scans übernimmt kein Ergebnis", async () => {
+}
+));
+tests.Add(("Abbruch eines laufenden Scans übernimmt kein Ergebnis", async () =>
+{
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     detector.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); return Success(); };
     var vm = Fresh(); vm.ScanCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null), "Abbruch während Scan nicht verfügbar");
     vm.CancelScan(); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("abgebrochen") && !vm.AnalyzeSizesCommand.CanExecute(null), "Abbruchstatus oder Zustand falsch");
-}));
- tests.Add(("Profilanalyse gibt nur übergebene Profilwerte aus", async () => {
+}
+));
+tests.Add(("Profilanalyse gibt nur übergebene Profilwerte aus", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     profiles.Run = (_, _) => Task.FromResult(new KodiProfileAnalysis(KodiProfileAnalysisState.Available, new[] { new KodiProfileInfo(3, "Testprofil") }, "Synthetisch"));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeProfilesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("3: Testprofil") && vm.ScanResults.Contains("verfügbar"), "Profil fehlt");
-}));
-tests.Add(("Speicherbeobachtung zeigt Grenzen und unbekannte Werte ohne Gesundheitsurteil", async () => {
+}
+));
+tests.Add(("Speicherbeobachtung zeigt Grenzen und unbekannte Werte ohne Gesundheitsurteil", async () =>
+{
     var low = installation with { FreeSpaceBytes = 0 };
     var unknown = installation with { InstallationDirectory = @"C:\synthetic\other", UserDataDirectory = @"C:\synthetic\other\userdata", FreeSpaceBytes = null };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { low, unknown }, Array.Empty<KodiDetectionIssue>()));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("unter 1 GiB verfügbar") && vm.ScanResults.Contains("Schwellen 1 und 5 GiB") &&
         vm.ScanResults.Contains("nicht ausgewertet") && vm.ScanResults.Contains("kein Gesundheitsurteil"), "Speichergrenzen oder unbekannter Status fehlen");
-}));
-tests.Add(("XML-Beobachtung übernimmt nur feste Dateinamen und Status", async () => {
+}
+));
+tests.Add(("XML-Beobachtung übernimmt nur feste Dateinamen und Status", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] {
         new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Invalid, "SYNTHETIC_SECRET"),
@@ -201,8 +235,10 @@ tests.Add(("XML-Beobachtung übernimmt nur feste Dateinamen und Status", async (
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("sources.xml: XML ungültig") && vm.ScanResults.Contains("profiles.xml: nicht vorhanden") &&
         vm.ScanResults.Contains("nicht eindeutig zugeordnet") && !vm.ScanResults.Contains("SYNTHETIC_SECRET"), "XML-Status oder Geheimnisschutz falsch");
-}));
- tests.Add(("XML-Prüfung zeigt Einzelstatus und ersetzt alte Ergebnisse", async () => {
+}
+));
+tests.Add(("XML-Prüfung zeigt Einzelstatus und ersetzt alte Ergebnisse", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Invalid, "XML ungültig") });
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -211,8 +247,10 @@ tests.Add(("XML-Beobachtung übernimmt nur feste Dateinamen und Status", async (
     configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("Syntax gültig") && !vm.ScanResults.Contains("XML ungültig"), "Alte Prüfung blieb sichtbar");
-}));
- tests.Add(("Add-on-Inventar zeigt begrenzte Metadaten", async () => {
+}
+));
+tests.Add(("Add-on-Inventar zeigt begrenzte Metadaten", async () =>
+{
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
@@ -220,8 +258,10 @@ tests.Add(("XML-Beobachtung übernimmt nur feste Dateinamen und Status", async (
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("plugin.video.example") && vm.ScanResults.Contains("1.0"), "Inventar fehlt");
-}));
-tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", async () => {
+}
+));
+tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", async () =>
+{
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Partial,
@@ -237,8 +277,10 @@ tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", a
           vm.ScanResults.Contains("Kodi-System-Add-ons können vorhanden sein"), "Zyklus oder Einschränkung fehlt");
     Check(vm.ScanResults.Contains("Beobachtung im Benutzerinventar (teilweise): 1 erforderliche und 1 optionale") &&
           vm.ScanResults.Contains("kein Gesundheitsurteil"), "Typisierte Graphbeobachtung oder Einschränkung fehlt");
-}));
-tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbehauptung", async () => {
+}
+));
+tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbehauptung", async () =>
+{
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Partial,
@@ -264,8 +306,10 @@ tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbeh
           vm.ScanResults.Contains("a → e: erforderlich, ID mehrfach im Inventar") &&
           vm.ScanResults.Contains("a → absent: erforderlich, nicht im Benutzerinventar") &&
           vm.ScanResults.Contains("Keine Aussage über Aktivierung oder Kompatibilität"), "Mehrdeutigkeit oder Grenze fehlt");
-}));
-tests.Add(("Laufendes Add-on-Inventar abbrechen verwirft Ergebnisse", async () => {
+}
+));
+tests.Add(("Laufendes Add-on-Inventar abbrechen verwirft Ergebnisse", async () =>
+{
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
@@ -280,8 +324,10 @@ tests.Add(("Laufendes Add-on-Inventar abbrechen verwirft Ergebnisse", async () =
     vm.CancelScan(); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("plugin.video.stale"), "Abbruch oder Löschung alter Ergebnisse fehlerhaft");
     Check(vm.AnalyzeAddonsCommand.CanExecute(null) && !vm.CancelScanCommand.CanExecute(null), "Bedienzustand nach Abbruch falsch");
-}));
-tests.Add(("Add-on-Inventar meldet Dienstfehler ohne alte Ergebnisse", async () => {
+}
+));
+tests.Add(("Add-on-Inventar meldet Dienstfehler ohne alte Ergebnisse", async () =>
+{
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
@@ -292,8 +338,10 @@ tests.Add(("Add-on-Inventar meldet Dienstfehler ohne alte Ergebnisse", async () 
     vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("plugin.video.stale"), "Fehlerstatus oder alte Ergebnisse falsch");
     Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeAddonsCommand.CanExecute(null), "Fehlerdetail ausgegeben oder erneuter Versuch nicht verfügbar");
-}));
-tests.Add(("Laufende XML-Prüfung abbrechen verwirft Ergebnisse", async () => {
+}
+));
+tests.Add(("Laufende XML-Prüfung abbrechen verwirft Ergebnisse", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -306,8 +354,10 @@ tests.Add(("Laufende XML-Prüfung abbrechen verwirft Ergebnisse", async () => {
     vm.CancelScan(); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("sources.xml: Syntax gültig"), "Abbruch oder Löschung alter Ergebnisse fehlerhaft");
     Check(vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.CancelScanCommand.CanExecute(null), "Bedienzustand nach Abbruch falsch");
-}));
-tests.Add(("XML-Prüfung meldet Dienstfehler ohne alte Ergebnisse", async () => {
+}
+));
+tests.Add(("XML-Prüfung meldet Dienstfehler ohne alte Ergebnisse", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -316,11 +366,14 @@ tests.Add(("XML-Prüfung meldet Dienstfehler ohne alte Ergebnisse", async () => 
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("sources.xml: Syntax gültig"), "Fehlerstatus oder alte Ergebnisse falsch");
     Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeConfigurationCommand.CanExecute(null), "Fehlerdetail ausgegeben oder erneuter Versuch nicht verfügbar");
-}));
-tests.Add(("Fähigkeiten bleiben pro Eintrag unabhängig trotz laufendem Prozess", async () => {
+}
+));
+tests.Add(("Fähigkeiten bleiben pro Eintrag unabhängig trotz laufendem Prozess", async () =>
+{
     var linked = installation with { ProcessStatus = KodiProcessStatus.Running, AddonsDirectory = @"C:\synthetic\addon-a" };
     var programOnly = new KodiInstallation(KodiInstallationKind.InstallationOnly, @"C:\synthetic\program-b", null,
-        null, null, null, null, Array.Empty<string>(), "Profil nicht nachgewiesen") { ProcessStatus = KodiProcessStatus.Running };
+        null, null, null, null, Array.Empty<string>(), "Profil nicht nachgewiesen")
+    { ProcessStatus = KodiProcessStatus.Running };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { linked, programOnly }, Array.Empty<KodiDetectionIssue>()));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     var entries = vm.ScanResults.Split("Fähigkeiten dieses Eintrags (Momentaufnahme):", StringSplitOptions.None);
@@ -332,8 +385,10 @@ tests.Add(("Fähigkeiten bleiben pro Eintrag unabhängig trotz laufendem Prozess
         Check(entry.Contains("JSON-RPC: nicht geprüft") && entry.Contains("Gerät erreichbar: nicht geprüft") && entry.Contains("Entfernter Dateizugriff: nicht geprüft"), "Konnektivität unzulässig aus Pfad oder Prozess abgeleitet");
         Check(entry.Contains("Sicherung durch diese App: nicht verfügbar") && entry.Contains("Wiederherstellung durch diese App: nicht verfügbar"), "Nicht implementierte App-Funktionen falsch dargestellt");
     }
-}));
-tests.Add(("Mehrfachanalysen deduplizieren nur identische Datenpfade", async () => {
+}
+));
+tests.Add(("Mehrfachanalysen deduplizieren nur identische Datenpfade", async () =>
+{
     var first = installation with { AddonsDirectory = @"C:\synthetic\addon-a", ThumbnailsDirectory = @"C:\synthetic\thumb-a" };
     var second = first with { InstallationDirectory = @"C:\synthetic\program-b", AddonsDirectory = @"C:\synthetic\addon-b" };
     var duplicate = first with { InstallationDirectory = @"C:\synthetic\program-c", UserDataDirectory = first.UserDataDirectory!.ToUpperInvariant() + "\\", AddonsDirectory = first.AddonsDirectory!.ToUpperInvariant() + "\\", ThumbnailsDirectory = first.ThumbnailsDirectory!.ToUpperInvariant() + "\\" };
@@ -354,8 +409,10 @@ tests.Add(("Mehrfachanalysen deduplizieren nur identische Datenpfade", async () 
     Check(xmlPaths.Count == 2 && xmlPaths.Contains(first.UserDataDirectory!) && xmlPaths.Contains(distinct.UserDataDirectory!), "XML-Pfade falsch dedupliziert");
     vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(sizeInputs.Count == 3 && sizeInputs.Any(x => x.InstallationDirectory == second.InstallationDirectory) && sizeInputs.Any(x => x.InstallationDirectory == distinct.InstallationDirectory), "Unterschiedliche Größenpfade wurden zusammengefasst");
-}));
-tests.Add(("Quellenstruktur dedupliziert Profile und ersetzt alte Ergebnisse", async () => {
+}
+));
+tests.Add(("Quellenstruktur dedupliziert Profile und ersetzt alte Ergebnisse", async () =>
+{
     var other = installation with { InstallationDirectory = @"C:\synthetic\other", UserDataDirectory = installation.UserDataDirectory!.ToUpperInvariant() + "\\" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { installation, other }, Array.Empty<KodiDetectionIssue>()));
     int calls = 0;
@@ -367,8 +424,10 @@ tests.Add(("Quellenstruktur dedupliziert Profile und ersetzt alte Ergebnisse", a
     sources.Run = (_, _) => Task.FromResult(new KodiSourcesAnalysis(KodiSourcesAnalysisState.Missing, Array.Empty<KodiSourceCategory>(), ""));
     vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("nicht vorhanden") && !vm.ScanResults.Contains("Video: 4"), "Alte Ergebnisse oder Fehlstatus falsch");
-}));
-tests.Add(("Quellenstruktur verwirft Ergebnisse bei Abbruch und Fehler", async () => {
+}
+));
+tests.Add(("Quellenstruktur verwirft Ergebnisse bei Abbruch und Fehler", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     sources.Run = (_, _) => Task.FromResult(new KodiSourcesAnalysis(KodiSourcesAnalysisState.Available, new[] { new KodiSourceCategory("video", 88) }, ""));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -382,17 +441,22 @@ tests.Add(("Quellenstruktur verwirft Ergebnisse bei Abbruch und Fehler", async (
     sources.Run = (_, _) => Task.FromException<KodiSourcesAnalysis>(new IOException("SYNTHETIC_SECRET"));
     vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeSourcesCommand.CanExecute(null), "Fehlerbehandlung falsch");
-}));
-tests.Add(("Logübersicht dedupliziert, begrenzt Ausgabe und ersetzt Ergebnisse", async () => {
+}
+));
+tests.Add(("Logübersicht dedupliziert, begrenzt Ausgabe und ersetzt Ergebnisse", async () =>
+{
     var same = installation with { UserDataDirectory = installation.UserDataDirectory!.ToUpperInvariant() + "\\", InstallationDirectory = @"C:\synthetic\other" };
     var sub = installation with { Kind = KodiInstallationKind.SubProfile, UserDataDirectory = @"C:\synthetic\userdata\profiles\Family" };
     var noProfile = installation with { Kind = KodiInstallationKind.InstallationOnly, UserDataDirectory = null };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { installation, same, sub, noProfile }, Array.Empty<KodiDetectionIssue>()));
     var paths = new List<string>();
-    logs.Run = (path, _) => { paths.Add(path); return Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] {
+    logs.Run = (path, _) =>
+    {
+        paths.Add(path); return Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] {
         new KodiLogSummary("kodi.log", KodiLogState.Complete, 20, 1, 2, 3, 4, 5),
         new KodiLogSummary("SYNTHETIC_SECRET", KodiLogState.Complete, 1, 0, 0, 0, 0, 0),
-        new KodiLogSummary("kodi.old.log", KodiLogState.Missing, 0, 0, 0, 0, 0, 0) }); };
+        new KodiLogSummary("kodi.old.log", KodiLogState.Missing, 0, 0, 0, 0, 0, 0) });
+    };
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(paths.Count == 1 && paths[0] == @"C:\synthetic\Kodi\portable_data", "Datenstamm oder Deduplizierung falsch");
@@ -405,15 +469,19 @@ tests.Add(("Logübersicht dedupliziert, begrenzt Ausgabe und ersetzt Ergebnisse"
     logs.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] { new KodiLogSummary("kodi.log", KodiLogState.Complete, 3, 0, 3, 0, 0, 0), new KodiLogSummary("kodi.old.log", KodiLogState.Unavailable, 0, 0, 0, 0, 0, 0) });
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("kein Gesundheitsurteil") && vm.ScanResults.Contains("kodi.old.log: nicht verfügbar") && !vm.ScanResults.Contains("Beobachtung: Fehlermarker"), "Nullbefund oder nicht verfügbare Datei falsch dargestellt");
-}));
-tests.Add(("Logübersicht ist für nicht nachgewiesene Datenstämme gesperrt", async () => {
+}
+));
+tests.Add(("Logübersicht ist für nicht nachgewiesene Datenstämme gesperrt", async () =>
+{
     var sub = installation with { Kind = KodiInstallationKind.SubProfile, UserDataDirectory = @"C:\synthetic\userdata\profiles\Family" };
     var invalid = installation with { UserDataDirectory = @"C:\synthetic\other" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { sub, invalid }, Array.Empty<KodiDetectionIssue>()));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(!vm.AnalyzeLogsCommand.CanExecute(null), "Nicht zugeordnete Logs wurden freigegeben");
-}));
-tests.Add(("Logübersicht verwirft Ergebnisse bei Abbruch und Dienstfehler", async () => {
+}
+));
+tests.Add(("Logübersicht verwirft Ergebnisse bei Abbruch und Dienstfehler", async () =>
+{
     detector.Run = (_, _) => Task.FromResult(Success());
     logs.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] { new KodiLogSummary("kodi.log", KodiLogState.Complete, 88, 0, 0, 0, 88, 0) });
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
@@ -427,8 +495,10 @@ tests.Add(("Logübersicht verwirft Ergebnisse bei Abbruch und Dienstfehler", asy
     logs.Run = (_, _) => Task.FromException<IReadOnlyList<KodiLogSummary>>(new IOException("SYNTHETIC_SECRET"));
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeLogsCommand.CanExecute(null), "Fehlerbehandlung falsch");
-}));
-tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebnisse", async () => {
+}
+));
+tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebnisse", async () =>
+{
     var probe = new ConnectionProbe();
     var calls = 0;
     probe.Run = (endpoint, _) => { calls++; Check(endpoint.JsonRpcUri.AbsoluteUri == "http://127.0.0.1:8080/jsonrpc", "Endpunkt falsch"); return Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)); };
@@ -443,10 +513,13 @@ tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebni
     probe.Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.AuthenticationRequired));
     vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.Status.Contains("Authentifizierung erforderlich oder Zugriff verweigert"), "Authentifizierungsstatus fehlt");
-}));
-tests.Add(("Anmeldung übernimmt Passwort nur für Anfrage und leert Eingabefeld", () => {
+}
+));
+tests.Add(("Anmeldung übernimmt Passwort nur für Anfrage und leert Eingabefeld", () =>
+{
     Exception? failure = null;
-    var thread = new Thread(() => {
+    var thread = new Thread(() =>
+    {
         try
         {
             var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.AuthenticationRequired)) };
@@ -467,8 +540,10 @@ tests.Add(("Anmeldung übernimmt Passwort nur für Anfrage und leert Eingabefeld
     thread.Join();
     if (failure is not null) throw failure;
     return Task.CompletedTask;
-}));
-tests.Add(("Manueller Verbindungstest behandelt Abbruch und Dienstfehler", async () => {
+}
+));
+tests.Add(("Manueller Verbindungstest behandelt Abbruch und Dienstfehler", async () =>
+{
     var probe = new ConnectionProbe();
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     probe.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); return new KodiProbeResult(KodiProbeState.Pong); };
@@ -480,8 +555,10 @@ tests.Add(("Manueller Verbindungstest behandelt Abbruch und Dienstfehler", async
     probe.Run = (_, _) => Task.FromException<KodiProbeResult>(new IOException("SYNTHETIC_SECRET"));
     vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.Status.Contains("fehlgeschlagen") && !vm.Status.Contains("SYNTHETIC_SECRET"), "Dienstfehler unsicher behandelt");
-}));
-tests.Add(("Adressänderung verwirft verzögertes Verbindungsergebnis", async () => {
+}
+));
+tests.Add(("Adressänderung verwirft verzögertes Verbindungsergebnis", async () =>
+{
     var probe = new ConnectionProbe();
     var pending = new TaskCompletionSource<KodiProbeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
     probe.Run = (_, _) => pending.Task;
@@ -491,8 +568,10 @@ tests.Add(("Adressänderung verwirft verzögertes Verbindungsergebnis", async ()
     pending.SetResult(new KodiProbeResult(KodiProbeState.Pong));
     await Until(() => !vm.IsTesting);
     Check(vm.Status.Contains("Adresse geändert") && !vm.Status.Contains("JSON-RPC-Antwort entspricht"), "Veraltetes Ergebnis übernommen");
-}));
-tests.Add(("Navigation benötigt Ping, explizite Abfrage und Aktion pro Gerät", async () => {
+}
+));
+tests.Add(("Navigation benötigt Ping, explizite Abfrage und Aktion pro Gerät", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
     var navigation = new NavigationService();
     var vm = new NetworkViewModel(probe, navigation) { Address = "http://127.0.0.1:8080" };
@@ -505,8 +584,10 @@ tests.Add(("Navigation benötigt Ping, explizite Abfrage und Aktion pro Gerät",
     Check(navigation.Sends == 1 && vm.Status.Contains("bestätigt") && vm.Status.Contains("nicht nachgewiesen"), "Bestätigung überbewertet");
     vm.UserName = "anderer Nutzer";
     Check(!vm.UpCommand.CanExecute(null) && !vm.DiscoverCommand.CanExecute(null), "Anmeldungsänderung behielt Freigabe");
-}));
-tests.Add(("Navigation verwirft Fähigkeiten bei Fehler und bei Adressänderung", async () => {
+}
+));
+tests.Add(("Navigation verwirft Fähigkeiten bei Fehler und bei Adressänderung", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
     var navigation = new NavigationService { Result = KodiNavigationState.OutcomeUnknown };
     var vm = new NetworkViewModel(probe, navigation) { Address = "http://127.0.0.1:8080" };
@@ -516,11 +597,15 @@ tests.Add(("Navigation verwirft Fähigkeiten bei Fehler und bei Adressänderung"
     Check(vm.Status.Contains("ungewiss") && !vm.UpCommand.CanExecute(null), "Ungewisser Befehl als erfolgreich behandelt");
     vm.Address = "http://127.0.0.1:8081";
     Check(!vm.DiscoverCommand.CanExecute(null) && !vm.UpCommand.CanExecute(null), "Anderes Gerät übernahm Freigabe");
-}));
-tests.Add(("Navigation fordert Passwort für jeden Aufruf erneut an", () => {
+}
+));
+tests.Add(("Navigation fordert Passwort für jeden Aufruf erneut an", () =>
+{
     Exception? failure = null;
-    var thread = new Thread(() => {
-        try {
+    var thread = new Thread(() =>
+    {
+        try
+        {
             var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
             var navigation = new NavigationService();
             var vm = new NetworkViewModel(probe, navigation) { Address = "https://example.test", UserName = "user", UseAuthentication = true };
@@ -533,13 +618,16 @@ tests.Add(("Navigation fordert Passwort für jeden Aufruf erneut an", () => {
             box.Password = "SYNTHETIC_SECRET";
             vm.UpCommand.Execute(box);
             Check(box.Password == "" && navigation.ActionHadCredentials && navigation.Sends == 1, "Passwort bei Aktion falsch behandelt");
-        } catch (Exception ex) { failure = ex; }
+        }
+        catch (Exception ex) { failure = ex; }
     });
     thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
     if (failure is not null) throw failure;
     return Task.CompletedTask;
-}));
-tests.Add(("Geräteprofile speichern, laden und entfernen nur explizit", async () => {
+}
+));
+tests.Add(("Geräteprofile speichern, laden und entfernen nur explizit", async () =>
+{
     var storage = new ProfileStorage();
     var vm = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage) { Address = "http://localhost:8080", ProfileName = "Testgerät", UserName = "SYNTHETIC_USER", UseAuthentication = true };
     Check(storage.Loads == 0 && storage.Saves == 0, "Profilzugriff beim Start");
@@ -554,11 +642,15 @@ tests.Add(("Geräteprofile speichern, laden und entfernen nur explizit", async (
     Check(restarted.Address == "http://localhost:8080/jsonrpc" && !restarted.DiscoverCommand.CanExecute(null), "Profilwahl führte zur Verbindung");
     restarted.DeleteProfileCommand.Execute(null); await Until(() => restarted.CanEdit);
     Check(storage.Items.Count == 0 && storage.Saves == 2, "Profilentfernung fehlgeschlagen");
-}));
-tests.Add(("Gerätewechsel verwirft Fähigkeiten und Zugangsdaten", () => {
+}
+));
+tests.Add(("Gerätewechsel verwirft Fähigkeiten und Zugangsdaten", () =>
+{
     Exception? failure = null;
-    var thread = new Thread(() => {
-        try {
+    var thread = new Thread(() =>
+    {
+        try
+        {
             var storage = new ProfileStorage();
             storage.Items.Add(new KodiDeviceProfile(Guid.NewGuid(), "Anderes Gerät", "http://localhost:8081/jsonrpc"));
             var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
@@ -570,13 +662,16 @@ tests.Add(("Gerätewechsel verwirft Fähigkeiten und Zugangsdaten", () => {
             var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
             vm.UseProfileCommand.Execute(box);
             Check(box.Password == "" && vm.UserName == "" && !vm.UseAuthentication && !vm.UpCommand.CanExecute(null) && !vm.DiscoverCommand.CanExecute(null), "Gerätewechsel behielt Freigaben oder Zugangsdaten");
-        } catch (Exception ex) { failure = ex; }
+        }
+        catch (Exception ex) { failure = ex; }
     });
     thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
     if (failure is not null) throw failure;
     return Task.CompletedTask;
-}));
-tests.Add(("Ungültiges Profil und Speicherfehler geben keine Geheimnisse aus", async () => {
+}
+));
+tests.Add(("Ungültiges Profil und Speicherfehler geben keine Geheimnisse aus", async () =>
+{
     var storage = new ProfileStorage();
     var vm = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage) { Address = "http://user:secret@localhost/", ProfileName = "Test" };
     vm.SaveProfileCommand.Execute(null); await Until(() => vm.CanEdit);
@@ -584,11 +679,16 @@ tests.Add(("Ungültiges Profil und Speicherfehler geben keine Geheimnisse aus", 
     storage.Fail = true;
     vm.LoadProfilesCommand.Execute(null); await Until(() => vm.CanEdit);
     Check(vm.Status.Contains("nicht geladen") && !vm.Status.Contains("SYNTHETIC_SECRET"), "Speicherfehler zeigt Details");
-}));
-tests.Add(("Wiedergabeabfrage benötigt Ping und verwirft den Status beim Gerätewechsel", async () => {
+}
+));
+tests.Add(("Wiedergabeabfrage benötigt Ping und verwirft den Status beim Gerätewechsel", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
-    var playback = new PlaybackService { Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
-        [new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 0, 25.5, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(40))])) };
+    var playback = new PlaybackService
+    {
+        Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
+        [new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 0, 25.5, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(40))]))
+    };
     var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
     Check(!vm.PlaybackCommand.CanExecute(null) && playback.Calls == 0, "Wiedergabe vor Ping freigegeben");
     vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
@@ -597,8 +697,10 @@ tests.Add(("Wiedergabeabfrage benötigt Ping und verwirft den Status beim Gerät
     Check(vm.PlaybackStatus.Contains("Video") && vm.PlaybackStatus.Contains("pausiert") && playback.Calls == 1, "Wiedergabestatus fehlt");
     vm.Address = "http://localhost:8081";
     Check(!vm.PlaybackCommand.CanExecute(null) && !vm.PlaybackStatus.Contains("Video"), "Veralteter Wiedergabestatus");
-}));
-tests.Add(("Wiedergabeabfrage unterscheidet leere, teilweise und fehlgeschlagene Ergebnisse", async () => {
+}
+));
+tests.Add(("Wiedergabeabfrage unterscheidet leere, teilweise und fehlgeschlagene Ergebnisse", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
     var playback = new PlaybackService();
     var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
@@ -612,8 +714,10 @@ tests.Add(("Wiedergabeabfrage unterscheidet leere, teilweise und fehlgeschlagene
     playback.Run = (_, _, _) => Task.FromException<KodiPlaybackStatus>(new IOException("SYNTHETIC_SECRET"));
     vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.PlaybackStatus.Contains("fehlgeschlagen") && !vm.PlaybackStatus.Contains("SYNTHETIC_SECRET"), "Fehlerinhalt ausgegeben");
-}));
-tests.Add(("Wiedergabeabbruch und verspätete Antwort übernehmen keinen alten Status", async () => {
+}
+));
+tests.Add(("Wiedergabeabbruch und verspätete Antwort übernehmen keinen alten Status", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
     var playback = new PlaybackService();
     var pending = new TaskCompletionSource<KodiPlaybackStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -624,46 +728,66 @@ tests.Add(("Wiedergabeabbruch und verspätete Antwort übernehmen keinen alten S
     pending.SetResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
     await Until(() => !vm.IsTesting);
     Check(!vm.PlaybackStatus.Contains("Kein aktiver Player") && !vm.PlaybackCommand.CanExecute(null), "Alte Antwort übernommen");
-}));
-tests.Add(("Wiedergabe nutzt einmalige Zugangsdaten und leert das Passwortfeld", () => {
+}
+));
+tests.Add(("Wiedergabe nutzt einmalige Zugangsdaten und leert das Passwortfeld", () =>
+{
     Exception? failure = null;
-    var thread = new Thread(() => {
-        try {
+    var thread = new Thread(() =>
+    {
+        try
+        {
             var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
-            var playback = new PlaybackService { Run = (_, credentials, _) => {
-                Check(credentials?.UserName == "user", "Zugangsdaten fehlen");
-                return Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
-            } };
+            var playback = new PlaybackService
+            {
+                Run = (_, credentials, _) =>
+                {
+                    Check(credentials?.UserName == "user", "Zugangsdaten fehlen");
+                    return Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
+                }
+            };
             var vm = new NetworkViewModel(probe, playback: playback) { Address = "https://example.test", UserName = "user", UseAuthentication = true };
             var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
             vm.TestCommand.Execute(box);
             box.Password = "SYNTHETIC_SECRET";
             vm.PlaybackCommand.Execute(box);
             Check(box.Password == "" && playback.Calls == 1 && !vm.PlaybackStatus.Contains("SYNTHETIC_SECRET"), "Passwort falsch behandelt");
-        } catch (Exception ex) { failure = ex; }
+        }
+        catch (Exception ex) { failure = ex; }
     });
     thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
     if (failure is not null) throw failure;
     return Task.CompletedTask;
-}));
-tests.Add(("Wiedergabeabfrage kann abgebrochen werden", async () => {
+}
+));
+tests.Add(("Wiedergabeabfrage kann abgebrochen werden", async () =>
+{
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
-    var playback = new PlaybackService { Run = async (_, _, token) => {
-        started.SetResult(); await Task.Delay(Timeout.Infinite, token);
-        throw new InvalidOperationException();
-    } };
+    var playback = new PlaybackService
+    {
+        Run = async (_, _, token) =>
+        {
+            started.SetResult(); await Task.Delay(Timeout.Infinite, token);
+            throw new InvalidOperationException();
+        }
+    };
     var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
     vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
     vm.PlaybackCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Check(vm.CancelCommand.CanExecute(null) && !vm.PlaybackCommand.CanExecute(null), "Abbruch oder Sperre fehlt");
     vm.CancelCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.PlaybackStatus.Contains("abgebrochen"), "Abbruch nicht angezeigt");
-}));
-tests.Add(("Wiedergabesteuerung benötigt eindeutigen Player und verwirft Beobachtung", async () => {
+}
+));
+tests.Add(("Wiedergabesteuerung benötigt eindeutigen Player und verwirft Beobachtung", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
-    var playback = new PlaybackService { Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
-        [new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 25, TimeSpan.Zero, TimeSpan.FromSeconds(30))])) };
+    var playback = new PlaybackService
+    {
+        Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
+        [new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 25, TimeSpan.Zero, TimeSpan.FromSeconds(30))]))
+    };
     var control = new PlaybackControlService();
     var vm = new NetworkViewModel(probe, playback: playback, playbackControl: control) { Address = "http://localhost:8080" };
     Check(!vm.PlayPauseCommand.CanExecute(null), "Aktion vor Playerprüfung freigegeben");
@@ -676,11 +800,16 @@ tests.Add(("Wiedergabesteuerung benötigt eindeutigen Player und verwirft Beobac
     vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
     vm.Address = "http://localhost:8081";
     Check(!vm.StopPlaybackCommand.CanExecute(null), "Aktion nach Gerätewechsel aktiv");
-}));
-tests.Add(("Wiedergabesteuerung sperrt mehrdeutige Player und meldet unsicheren Ausgang", async () => {
+}
+));
+tests.Add(("Wiedergabesteuerung sperrt mehrdeutige Player und meldet unsicheren Ausgang", async () =>
+{
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
-    var playback = new PlaybackService { Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
-        [new KodiPlaybackPlayer(0, KodiPlaybackKind.Audio, 1, 0, TimeSpan.Zero, TimeSpan.Zero), new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 0, TimeSpan.Zero, TimeSpan.Zero)])) };
+    var playback = new PlaybackService
+    {
+        Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
+        [new KodiPlaybackPlayer(0, KodiPlaybackKind.Audio, 1, 0, TimeSpan.Zero, TimeSpan.Zero), new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 0, TimeSpan.Zero, TimeSpan.Zero)]))
+    };
     var control = new PlaybackControlService { Result = KodiPlaybackControlState.OutcomeUnknown };
     var vm = new NetworkViewModel(probe, playback: playback, playbackControl: control) { Address = "http://localhost" };
     vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
@@ -690,7 +819,8 @@ tests.Add(("Wiedergabesteuerung sperrt mehrdeutige Player und meldet unsicheren 
     vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
     vm.StopPlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.PlaybackStatus.Contains("ungewiss") && !vm.StopPlaybackCommand.CanExecute(null), "Unsicherer Ausgang falsch angezeigt");
-}));
+}
+));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -775,9 +905,11 @@ sealed class NavigationService : IKodiNavigationService
     public Task<KodiNavigationDiscovery> DiscoverAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token)
     {
         DiscoveryHadCredentials = credentials is not null;
-        var methods = new Dictionary<KodiNavigationAction, KodiNavigationMethodState> {
+        var methods = new Dictionary<KodiNavigationAction, KodiNavigationMethodState>
+        {
             [KodiNavigationAction.Up] = KodiNavigationMethodState.Described,
-            [KodiNavigationAction.Down] = KodiNavigationMethodState.NotDescribed };
+            [KodiNavigationAction.Down] = KodiNavigationMethodState.NotDescribed
+        };
         return Task.FromResult(new KodiNavigationDiscovery(KodiNavigationPermission.Granted, methods,
             new KodiNavigationCapabilities(endpoint.JsonRpcUri.AbsoluteUri, [KodiNavigationAction.Up])));
     }

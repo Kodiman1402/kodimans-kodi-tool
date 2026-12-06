@@ -90,11 +90,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", _ => "Willkommen" };
     public string PageSubtitle => _page switch { "about" => "Kodimans All In One Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", _ => "Deine Kodi-Werkzeuge an einem Ort" };
     public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
-    public string SectionText => _page switch {
+    public string SectionText => _page switch
+    {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
         "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Profile speichern Namen und Adresse lokal; Zugangsdaten gelten jeweils nur für die Anfrage. Keine Netzwerksuche. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
-        _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft." };
+        _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft."
+    };
     public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
     public string DetailText => _page == "about"
         ? "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation."
@@ -553,17 +555,23 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         {
             var file = result?.FileName switch
             {
-                "guisettings.xml" => LocalXmlFile.GuiSettings, "advancedsettings.xml" => LocalXmlFile.AdvancedSettings,
-                "sources.xml" => LocalXmlFile.Sources, "profiles.xml" => LocalXmlFile.Profiles,
-                "passwords.xml" => LocalXmlFile.Passwords, "favourites.xml" => LocalXmlFile.Favourites,
+                "guisettings.xml" => LocalXmlFile.GuiSettings,
+                "advancedsettings.xml" => LocalXmlFile.AdvancedSettings,
+                "sources.xml" => LocalXmlFile.Sources,
+                "profiles.xml" => LocalXmlFile.Profiles,
+                "passwords.xml" => LocalXmlFile.Passwords,
+                "favourites.xml" => LocalXmlFile.Favourites,
                 _ => (LocalXmlFile?)null
             };
             if (file is null || !seen.Add(file.Value)) { omitted = true; continue; }
             var state = result!.State switch
             {
-                KodiXmlSyntaxState.Valid => XmlSyntaxObservation.Valid, KodiXmlSyntaxState.Invalid => XmlSyntaxObservation.Invalid,
-                KodiXmlSyntaxState.Missing => XmlSyntaxObservation.Missing, KodiXmlSyntaxState.Unavailable => XmlSyntaxObservation.Unavailable,
-                KodiXmlSyntaxState.TooLarge => XmlSyntaxObservation.TooLarge, _ => XmlSyntaxObservation.NotChecked
+                KodiXmlSyntaxState.Valid => XmlSyntaxObservation.Valid,
+                KodiXmlSyntaxState.Invalid => XmlSyntaxObservation.Invalid,
+                KodiXmlSyntaxState.Missing => XmlSyntaxObservation.Missing,
+                KodiXmlSyntaxState.Unavailable => XmlSyntaxObservation.Unavailable,
+                KodiXmlSyntaxState.TooLarge => XmlSyntaxObservation.TooLarge,
+                _ => XmlSyntaxObservation.NotChecked
             };
             observations.Add(new(file.Value, state));
         }
@@ -572,15 +580,21 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         {
             var name = item.File switch
             {
-                LocalXmlFile.GuiSettings => "guisettings.xml", LocalXmlFile.AdvancedSettings => "advancedsettings.xml",
-                LocalXmlFile.Sources => "sources.xml", LocalXmlFile.Profiles => "profiles.xml",
-                LocalXmlFile.Passwords => "passwords.xml", _ => "favourites.xml"
+                LocalXmlFile.GuiSettings => "guisettings.xml",
+                LocalXmlFile.AdvancedSettings => "advancedsettings.xml",
+                LocalXmlFile.Sources => "sources.xml",
+                LocalXmlFile.Profiles => "profiles.xml",
+                LocalXmlFile.Passwords => "passwords.xml",
+                _ => "favourites.xml"
             };
             var state = item.State switch
             {
-                XmlSyntaxObservation.Valid => "Syntax gültig", XmlSyntaxObservation.Invalid => "XML ungültig oder DTD verboten",
-                XmlSyntaxObservation.Missing => "nicht vorhanden", XmlSyntaxObservation.Unavailable => "nicht verfügbar",
-                XmlSyntaxObservation.TooLarge => "Größenlimit überschritten", _ => "nicht geprüft"
+                XmlSyntaxObservation.Valid => "Syntax gültig",
+                XmlSyntaxObservation.Invalid => "XML ungültig oder DTD verboten",
+                XmlSyntaxObservation.Missing => "nicht vorhanden",
+                XmlSyntaxObservation.Unavailable => "nicht verfügbar",
+                XmlSyntaxObservation.TooLarge => "Größenlimit überschritten",
+                _ => "nicht geprüft"
             };
             return $"{name}: {state}.";
         }).ToList();

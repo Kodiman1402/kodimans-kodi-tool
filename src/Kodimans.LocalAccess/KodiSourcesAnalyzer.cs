@@ -54,9 +54,16 @@ public sealed class KodiSourcesAnalyzer
                 contents.Write(buffer, 0, read);
             }
             contents.Position = 0;
-            var settings = new XmlReaderSettings { Async = true, DtdProcessing = DtdProcessing.Prohibit,
-                XmlResolver = null, MaxCharactersInDocument = MaxBytes, MaxCharactersFromEntities = 0,
-                IgnoreComments = true, IgnoreProcessingInstructions = true };
+            var settings = new XmlReaderSettings
+            {
+                Async = true,
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = MaxBytes,
+                MaxCharactersFromEntities = 0,
+                IgnoreComments = true,
+                IgnoreProcessingInstructions = true
+            };
             using var reader = XmlReader.Create(contents, settings);
             var counts = new Dictionary<string, int>(StringComparer.Ordinal);
             string? category = null;

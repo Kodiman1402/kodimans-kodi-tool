@@ -23,8 +23,14 @@ public sealed class KodiPlaybackControlClient : IDisposable
         this.endpoint = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
         this.timeout = timeout ?? TimeSpan.FromSeconds(5);
         if (this.timeout <= TimeSpan.Zero || this.timeout > TimeSpan.FromMinutes(1)) throw new ArgumentOutOfRangeException(nameof(timeout));
-        client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false,
-            UseDefaultCredentials = false, UseProxy = false }, true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        client = new HttpClient(handler ?? new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseDefaultCredentials = false,
+            UseProxy = false
+        }, true)
+        { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     /// <summary>Requires an explicitly selected player ID, and independently rechecks it immediately before sending.</summary>
@@ -38,8 +44,13 @@ public sealed class KodiPlaybackControlClient : IDisposable
         var permissions = await CallAsync("JSONRPC.Permission", null, credentials, cancellationToken, false).ConfigureAwait(false);
         if (!permissions.Success || permissions.Value.ValueKind != JsonValueKind.Object || !HasPermission(permissions.Value))
             return KodiPlaybackControlState.Unavailable;
-        var description = await CallAsync("JSONRPC.Introspect", new { getdescriptions = false, getmetadata = true,
-            filterbytransport = true, filter = new { id = method, type = "method", getreferences = false } }, credentials, cancellationToken, false).ConfigureAwait(false);
+        var description = await CallAsync("JSONRPC.Introspect", new
+        {
+            getdescriptions = false,
+            getmetadata = true,
+            filterbytransport = true,
+            filter = new { id = method, type = "method", getreferences = false }
+        }, credentials, cancellationToken, false).ConfigureAwait(false);
         if (!description.Success || description.Value.ValueKind != JsonValueKind.Object ||
             !description.Value.TryGetProperty("methods", out var methods) || methods.ValueKind != JsonValueKind.Object ||
             !methods.TryGetProperty(method, out var item) || item.ValueKind != JsonValueKind.Object ||

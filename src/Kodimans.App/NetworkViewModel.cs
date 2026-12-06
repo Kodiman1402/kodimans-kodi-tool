@@ -407,7 +407,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         {
             var result = await _playbackControl.ExecuteAsync(endpoint!, action, selectedPlayer, credentials, cancellation.Token);
             if (revision != _revision) return;
-            PlaybackStatus = result switch {
+            PlaybackStatus = result switch
+            {
                 KodiPlaybackControlState.Accepted => "Kodi hat den Wiedergabebefehl bestätigt. Bitte Status erneut abfragen.",
                 KodiPlaybackControlState.Rejected => "Kodi hat den Wiedergabebefehl abgelehnt.",
                 KodiPlaybackControlState.NoActivePlayer => "Kein aktiver Player. Bitte Status erneut abfragen.",
@@ -433,7 +434,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         {
             var result = await _navigation.NavigateAsync(endpoint!, snapshot, action, credentials, cancellation.Token);
             if (revision != _revision) return;
-            Status = result switch {
+            Status = result switch
+            {
                 KodiNavigationState.Accepted => "Kodi hat den Befehl bestätigt; eine sichtbare Änderung ist nicht nachgewiesen.",
                 KodiNavigationState.Rejected => "Kodi hat den Befehl abgelehnt.",
                 KodiNavigationState.NotVerified => "Fähigkeit für dieses Gerät nicht nachgewiesen.",

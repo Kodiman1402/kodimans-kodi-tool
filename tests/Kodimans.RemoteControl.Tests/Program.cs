@@ -147,7 +147,8 @@ await Test("Zugangsdaten gelten nur für den jeweils übergebenen Aufruf", async
     Check(fake.AuthorizationFlags.Count == 3 && fake.AuthorizationFlags.All(x => !x));
 });
 
-await Test("Playback: kein aktiver Player ist kein Verbindungsfehler", async () => {
+await Test("Playback: kein aktiver Player ist kein Verbindungsfehler", async () =>
+{
     KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
     var fake = new PlaybackHandler((method, _, _) => method == "Player.GetActivePlayers" ? "[]" : throw new Exception("Unerwartete Methode"));
     using var client = new KodiPlaybackStatusClient(endpoint!, handler: fake);
@@ -155,15 +156,20 @@ await Test("Playback: kein aktiver Player ist kein Verbindungsfehler", async () 
     Check(result.State == KodiPlaybackState.NoActivePlayers && result.Players.Count == 0 && fake.Calls == 1);
 });
 
-await Test("Playback: mehrere aktive Player mit typisierten Zeitwerten", async () => {
+await Test("Playback: mehrere aktive Player mit typisierten Zeitwerten", async () =>
+{
     KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
-    var fake = new PlaybackHandler((method, root, _) => method switch {
+    var fake = new PlaybackHandler((method, root, _) => method switch
+    {
         "Player.GetActivePlayers" => "[{\"playerid\":0,\"type\":\"audio\"},{\"playerid\":1,\"type\":\"video\"}]",
-        "Player.GetProperties" => root.GetProperty("params").GetProperty("playerid").GetInt32() switch {
+        "Player.GetProperties" => root.GetProperty("params").GetProperty("playerid").GetInt32() switch
+        {
             0 => "{\"speed\":1,\"percentage\":25.5,\"time\":{\"hours\":0,\"minutes\":1,\"seconds\":2,\"milliseconds\":3},\"totaltime\":{\"hours\":0,\"minutes\":4,\"seconds\":0,\"milliseconds\":0},\"url\":\"secret\"}",
             1 => "{\"speed\":0,\"percentage\":50,\"time\":{\"hours\":0,\"minutes\":3,\"seconds\":0,\"milliseconds\":0},\"totaltime\":{\"hours\":0,\"minutes\":6,\"seconds\":0,\"milliseconds\":0}}",
-            _ => throw new Exception("Nicht angeforderter Player") },
-        _ => throw new Exception("Unerwartete Methode") });
+            _ => throw new Exception("Nicht angeforderter Player")
+        },
+        _ => throw new Exception("Unerwartete Methode")
+    });
     using var client = new KodiPlaybackStatusClient(endpoint!, handler: fake);
     var result = await client.ReadAsync();
     Check(result.State == KodiPlaybackState.Available && result.Players.Count == 2 && fake.Calls == 3);
@@ -172,16 +178,18 @@ await Test("Playback: mehrere aktive Player mit typisierten Zeitwerten", async (
     Check(!result.ToString()!.Contains("secret", StringComparison.Ordinal));
 });
 
-await Test("Playback: fehlerhafte Detailwerte und Fehler bleiben unvollständig", async () => {
+await Test("Playback: fehlerhafte Detailwerte und Fehler bleiben unvollständig", async () =>
+{
     KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
     var fake = new PlaybackHandler((method, _, _) => method == "Player.GetActivePlayers" ? "[{\"playerid\":0,\"type\":\"video\"}]" :
-        "{\"speed\":999,\"percentage\":101,\"time\":{\"hours\":0,\"minutes\":99,\"seconds\":0,\"milliseconds\":0}}" );
+        "{\"speed\":999,\"percentage\":101,\"time\":{\"hours\":0,\"minutes\":99,\"seconds\":0,\"milliseconds\":0}}");
     using var client = new KodiPlaybackStatusClient(endpoint!, handler: fake);
     var result = await client.ReadAsync();
     Check(result.State == KodiPlaybackState.Partial && result.Players.Single().Speed is null && result.Players.Single().Position is null);
 });
 
-await Test("Playback: fehlerhafte ID, Authentifizierung und Abbruch bleiben getrennt", async () => {
+await Test("Playback: fehlerhafte ID, Authentifizierung und Abbruch bleiben getrennt", async () =>
+{
     KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
     using var wrong = new KodiPlaybackStatusClient(endpoint!, handler: new PlaybackHandler((_, _, _) => "[]") { WrongId = true });
     Check((await wrong.ReadAsync()).State == KodiPlaybackState.Unavailable);
@@ -196,7 +204,8 @@ await Test("Playback-Steuerung prüft Rechte, Methode und eindeutigen aktiven Pl
 {
     Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
     var sent = 0;
-    var handler = new PlaybackHandler((method, request, _) => method switch {
+    var handler = new PlaybackHandler((method, request, _) => method switch
+    {
         "JSONRPC.Permission" => "{\"ControlPlayback\":true}",
         "JSONRPC.Introspect" => "{\"methods\":{\"Player.PlayPause\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
         "Player.GetActivePlayers" => "[{\"playerid\":1,\"type\":\"video\"}]",
@@ -220,7 +229,8 @@ await Test("Playback-Steuerung rät weder Player noch Berechtigung", async () =>
 {
     Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
     var actions = 0;
-    var handler = new PlaybackHandler((method, _, _) => method switch {
+    var handler = new PlaybackHandler((method, _, _) => method switch
+    {
         "JSONRPC.Permission" => "{\"controlplayback\":true}",
         "JSONRPC.Introspect" => "{\"methods\":{\"Player.Stop\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
         "Player.GetActivePlayers" => "[{\"playerid\":0},{\"playerid\":1}]",
@@ -238,7 +248,8 @@ await Test("Playback-Steuerung akzeptiert Stop nur nach bestätigter Antwort", a
 {
     Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
     var sent = 0;
-    var handler = new PlaybackHandler((method, _, _) => method switch {
+    var handler = new PlaybackHandler((method, _, _) => method switch
+    {
         "JSONRPC.Permission" => "{\"ControlPlayback\":true}",
         "JSONRPC.Introspect" => "{\"methods\":{\"Player.Stop\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
         "Player.GetActivePlayers" => "[{\"playerid\":0}]",
@@ -254,7 +265,8 @@ await Test("Playback-Steuerung akzeptiert Stop nur nach bestätigter Antwort", a
 await Test("Playback-Steuerung meldet Antwortverlust nach Versand als ungewiss", async () =>
 {
     Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
-    var handler = new PlaybackHandler((method, _, _) => method switch {
+    var handler = new PlaybackHandler((method, _, _) => method switch
+    {
         "JSONRPC.Permission" => "{\"ControlPlayback\":true}",
         "JSONRPC.Introspect" => "{\"methods\":{\"Player.Stop\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
         "Player.GetActivePlayers" => "[{\"playerid\":0}]",

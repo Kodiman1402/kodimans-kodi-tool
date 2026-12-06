@@ -14,23 +14,27 @@ void Check(bool condition) { if (!condition) throw new Exception("Assertion fail
 BackupManifestEntry Entry(string path, long size = 1, string? hash = null) => new(path, size, hash ?? new string('a', 64));
 ManifestValidationResult Validate(params BackupManifestEntry[] entries) => BackupManifestValidator.Validate(new(1, entries));
 
-Test("Version und gültiges v1-Manifest", () => {
+Test("Version und gültiges v1-Manifest", () =>
+{
     Check(Validate(Entry("userdata/guisettings.xml"), Entry("addons/id/addon.xml", 4096)).IsValid);
     Check(BackupManifestValidator.Validate(null).Error == ManifestValidationError.MissingManifest);
     Check(BackupManifestValidator.Validate(new(2, new[] { Entry("a") })).Error == ManifestValidationError.UnsupportedVersion);
     Check(Validate().Error == ManifestValidationError.InvalidEntryCount);
 });
-Test("Traversal, absolute Pfade und Windows-Aliase abgelehnt", () => {
+Test("Traversal, absolute Pfade und Windows-Aliase abgelehnt", () =>
+{
     foreach (var path in new[] { "../secret", "a/../secret", "/absolute", "C:/secret", "//host/share", "a\\b", "a//b", "a/./b", "a/", "a:stream", "a /b", "a./b", "CON.txt", "nul", "COM1.log", "COM1 .txt", "lpt²/x", "CONIN$", "a/b?c", "a/\u0001" })
         Check(Validate(Entry(path)).Error == ManifestValidationError.InvalidPath);
 });
-Test("Normalisierung, Duplikate und Dateiverzeichnis-Kollision", () => {
+Test("Normalisierung, Duplikate und Dateiverzeichnis-Kollision", () =>
+{
     Check(Validate(Entry("userdata/a"), Entry("USERDATA/A")).Error == ManifestValidationError.DuplicatePath);
     Check(Validate(Entry("userdata/a"), Entry("userdata/a/b")).Error == ManifestValidationError.ConflictingPath);
     Check(Validate(Entry("userdata/a/b"), Entry("USERDATA/A")).Error == ManifestValidationError.ConflictingPath);
     Check(Validate(Entry("e\u0301.txt")).Error == ManifestValidationError.InvalidPath);
 });
-Test("Größen und Prüfsummenformat begrenzt", () => {
+Test("Größen und Prüfsummenformat begrenzt", () =>
+{
     Check(Validate(Entry("a", 0)).IsValid);
     Check(Validate(Entry("a", -1)).Error == ManifestValidationError.InvalidSize);
     Check(Validate(Entry("a", BackupManifestValidator.MaximumEntryBytes + 1)).Error == ManifestValidationError.InvalidSize);
@@ -40,10 +44,12 @@ Test("Größen und Prüfsummenformat begrenzt", () => {
     var entries = Enumerable.Range(0, 11).Select(i => Entry($"f{i}", BackupManifestValidator.MaximumEntryBytes)).ToArray();
     Check(Validate(entries).Error == ManifestValidationError.TotalSizeExceeded);
 });
-Test("Ausgewähltes Manifest wird unverändert mit SHA-256 gesichert", () => {
+Test("Ausgewähltes Manifest wird unverändert mit SHA-256 gesichert", () =>
+{
     var root = Path.Combine(Path.GetTempPath(), "kodiman-backup-test-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
-    try {
+    try
+    {
         var source = Path.Combine(root, "addon.xml");
         var contents = Encoding.UTF8.GetBytes("<addon id=\"synthetic\"/>");
         File.WriteAllBytes(source, contents);
@@ -60,10 +66,12 @@ Test("Ausgewähltes Manifest wird unverändert mit SHA-256 gesichert", () => {
     }
     finally { Directory.Delete(root, recursive: true); }
 });
-Test("Backup überschreibt nicht, lehnt unsichere Auswahl ab und räumt Fehler auf", () => {
+Test("Backup überschreibt nicht, lehnt unsichere Auswahl ab und räumt Fehler auf", () =>
+{
     var root = Path.Combine(Path.GetTempPath(), "kodiman-backup-test-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(root);
-    try {
+    try
+    {
         var source = Path.Combine(root, "addon.xml"); File.WriteAllText(source, "synthetic");
         var target = Path.Combine(root, "existing.zip"); File.WriteAllText(target, "existing");
         var writer = new AddonManifestBackupWriter();
@@ -80,7 +88,8 @@ Test("Backup überschreibt nicht, lehnt unsichere Auswahl ab und räumt Fehler a
     }
     finally { Directory.Delete(root, recursive: true); }
 });
-Test("Archivprüfung erkennt gültiges Backup und manipulierten Inhalt", () => {
+Test("Archivprüfung erkennt gültiges Backup und manipulierten Inhalt", () =>
+{
     var verifier = new AddonManifestBackupVerifier();
     var data = Encoding.UTF8.GetBytes("synthetic addon content");
     var checksum = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
@@ -91,7 +100,8 @@ Test("Archivprüfung erkennt gültiges Backup und manipulierten Inhalt", () => {
     using var tampered = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(manifest)), ("files/id/addon.xml", altered));
     Check(verifier.VerifyAsync(tampered).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
 });
-Test("Archivprüfung verwirft doppelte, unbekannte und unsichere Einträge", () => {
+Test("Archivprüfung verwirft doppelte, unbekannte und unsichere Einträge", () =>
+{
     var verifier = new AddonManifestBackupVerifier();
     var data = Encoding.UTF8.GetBytes("x");
     var hash = Convert.ToHexString(SHA256.HashData(data));
@@ -106,7 +116,8 @@ Test("Archivprüfung verwirft doppelte, unbekannte und unsichere Einträge", () 
     using var unsafeZip = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(unsafeManifest)), ("files/../addon.xml", data));
     Check(verifier.VerifyAsync(unsafeZip).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
 });
-Test("Archivprüfung begrenzt Manifest, weist mehrdeutiges JSON ab und respektiert Abbruch", () => {
+Test("Archivprüfung begrenzt Manifest, weist mehrdeutiges JSON ab und respektiert Abbruch", () =>
+{
     var verifier = new AddonManifestBackupVerifier();
     using var large = CreateArchive(("manifest.json", new byte[AddonManifestBackupVerifier.MaximumManifestBytes + 1]), ("files/id/addon.xml", new byte[1]));
     Check(verifier.VerifyAsync(large).GetAwaiter().GetResult().State == AddonBackupVerificationState.LimitExceeded);
@@ -116,7 +127,8 @@ Test("Archivprüfung begrenzt Manifest, weist mehrdeutiges JSON ab und respektie
     try { verifier.VerifyAsync(ambiguous, cancellation.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
     catch (OperationCanceledException) { }
 });
-Test("Restore-Vorschau aggregiert nur übergebene Kategorien und Beobachtungen", () => {
+Test("Restore-Vorschau aggregiert nur übergebene Kategorien und Beobachtungen", () =>
+{
     var preview = RestorePreview.Create(new[] {
         new RestorePreviewItem(RestorePreviewCategory.Profile, 7, RestoreCollisionObservation.CollisionObserved),
         new RestorePreviewItem(RestorePreviewCategory.Profile, 0, RestoreCollisionObservation.Unknown),
@@ -128,12 +140,14 @@ Test("Restore-Vorschau aggregiert nur übergebene Kategorien und Beobachtungen",
     Check(profile.EntryCount == 2 && profile.TotalBytes == 7 && profile.CollisionsObserved == 1 && profile.CollisionsUnknown == 1);
     Check(preview.Categories.Single(x => x.Category == RestorePreviewCategory.AddonFiles).NoCollisionsObserved == 1);
 });
-Test("Restore-Vorschau bleibt bei fehlender Evidenz unbekannt", () => {
+Test("Restore-Vorschau bleibt bei fehlender Evidenz unbekannt", () =>
+{
     var preview = RestorePreview.Create(new[] { new RestorePreviewItem(RestorePreviewCategory.Unknown, 0, RestoreCollisionObservation.Unknown) });
     Check(preview.Compatibility == RestoreCompatibilityObservation.Unknown && preview.Integrity == RestoreIntegrityObservation.Unknown);
     Check(preview.Categories.Single().CollisionsUnknown == 1);
 });
-Test("Restore-Vorschau lehnt ungültige und übergroße Angaben ab", () => {
+Test("Restore-Vorschau lehnt ungültige und übergroße Angaben ab", () =>
+{
     void Reject(Action action) { try { action(); throw new InvalidOperationException("Eingabe nicht abgelehnt."); } catch (ArgumentException) { } }
     Reject(() => RestorePreview.Create(Array.Empty<RestorePreviewItem>()));
     Reject(() => RestorePreview.Create(new[] { new RestorePreviewItem((RestorePreviewCategory)99, 1, RestoreCollisionObservation.Unknown) }));

@@ -37,9 +37,14 @@ public sealed class KodiNavigationHttpTransport : IKodiNavigationTransport, IDis
         this.timeout = timeout ?? TimeSpan.FromSeconds(5);
         if (this.timeout <= TimeSpan.Zero || this.timeout > TimeSpan.FromMinutes(1))
             throw new ArgumentOutOfRangeException(nameof(timeout));
-        client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false,
-            UseCookies = false, UseDefaultCredentials = false, UseProxy = false }, true)
-            { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        client = new HttpClient(handler ?? new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseDefaultCredentials = false,
+            UseProxy = false
+        }, true)
+        { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public async Task<KodiNavigationDiscovery> DiscoverAsync(KodiBasicCredentials? credentials = null,
@@ -93,15 +98,24 @@ public sealed class KodiNavigationHttpTransport : IKodiNavigationTransport, IDis
             if (granted.HasValue && granted.Value != value) return KodiNavigationPermission.Unknown;
             granted = value;
         }
-        return granted switch { true => KodiNavigationPermission.Granted, false => KodiNavigationPermission.Denied,
-            _ => KodiNavigationPermission.Unknown };
+        return granted switch
+        {
+            true => KodiNavigationPermission.Granted,
+            false => KodiNavigationPermission.Denied,
+            _ => KodiNavigationPermission.Unknown
+        };
     }
 
     private async Task<KodiNavigationMethodState> ReadMethodAsync(KodiNavigationAction action, KodiBasicCredentials? credentials, CancellationToken token)
     {
         var method = MethodFor(action);
-        var parameters = new { getdescriptions = false, getmetadata = true, filterbytransport = true,
-            filter = new { id = method, type = "method", getreferences = false } };
+        var parameters = new
+        {
+            getdescriptions = false,
+            getmetadata = true,
+            filterbytransport = true,
+            filter = new { id = method, type = "method", getreferences = false }
+        };
         var response = await CallAsync("JSONRPC.Introspect", parameters, credentials, token, false).ConfigureAwait(false);
         if (response.State != RpcState.Success || response.Result.ValueKind != JsonValueKind.Object ||
             !response.Result.TryGetProperty("methods", out var methods) || methods.ValueKind != JsonValueKind.Object)
@@ -171,10 +185,14 @@ public sealed class KodiNavigationHttpTransport : IKodiNavigationTransport, IDis
 
     private static string MethodFor(KodiNavigationAction action) => action switch
     {
-        KodiNavigationAction.Up => "Input.Up", KodiNavigationAction.Down => "Input.Down",
-        KodiNavigationAction.Left => "Input.Left", KodiNavigationAction.Right => "Input.Right",
-        KodiNavigationAction.Select => "Input.Select", KodiNavigationAction.Back => "Input.Back",
-        KodiNavigationAction.Home => "Input.Home", KodiNavigationAction.ContextMenu => "Input.ContextMenu",
+        KodiNavigationAction.Up => "Input.Up",
+        KodiNavigationAction.Down => "Input.Down",
+        KodiNavigationAction.Left => "Input.Left",
+        KodiNavigationAction.Right => "Input.Right",
+        KodiNavigationAction.Select => "Input.Select",
+        KodiNavigationAction.Back => "Input.Back",
+        KodiNavigationAction.Home => "Input.Home",
+        KodiNavigationAction.ContextMenu => "Input.ContextMenu",
         _ => throw new ArgumentOutOfRangeException(nameof(action))
     };
 

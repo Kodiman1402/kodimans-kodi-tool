@@ -108,8 +108,14 @@ public sealed class KodiAddonInventoryAnalyzer
             if (contents.Length > MaxBytes) return null;
         }
         contents.Position = 0;
-        var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
-            MaxCharactersInDocument = MaxBytes, MaxCharactersFromEntities = 0, IgnoreComments = true };
+        var settings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = MaxBytes,
+            MaxCharactersFromEntities = 0,
+            IgnoreComments = true
+        };
         using var reader = XmlReader.Create(contents, settings);
         string? id = null, version = null;
         var dependencies = new List<KodiAddonDependency>();

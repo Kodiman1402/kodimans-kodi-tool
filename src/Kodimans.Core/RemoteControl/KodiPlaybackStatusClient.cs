@@ -33,8 +33,14 @@ public sealed class KodiPlaybackStatusClient : IDisposable
         this.endpoint = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
         this.timeout = timeout ?? TimeSpan.FromSeconds(5);
         if (this.timeout <= TimeSpan.Zero || this.timeout > TimeSpan.FromMinutes(1)) throw new ArgumentOutOfRangeException(nameof(timeout));
-        client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false,
-            UseDefaultCredentials = false, UseProxy = false }, true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        client = new HttpClient(handler ?? new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseDefaultCredentials = false,
+            UseProxy = false
+        }, true)
+        { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public async Task<KodiPlaybackStatus> ReadAsync(KodiBasicCredentials? credentials = null, CancellationToken cancellationToken = default)
@@ -54,8 +60,13 @@ public sealed class KodiPlaybackStatusClient : IDisposable
                 idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt32(out var id) || id < 0 || !ids.Add(id) ||
                 !item.TryGetProperty("type", out var type) || type.ValueKind != JsonValueKind.String)
                 return new(KodiPlaybackState.Unavailable, Array.Empty<KodiPlaybackPlayer>());
-            KodiPlaybackKind? kind = type.GetString() switch { "audio" => KodiPlaybackKind.Audio, "video" => KodiPlaybackKind.Video,
-                "picture" => KodiPlaybackKind.Picture, _ => null };
+            KodiPlaybackKind? kind = type.GetString() switch
+            {
+                "audio" => KodiPlaybackKind.Audio,
+                "video" => KodiPlaybackKind.Video,
+                "picture" => KodiPlaybackKind.Picture,
+                _ => null
+            };
             if (kind is null) return new(KodiPlaybackState.Unavailable, Array.Empty<KodiPlaybackPlayer>());
             players.Add(new(id, kind.Value, null, null, null, null));
         }
@@ -64,8 +75,11 @@ public sealed class KodiPlaybackStatusClient : IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             var player = players[i];
-            var properties = await CallAsync("Player.GetProperties", new { playerid = player.Id,
-                properties = new[] { "speed", "percentage", "time", "totaltime" } }, credentials, cancellationToken).ConfigureAwait(false);
+            var properties = await CallAsync("Player.GetProperties", new
+            {
+                playerid = player.Id,
+                properties = new[] { "speed", "percentage", "time", "totaltime" }
+            }, credentials, cancellationToken).ConfigureAwait(false);
             if (!properties.Success || properties.Result.ValueKind != JsonValueKind.Object)
             { partial = true; continue; }
             var value = properties.Result;

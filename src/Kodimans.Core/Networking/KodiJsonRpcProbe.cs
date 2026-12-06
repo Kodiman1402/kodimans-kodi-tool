@@ -34,7 +34,8 @@ public sealed class KodiJsonRpcProbe : IDisposable
             UseCookies = false,
             UseDefaultCredentials = false,
             UseProxy = false
-        }, disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        }, disposeHandler: true)
+        { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
     public Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, CancellationToken cancellationToken = default) =>
