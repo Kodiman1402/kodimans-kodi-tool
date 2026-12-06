@@ -1,5 +1,13 @@
 # Fortsetzung
 
+## Ergänzung: Ordnerauswahl und Pfadprüfung (06.12.2026)
+
+Der Explorer sammelt mehrere ausdrücklich ausgewählte Ordner und prüft sie gemeinsam mit bekannten Standardorten. Einzelne Ordner oder die gesamte Auswahl lassen sich entfernen; Änderungen verwerfen frühere Ergebnisse. Während einer Prüfung ist die Auswahl gesperrt. Es findet keine automatische Laufwerks- oder Netzwerksuche statt. Die Auswahl wird nicht dauerhaft gespeichert.
+
+Profil-, XML- und Größenanalyse prüfen Pfadkomponenten nun von der Wurzel zum Ziel auf bekannte Reparse Points. Dies bleibt eine nicht atomare Best-Effort-Prüfung; gleichzeitig ausgetauschte Pfade können nicht sicher ausgeschlossen werden.
+
+Serieller Solution-Release-Build und alle drei Test-Harnesses bestanden, 0 Build-Warnungen und -Fehler. Neue Tests decken unter anderem mehrere Pfade, Duplikate, fehlende Pfade, Abbruch, Auswahländerungen und Ergebnisinvalidierung ab. Fünf Reparse-Tests wurden übersprungen, weil sich in der Umgebung keine symbolischen Links erstellen ließen. Die neue Mehrfachauswahl wurde noch nicht interaktiv geprüft. M1/M2 sowie M3–M8 bleiben offen; kein Release.
+
 Stand 05.12.2026: frühe Entwicklungsfassung, kein Release. M0, M1 und M2 sind noch nicht vollständig abgenommen. Die vom Benutzer eingerichtete portable Kodi-21.3-Testinstallation liegt unter `test-environment/Kodi` und ist von Git ausgeschlossen. Sie wurde nur lesend geprüft.
 
 ## Implementiert

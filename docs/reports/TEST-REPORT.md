@@ -51,3 +51,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Pfadverweise und UI-Status
 
 05.12.2026: Serieller Solution-Build erfolgreich, 0 Warnungen/Fehler; 73 Prüfungen bestanden, fünf Reparse-Link-Fälle mangels Link-Erstellungsrecht übersprungen. Der Ausgangsstatus ist im UI-Automation-Baum sichtbar. Screenreader, kleines Fenster, hohe DPI und Windows-Hochkontrast nicht nachgewiesen; Verkleinerungsversuch hat die Größe nicht nachweislich geändert. Keine neue echte Kodi-End-to-End-Prüfung. Release blockiert.
+
+## Ergänzung: Mehrfachauswahl und Pfadprüfung
+
+06.12.2026: Serieller Solution-Release-Build und alle drei Test-Harnesses bestanden; 0 Build-Warnungen und -Fehler. Neue synthetische Tests prüfen mehrere ausgewählte Wurzeln, fehlende Pfade, Abbruch, Deduplizierung, Entfernen und Leeren sowie veraltete Ergebnisse. Fünf Reparse-Tests wurden übersprungen, weil symbolische Links in dieser Umgebung nicht erstellt werden konnten. Die neue Oberfläche wurde nicht interaktiv geprüft; die Reparse-Prüfung bleibt nicht atomar. Release weiterhin blockiert.

@@ -42,11 +42,15 @@ public sealed class KodiDirectorySizeAnalyzer
         try
         {
             string full = System.IO.Path.GetFullPath(path);
-            // Refuse roots reached through an existing junction or symlink as well as a reparse root.
+            // Root-first checks avoid touching a child through a known link. The checks are
+            // best effort: a component can still be replaced between inspection and use.
+            var ancestors = new Stack<string>();
             for (var current = new DirectoryInfo(full); current is not null; current = current.Parent)
+                ancestors.Push(current.FullName);
+            while (ancestors.TryPop(out var ancestor))
             {
                 token.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(current.FullName) & FileAttributes.ReparsePoint) != 0)
+                if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
                     return new(path, DirectorySizeState.Unavailable, null, 0, 1, new[] { "Pfad enthält einen Verweis oder Reparse Point und wurde nicht ausgewertet." });
             }
             if ((File.GetAttributes(full) & FileAttributes.Directory) == 0)

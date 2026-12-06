@@ -349,6 +349,41 @@ try
             x.Message.Contains("Mehrere Standardprogramme") && x.Message.Contains("nicht verifiziert")),
             "Mehrdeutige Zuordnung nicht gemeldet");
     });
+    await Run("Gemeinsames Profil bei Mehrfachauswahl bleibt einem Paar von Programmen zugeordnet", async () => {
+        var first = Dir("shared-profile-first");
+        var second = Dir("shared-profile-second");
+        FileAt(Path.Combine(first, "kodi.exe"));
+        FileAt(Path.Combine(second, "kodi.exe"));
+        var sharedDetector = new KodiInstallationDetector([first, second], globalData, "");
+        var result = await sharedDetector.DetectAsync([globalData, Path.Combine(globalData, "userdata"), first, second]);
+        var profile = Path.Combine(globalData, "userdata");
+        var matching = result.Installations.Where(x => string.Equals(x.UserDataDirectory, profile, StringComparison.OrdinalIgnoreCase)).ToList();
+        Check(matching.Count == 2 && matching.All(x => x.Kind == KodiInstallationKind.Standard), "Gemeinsames Profil dupliziert oder Programm verloren");
+        Check(matching.Select(x => x.InstallationDirectory).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals([first, second]), "Programmzuordnung verwechselt");
+        Check(matching.All(x => x.AssociationNote?.Contains("nicht verifiziert") == true) && result.Issues.Any(x => x.Message.Contains("Mehrere Standardprogramme")), "Mehrdeutigkeit nicht gekennzeichnet");
+    });
+    await Run("Fehlende und gültige Wurzeln gemeinsam verarbeiten", async () => {
+        var missingBefore = Path.Combine(testRoot, "multi-missing-before");
+        var missingAfter = Path.Combine(testRoot, "multi-missing-after");
+        var second = Dir("multi-valid-second");
+        FileAt(Path.Combine(second, "kodi.exe"));
+        FileAt(Path.Combine(second, "portable_data", "userdata", "guisettings.xml"), "<settings />");
+        var result = await detector.DetectAsync([missingBefore, portable, missingAfter, second]);
+        Check(result.Issues.Any(x => x.Path == missingBefore) && result.Issues.Any(x => x.Path == missingAfter), "Fehlende Pfade nicht beide gemeldet");
+        Check(result.Installations.Count(x => x.Kind == KodiInstallationKind.Portable && (x.InstallationDirectory == portable || x.InstallationDirectory == second)) == 2,
+            "Gültige Installationen durch fehlerhafte Pfade unterdrückt");
+    });
+    await Run("Abbruch bei Übernahme mehrerer Auswahlpfade", async () => {
+        using var cts = new CancellationTokenSource();
+        IEnumerable<string> Selection()
+        {
+            yield return portable;
+            cts.Cancel();
+            yield return executableOnly;
+        }
+        try { await detector.DetectAsync(Selection(), cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
     await Run("Gleiches Datenprofil über mehrere Pfade nur einmal", async () => {
         var result = await detector.DetectAsync([dataOnly, Path.Combine(dataOnly, "userdata"), dataOnly]);
         var matches = result.Installations.Where(x => string.Equals(x.UserDataDirectory, Path.Combine(dataOnly, "userdata"), StringComparison.OrdinalIgnoreCase)).ToList();

@@ -68,9 +68,17 @@
                 <TextBlock Text="{Binding PageTitle}" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding PageSubtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="15" Margin="0,8,0,25" TextWrapping="Wrap"/>
                 <StackPanel Visibility="{Binding IsExplorer, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="Zusätzlich ausgewählte Kodi-Ordner" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                    <TextBlock Text="Ordner hinzufügen, bei Bedarf in der Liste auswählen und entfernen. Die Auswahl gilt für diese Sitzung; bekannte Standardorte werden bei der Prüfung zusätzlich berücksichtigt." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <ListBox ItemsSource="{Binding SelectedFolders}" SelectedItem="{Binding SelectedFolder, Mode=TwoWay}"
+                             AutomationProperties.Name="Zusätzlich ausgewählte Kodi-Ordner" MinHeight="56" MaxHeight="120"
+                             Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                     <WrapPanel>
-                        <Button Content="Bekannte Orte prüfen" Command="{Binding ScanCommand}" Margin="0,0,10,6"/>
-                        <Button Content="Ordner auswählen und prüfen" Command="{Binding SelectFolderCommand}" Margin="0,0,10,6"/>
+                        <Button Content="Ordner hinzufügen" Command="{Binding SelectFolderCommand}" Margin="0,6,10,6"/>
+                        <Button Content="Auswahl entfernen" Command="{Binding RemoveSelectedFolderCommand}" Margin="0,6,10,6"/>
+                        <Button Content="Alle Ordner entfernen" Command="{Binding ClearSelectedFoldersCommand}" Margin="0,6,10,6"/>
+                        <Button Content="Bekannte Orte und Auswahl prüfen" Command="{Binding ScanCommand}" Margin="0,6,10,6"/>
                         <Button Content="Größen analysieren" Command="{Binding AnalyzeSizesCommand}" Margin="0,0,10,6"/>
                         <Button Content="Profile anzeigen" Command="{Binding AnalyzeProfilesCommand}" Margin="0,0,10,6"/>
                         <Button Content="XML-Syntax prüfen" Command="{Binding AnalyzeConfigurationCommand}" Margin="0,0,10,6"/>

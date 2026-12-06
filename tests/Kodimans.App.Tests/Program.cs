@@ -25,6 +25,48 @@ var configuration = new ConfigurationAnalyzer();
 var addons = new AddonAnalyzer();
 ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
 
+ tests.Add(("Mehrfachauswahl übergibt beide Pfade und dedupliziert", async () => {
+    var vm = Fresh();
+    var first = Path.GetFullPath(@"C:\synthetic\select-first");
+    var second = Path.GetFullPath(@"C:\synthetic\select-second");
+    Check(vm.AddSelectedFolder(first) && vm.AddSelectedFolder(second), "Auswahl nicht übernommen");
+    Check(!vm.AddSelectedFolder(first.ToUpperInvariant() + "\\") && vm.SelectedFolders.Count == 2, "Gleicher Pfad mehrfach übernommen");
+    string[]? captured = null;
+    detector.Run = (paths, _) => { captured = paths?.ToArray(); return Task.FromResult(Success()); };
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(captured is not null && captured.Length == 2 && captured.Contains(first) && captured.Contains(second), "Scan erhielt nicht beide ausgewählten Pfade");
+    Check(vm.ScanResults.Contains("21.3") && vm.AnalyzeSizesCommand.CanExecute(null), "Scanergebnis fehlt");
+ }));
+ tests.Add(("Entfernen und Leeren invalidiert alte Scanergebnisse", async () => {
+    var vm = Fresh();
+    var first = Path.GetFullPath(@"C:\synthetic\remove-first");
+    var second = Path.GetFullPath(@"C:\synthetic\remove-second");
+    vm.AddSelectedFolder(first); vm.AddSelectedFolder(second);
+    detector.Run = (_, _) => Task.FromResult(Success());
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.SelectedFolder = first;
+    Check(vm.RemoveSelectedFolderCommand.CanExecute(null), "Entfernen nicht verfügbar");
+    vm.RemoveSelectedFolderCommand.Execute(null);
+    Check(vm.SelectedFolders.Count == 1 && vm.SelectedFolders.Contains(second), "Falscher Pfad entfernt");
+    Check(!vm.ScanResults.Contains("21.3") && !vm.AnalyzeSizesCommand.CanExecute(null), "Altes Ergebnis nach Entfernen verfügbar");
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ClearSelectedFoldersCommand.CanExecute(null), "Leeren nicht verfügbar");
+    vm.ClearSelectedFoldersCommand.Execute(null);
+    Check(vm.SelectedFolders.Count == 0 && !vm.ScanResults.Contains("21.3") && !vm.AnalyzeSizesCommand.CanExecute(null), "Leeren behielt Auswahl oder altes Ergebnis");
+ }));
+ tests.Add(("Laufender Scan sperrt Änderungen der Auswahl", async () => {
+    var vm = Fresh();
+    var first = Path.GetFullPath(@"C:\synthetic\busy-first");
+    var second = Path.GetFullPath(@"C:\synthetic\busy-second");
+    vm.AddSelectedFolder(first); vm.SelectedFolder = first;
+    var pending = new TaskCompletionSource<KodiDetectionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    detector.Run = (_, _) => pending.Task;
+    vm.ScanCommand.Execute(null);
+    Check(vm.IsScanning && !vm.AddSelectedFolder(second), "Hinzufügen während Scan nicht gesperrt");
+    Check(!vm.RemoveSelectedFolderCommand.CanExecute(null) && !vm.ClearSelectedFoldersCommand.CanExecute(null), "Änderungsbefehle während Scan verfügbar");
+    pending.SetResult(Success()); await Until(() => !vm.IsScanning);
+    Check(vm.SelectedFolders.Count == 1 && vm.SelectedFolders.Contains(first), "Auswahl während Scan verändert");
+ }));
  tests.Add(("Scan zeigt injiziertes Ergebnis und aktiviert Folgeaktionen", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
     var vm = Fresh();

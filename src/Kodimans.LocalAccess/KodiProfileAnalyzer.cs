@@ -29,10 +29,13 @@ public sealed class KodiProfileAnalyzer
         {
             var filePath = Path.Combine(Path.GetFullPath(userDataDirectory), "profiles.xml");
             // Best-effort reparse check; this is not an atomic path-containment guarantee.
+            var ancestors = new Stack<string>();
             for (var directory = new DirectoryInfo(Path.GetDirectoryName(filePath)!); directory is not null; directory = directory.Parent)
+                ancestors.Push(directory.FullName);
+            while (ancestors.TryPop(out var ancestor))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(directory.FullName) & FileAttributes.ReparsePoint) != 0)
+                if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
                     return Result(KodiProfileAnalysisState.Unavailable, "Der Profilpfad enthält einen Verweis und wird nicht ausgewertet.");
             }
             if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)

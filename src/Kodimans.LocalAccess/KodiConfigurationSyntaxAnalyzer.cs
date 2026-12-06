@@ -51,10 +51,13 @@ public sealed class KodiConfigurationSyntaxAnalyzer
         {
             var path = Path.Combine(directory, name);
             // A best-effort check only: path attributes and opening are not atomic.
+            var ancestors = new Stack<string>();
             for (var ancestor = new DirectoryInfo(directory); ancestor is not null; ancestor = ancestor.Parent)
+                ancestors.Push(ancestor.FullName);
+            while (ancestors.TryPop(out var ancestorPath))
             {
                 token.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(ancestor.FullName) & FileAttributes.ReparsePoint) != 0)
+                if ((File.GetAttributes(ancestorPath) & FileAttributes.ReparsePoint) != 0)
                     return new(name, KodiXmlSyntaxState.Unavailable, "Der Verzeichnispfad enthält einen Verweis; Prüfung ausgelassen.");
             }
             var attributes = File.GetAttributes(path);

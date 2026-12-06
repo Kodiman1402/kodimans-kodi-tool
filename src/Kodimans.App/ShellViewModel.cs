@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
@@ -21,9 +22,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private string _scanResults = "";
     private string _scanBaseResults = "";
     private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
+    private readonly ObservableCollection<string> _selectedFolders = new();
+    private string? _selectedFolder;
 
     public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null)
     {
+        SelectedFolders = new ReadOnlyObservableCollection<string>(_selectedFolders);
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
         _sizeAnalyzer = sizeAnalyzer ?? throw new ArgumentNullException(nameof(sizeAnalyzer));
         _profileAnalyzer = profileAnalyzer ?? throw new ArgumentNullException(nameof(profileAnalyzer));
@@ -32,8 +36,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowAboutCommand = new Command(() => SetPage("about"));
-        ScanCommand = new Command(async () => await ScanAsync(null), () => !IsScanning);
-        SelectFolderCommand = new Command(async () => await SelectFolderAndScanAsync(), () => !IsScanning);
+        ScanCommand = new Command(async () => await ScanAsync(), () => !IsScanning);
+        SelectFolderCommand = new Command(SelectFolder, () => !IsScanning);
+        RemoveSelectedFolderCommand = new Command(RemoveSelectedFolder, () => !IsScanning && SelectedFolder is not null);
+        ClearSelectedFoldersCommand = new Command(ClearSelectedFolders, () => !IsScanning && _selectedFolders.Count > 0);
         CancelScanCommand = new Command(CancelScan, () => IsScanning && _scanCancellation is { IsCancellationRequested: false });
         AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
         AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null && x.Kind != KodiInstallationKind.SubProfile));
@@ -46,6 +52,14 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand ShowAboutCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand SelectFolderCommand { get; }
+    public ICommand RemoveSelectedFolderCommand { get; }
+    public ICommand ClearSelectedFoldersCommand { get; }
+    public ReadOnlyObservableCollection<string> SelectedFolders { get; }
+    public string? SelectedFolder
+    {
+        get => _selectedFolder;
+        set { _selectedFolder = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); }
+    }
     public ICommand CancelScanCommand { get; }
     public ICommand AnalyzeSizesCommand { get; }
     public ICommand AnalyzeProfilesCommand { get; }
@@ -60,7 +74,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", _ => "Entwicklung läuft" };
     public string SectionText => _page switch {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
-        "explorer" => "Prüft bekannte Standardorte und auf Wunsch einen ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
+        "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft." };
     public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
     public string DetailText => _page == "about"
@@ -69,12 +83,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private async Task SelectFolderAndScanAsync()
+    private void SelectFolder()
     {
         try
         {
             var dialog = new OpenFolderDialog { Title = "Kodi-Installations- oder Datenordner auswählen" };
-            if (dialog.ShowDialog() == true) await ScanAsync(dialog.FolderName);
+            if (dialog.ShowDialog() == true && !AddSelectedFolder(dialog.FolderName))
+                ScanStatus = "Dieser Ordner ist bereits in der Auswahl.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
@@ -90,7 +105,43 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task ScanAsync(string? folder)
+    /// <summary>Adds an explicitly selected folder without reading or scanning it.</summary>
+    public bool AddSelectedFolder(string folder)
+    {
+        if (IsScanning) return false;
+        if (string.IsNullOrWhiteSpace(folder)) throw new ArgumentException("Ordnerpfad fehlt.", nameof(folder));
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        if (_selectedFolders.Any(x => StringComparer.OrdinalIgnoreCase.Equals(x, full))) return false;
+        _selectedFolders.Add(full);
+        SelectedFolder = full;
+        SelectionChanged();
+        return true;
+    }
+
+    private void RemoveSelectedFolder()
+    {
+        if (IsScanning || SelectedFolder is null) return;
+        if (!_selectedFolders.Remove(SelectedFolder)) return;
+        SelectedFolder = null;
+        SelectionChanged();
+    }
+
+    private void ClearSelectedFolders()
+    {
+        if (IsScanning || _selectedFolders.Count == 0) return;
+        _selectedFolders.Clear();
+        SelectedFolder = null;
+        SelectionChanged();
+    }
+
+    private void SelectionChanged()
+    {
+        ResetScanState();
+        ScanResults = "";
+        ScanStatus = "Auswahl geändert. Bitte Prüfung starten.";
+    }
+
+    private async Task ScanAsync()
     {
         if (IsScanning) return;
         using var cancellation = new CancellationTokenSource();
@@ -102,7 +153,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ScanStatus = "Prüfung läuft …";
         try
         {
-            var result = await _detector.DetectAsync(folder is null ? null : new[] { folder }, cancellation.Token);
+            var roots = _selectedFolders.ToArray();
+            var result = await _detector.DetectAsync(roots, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             _installations = result.Installations;
             var lines = result.Installations.Select((installation, index) =>
