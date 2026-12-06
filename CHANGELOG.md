@@ -2,6 +2,10 @@
 
 ## Unveröffentlicht
 
+- Treffer als Geräteprofil speicherbar: Ein ausdrücklich ausgewählter Netzwerktreffer lässt sich über die neue Schaltfläche „Treffer als Profil speichern“ ablegen. Gespeichert werden nur Anzeigename (Steuerzeichen entfernt, auf 128 Zeichen begrenzt, Rückfall auf den Host, dann „Kodi“) und die bereits validierte Adresse; keine Zugangsdaten, kein Verbindungsaufbau, keine Beteiligung von `DeviceStore`. Bereits gespeicherte Endpunkte werden nicht doppelt abgelegt, Speicherfehler erscheinen ohne Details. 3 neue App-Diensttests (192 Prüfungen in `scripts/test.ps1`).
+
+- Hohe DPI und kleines Fenster abgenommen: neues `app.manifest` mit `dpiAware=true/pm` und `dpiAwareness=permonitorv2`, über `<ApplicationManifest>` in die Release-Anwendung eingebettet. Interaktiv bei 150 % geprüft: Mindestgröße 640×420 DIP (960×630 Pixel), alle drei Treffer-Schaltflächen vollständig sichtbar, Tab-Reihenfolge wie visuelle Anordnung, deaktivierte Schaltflächen werden übersprungen. Der Hinweis über der Suchzeile behauptet nicht mehr, es werde nichts gespeichert.
+
 - mDNS-Ergebnisse an die Netzwerkseite angebunden: ausdrücklich gestartete, abbrechbare Suche mit Trefferliste, konservativer Adressableitung (IPv4, dann IPv6, dann Hostname; nur über `KodiHttpEndpoint` gültige Adressen) und Übernahme nur auf Befehl, wobei Passwortfeld, Benutzername und Anmeldenachweis geleert werden. Keine automatische Verbindung, keine Speicherung, keine `DeviceStore`-Anbindung; 5 neue App-Diensttests (189 Prüfungen in `scripts/test.ps1`).
 
 - mDNS-Grundlage (A2) ergänzt: strenger Leser für DNS-Antworten (PTR/SRV/A/AAAA, TXT nur gezählt; Grenzen für Paket-, Namens-, Label- und Sprunglängen), Anfragebau für Kodis drei Diensttypen sowie eine einmalige Suche mit festem Zeitfenster, festen Zuständen und ohne Verbindung zu Funden; 51 neue xUnit-Tests (223 gesamt). Befund: Kodi 21.3 unter Windows veröffentlicht keinen mDNS-Dienst; Fremdgeräte-Antworten im Testnetz wurden fehlerfrei verarbeitet.

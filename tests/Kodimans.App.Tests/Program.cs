@@ -890,6 +890,99 @@ tests.Add(("Gemeldete Dienste ergeben nur mit gültiger Adresse eine Auswahl", a
     Check(network.DiscoveredDevices[0].Address.Length == 0, "Ungültige Adresse abgeleitet: " + network.DiscoveredDevices[0].Address);
     Check(network.DiscoveredDevices[0].Display.Contains("keine gültige Adresse"), "Ungültige Adresse nicht benannt: " + network.DiscoveredDevices[0].Display);
     Check(!network.UseDiscoveredDeviceCommand.CanExecute(null), "Unbrauchbare Adresse übernehmbar.");
+    Check(!network.SaveDiscoveredAsProfileCommand.CanExecute(null), "Unbrauchbare Adresse als Profil speicherbar.");
+}
+));
+
+tests.Add(("Treffer als Profil speichert nur Name und Adresse und keine Duplikate", async () =>
+{
+    var storage = new ProfileStorage();
+    var network = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage, networkDiscovery: new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.JsonRpcWithAuthentication,
+                InstanceName = "Wohnzimmer\u0007" + new string('A', 200),
+                HostName = "kodi-wohnzimmer.local",
+                Port = 8080,
+                Addresses = [IPAddress.Parse("192.0.2.20")]
+            }
+        ]))
+    });
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    Check(!network.SaveDiscoveredAsProfileCommand.CanExecute(null), "Speichern ohne Auswahl freigegeben.");
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    network.UserName = "synthetisch";
+    network.UseAuthentication = true;
+    network.SaveDiscoveredAsProfileCommand.Execute(null);
+    await Until(() => storage.Saves == 1);
+    await Until(() => network.CanEdit);
+    var saved = storage.Items.Single();
+    Check(saved.Name.Length <= 128 && !saved.Name.Any(char.IsControl), "Profilname ungültig: " + saved.Name.Length);
+    Check(saved.Endpoint == "http://192.0.2.20:8080/jsonrpc", "Adresse nicht gespeichert: " + saved.Endpoint);
+    Check(network.Address.Length == 0, "Adresse ohne ausdrückliche Übernahme gesetzt.");
+    Check(network.Status.Contains("keine Zugangsdaten"), "Hinweis auf nicht gespeicherte Zugangsdaten fehlt: " + network.Status);
+    Check(network.Profiles.Count == 1, "Gespeichertes Profil fehlt in der Liste.");
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    network.SaveDiscoveredAsProfileCommand.Execute(null);
+    await Until(() => network.Status.Contains("bereits"));
+    Check(storage.Saves == 1 && network.Profiles.Count == 1, "Doppeltes Profil gespeichert.");
+}
+));
+
+tests.Add(("Treffer ohne brauchbaren Namen erhält den Host als Profilnamen", async () =>
+{
+    var storage = new ProfileStorage();
+    var network = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage, networkDiscovery: new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+                InstanceName = "   ",
+                HostName = "kodi-arbeitszimmer.local",
+                Port = 8080,
+                Addresses = [IPAddress.Parse("192.0.2.22")]
+            }
+        ]))
+    });
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    network.SaveDiscoveredAsProfileCommand.Execute(null);
+    await Until(() => storage.Saves == 1);
+    Check(storage.Items.Single().Name == "192.0.2.22", "Rückfall auf Host fehlt: " + storage.Items.Single().Name);
+}
+));
+
+tests.Add(("Trefferprofilspeicher meldet Fehler ohne Details", async () =>
+{
+    var storage = new ProfileStorage { Fail = true };
+    var network = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage, networkDiscovery: new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+                InstanceName = "Arbeitszimmer",
+                HostName = "kodi-arbeitszimmer.local",
+                Port = 8080,
+                Addresses = [IPAddress.Parse("192.0.2.23")]
+            }
+        ]))
+    });
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    network.SaveDiscoveredAsProfileCommand.Execute(null);
+    await Until(() => network.Status.Contains("nicht als Profil gespeichert"));
+    Check(!network.Status.Contains("SYNTHETIC") && network.Profiles.Count == 0,
+        "Fehlerdetails angezeigt oder Profil trotz Fehler gelistet: " + network.Status);
 }
 ));
 

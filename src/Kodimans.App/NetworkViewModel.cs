@@ -184,6 +184,8 @@ internal sealed class KodiPlaybackControlService : IKodiPlaybackControlService
 /// <summary>Manual, ephemeral connection test; credentials are not persisted.</summary>
 public sealed class NetworkViewModel : INotifyPropertyChanged
 {
+    private const int MaximumProfileNameLength = 128;
+
     private readonly IKodiConnectionProbe _probe;
     private readonly IKodiNavigationService _navigation;
     private readonly IKodiPlaybackService _playback;
@@ -228,6 +230,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         SearchNetworkCommand = new Command(async _ => await SearchNetworkAsync(), () => CanEdit);
         UseDiscoveredDeviceCommand = new Command(UseDiscoveredDevice,
             () => CanEdit && SelectedDiscoveredDevice is { Address.Length: > 0 });
+        SaveDiscoveredAsProfileCommand = new Command(async _ => await SaveDiscoveredAsProfileAsync(),
+            () => CanEdit && SelectedDiscoveredDevice is { Address.Length: > 0 });
         TestCommand = new Command(async parameter => await TestAsync(parameter), () => CanEdit);
         CancelCommand = new Command(_ => Cancel(), () => IsTesting && _cancellation is { IsCancellationRequested: false });
         DiscoverCommand = new Command(async parameter => await DiscoverAsync(parameter), () => CanEdit && _connected);
@@ -266,6 +270,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public string DiscoveryStatus { get => _discoveryStatus; private set { _discoveryStatus = value; Changed(); } }
     public ICommand SearchNetworkCommand { get; }
     public ICommand UseDiscoveredDeviceCommand { get; }
+    public ICommand SaveDiscoveredAsProfileCommand { get; }
     public KodiDeviceProfile? SelectedProfile { get => _selectedProfile; set { _selectedProfile = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
     public string ProfileName { get => _profileName; set { _profileName = value ?? ""; Changed(); } }
     public ICommand CancelCommand { get; }
@@ -399,6 +404,44 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         { DiscoveryStatus = "Netzwerksuche abgebrochen."; }
         catch (Exception) { DiscoveryStatus = "Netzwerksuche fehlgeschlagen. Netzwerk, Firewall oder Rechte prüfen."; }
         finally { _cancellation = null; IsTesting = false; }
+    }
+
+    /// <summary>
+    /// Speichert einen ausdrücklich ausgewählten Treffer als Geräteprofil: nur Anzeigename und
+    /// Adresse, keine Zugangsdaten und kein Verbindungsaufbau. Ein bereits gespeicherter
+    /// Endpunkt wird nicht doppelt abgelegt.
+    /// </summary>
+    private async Task SaveDiscoveredAsProfileAsync()
+    {
+        if (!CanEdit || SelectedDiscoveredDevice is not { Address.Length: > 0 } device) return;
+        SetProfileBusy(true);
+        try
+        {
+            var profiles = (await _profileStorage.LoadAsync(CancellationToken.None)).ToList();
+            if (profiles.Any(x => string.Equals(x.Endpoint, device.Address, StringComparison.OrdinalIgnoreCase)))
+            {
+                ReplaceProfiles(profiles);
+                Status = "Für diese Adresse ist bereits ein Profil gespeichert; nichts geändert.";
+                return;
+            }
+
+            profiles.Add(new KodiDeviceProfile(Guid.NewGuid(), ProfileNameFor(device), device.Address));
+            await _profileStorage.SaveAsync(profiles, CancellationToken.None);
+            ReplaceProfiles(profiles);
+            Status = "Treffer als Geräteprofil gespeichert: nur Name und Adresse, keine Zugangsdaten, keine Verbindung.";
+        }
+        catch (Exception) { Status = "Treffer konnte nicht als Profil gespeichert werden. Datei oder Zugriff prüfen."; }
+        finally { SetProfileBusy(false); }
+    }
+
+    /// <summary>Profilname ohne Steuerzeichen, auf 128 Zeichen begrenzt, mit Rückfall auf den Host.</summary>
+    private static string ProfileNameFor(NetworkDiscoveredDevice device)
+    {
+        var name = new string(device.InstanceName.Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (name.Length > MaximumProfileNameLength) name = name[..MaximumProfileNameLength].TrimEnd();
+        if (name.Length == 0 && Uri.TryCreate(device.Address, UriKind.Absolute, out var uri)) name = uri.Host;
+        if (name.Length > MaximumProfileNameLength) name = name[..MaximumProfileNameLength];
+        return name.Length == 0 ? "Kodi" : name;
     }
 
     private void UseDiscoveredDevice(object? parameter)
