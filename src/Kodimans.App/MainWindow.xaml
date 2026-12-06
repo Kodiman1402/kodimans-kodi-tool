@@ -72,18 +72,30 @@
                     <TextBlock Text="HTTP(S)-Adresse" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <TextBlock Text="Zum Beispiel http://192.0.2.20:8080 – Zugangsdaten nicht in die Adresse eingeben. Der Test sendet einen JSON-RPC-Ping an genau diese Adresse." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
                     <TextBox Text="{Binding Network.Address, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Kodi HTTP-Adresse" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
-                    <CheckBox Content="HTTP-Basic-Anmeldung verwenden" IsChecked="{Binding Network.UseAuthentication}" IsEnabled="{Binding Network.CanEdit}" Margin="0,10,0,4"/>
+                    <CheckBox Content="HTTP-Basic-Anmeldung verwenden" IsChecked="{Binding Network.UseAuthentication}" IsEnabled="{Binding Network.CanEdit}" Foreground="{DynamicResource TextBrush}" Margin="0,10,0,4"/>
                     <TextBlock Text="Benutzername" Margin="0,4,0,4"/>
                     <TextBox Text="{Binding Network.UserName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Benutzername" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
                     <TextBlock Text="Passwort" Margin="0,8,0,4"/>
                     <PasswordBox x:Name="NetworkPassword" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Passwort" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
-                    <TextBlock Text="Bei HTTP werden Zugangsdaten unverschlüsselt übertragen und können im Netzwerk mitgelesen werden. Das Passwort wird nach dem Testaufruf aus dem Eingabefeld entfernt und nicht gespeichert." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
+                    <TextBlock Text="Bei HTTP werden Zugangsdaten unverschlüsselt übertragen und können im Netzwerk mitgelesen werden. Das Passwort wird nach jeder Aktion aus dem Eingabefeld entfernt und nicht gespeichert; für jede weitere Aktion erneut eingeben." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
                     <WrapPanel Margin="0,6,0,0">
                         <Button Content="Verbindung testen" Command="{Binding Network.TestCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,10,0"/>
                         <Button Content="Test abbrechen" Command="{Binding Network.CancelCommand}"/>
                     </WrapPanel>
                     <TextBlock Text="{Binding Network.Status}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.Status}" Margin="0,12,0,0" TextWrapping="Wrap"/>
-                    <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Verbindungstest läuft" Visibility="{Binding Network.IsTesting, Converter={StaticResource BoolVisibility}}"/>
+                    <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Netzwerkaktion läuft" Visibility="{Binding Network.IsTesting, Converter={StaticResource BoolVisibility}}"/>
+                    <Button Content="Navigationsfähigkeiten prüfen" Command="{Binding Network.DiscoverCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    <TextBlock Text="Navigation: Eine Methodenbeschreibung und Berechtigung belegen keinen sichtbaren Aktionserfolg. Vor jedem Befehl wird erneut geprüft." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,4"/>
+                    <WrapPanel>
+                        <Button Content="Hoch" Command="{Binding Network.UpCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Runter" Command="{Binding Network.DownCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Links" Command="{Binding Network.LeftCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Rechts" Command="{Binding Network.RightCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="OK" Command="{Binding Network.SelectCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Zurück" Command="{Binding Network.BackCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Home" Command="{Binding Network.HomeCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Kontextmenü" Command="{Binding Network.ContextMenuCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                    </WrapPanel>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsExplorer, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
                     <TextBlock Text="Zusätzlich ausgewählte Kodi-Ordner" FontWeight="SemiBold" Margin="0,0,0,5"/>

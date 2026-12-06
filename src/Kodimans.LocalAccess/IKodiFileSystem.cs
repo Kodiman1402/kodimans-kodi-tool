@@ -1,6 +1,6 @@
 namespace Kodimans.LocalAccess;
 
-/// <summary>Minimal read-only filesystem boundary used by the sources analyzer.</summary>
+/// <summary>Minimal read-only filesystem boundary used by local XML analyzers.</summary>
 /// <remarks>Attributes and opening are separate operations and do not provide an atomic security boundary.</remarks>
 public interface IKodiFileSystem
 {

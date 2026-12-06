@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Eingeschränkte Backup-Archive lesend verifizieren, lokale Fehlerausgaben bereinigen und festen Kodi-Navigationstransport mit Berechtigungsprüfung ergänzen; Input.Up gegen Kodi 21.3 getestet.
+
 - Einmalige HTTP-Basic-Anmeldung für manuellen Ping, konservativen Mindestversionsvergleich und eingeschränkten Add-on-Manifest-Backup-Writer ergänzt; echte lokale Kodi-Verbindung getestet.
 
 - Dateisystem-Provider für Quellenanalyse, Logbeobachtungen, Add-on-Abhängigkeitsgraph und reine Backup-Manifestvalidierung ergänzt.

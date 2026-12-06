@@ -14,6 +14,10 @@ public sealed class KodiConfigurationSyntaxAnalyzer
     private const int MaxBytes = 4 * 1024 * 1024;
     private static readonly string[] FileNames =
         ["guisettings.xml", "advancedsettings.xml", "sources.xml", "profiles.xml", "passwords.xml", "favourites.xml"];
+    private readonly IKodiFileSystem fileSystem;
+
+    public KodiConfigurationSyntaxAnalyzer(IKodiFileSystem? fileSystem = null) =>
+        this.fileSystem = fileSystem ?? new KodiPhysicalFileSystem();
 
     /// <summary>Checks only the known filenames directly within the supplied userdata directory.</summary>
     public async Task<IReadOnlyList<KodiXmlSyntaxResult>> AnalyzeAsync(string userDataDirectory,
@@ -45,7 +49,7 @@ public sealed class KodiConfigurationSyntaxAnalyzer
         return results.AsReadOnly();
     }
 
-    private static async Task<KodiXmlSyntaxResult> InspectAsync(string directory, string name, CancellationToken token)
+    private async Task<KodiXmlSyntaxResult> InspectAsync(string directory, string name, CancellationToken token)
     {
         try
         {
@@ -57,14 +61,13 @@ public sealed class KodiConfigurationSyntaxAnalyzer
             while (ancestors.TryPop(out var ancestorPath))
             {
                 token.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(ancestorPath) & FileAttributes.ReparsePoint) != 0)
+                if ((fileSystem.GetAttributes(ancestorPath) & FileAttributes.ReparsePoint) != 0)
                     return new(name, KodiXmlSyntaxState.Unavailable, "Der Verzeichnispfad enthält einen Verweis; Prüfung ausgelassen.");
             }
-            var attributes = File.GetAttributes(path);
+            var attributes = fileSystem.GetAttributes(path);
             if ((attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
                 return new(name, KodiXmlSyntaxState.Unavailable, "Datei ist kein regulärer, direkt lesbarer Eintrag.");
-            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var file = fileSystem.OpenRead(path);
             using var contents = new MemoryStream();
             var buffer = new byte[8192];
             while (true)

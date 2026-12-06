@@ -131,7 +131,7 @@ public sealed class KodiInstallationDetector
                     issues.Add(new(full, "Keine ausreichenden Kodi-Merkmale gefunden."));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            { issues.Add(new(root, $"Prüfung nicht möglich: {ex.Message}")); }
+            { issues.Add(new(root, "Prüfung nicht möglich. Bitte Pfad und Zugriffsrechte prüfen.")); }
         }
         token.ThrowIfCancellationRequested();
         if (defaultUserData is not null)
@@ -142,7 +142,7 @@ public sealed class KodiInstallationDetector
                     Add(found, seen, Build(KodiInstallationKind.UserDataOnly, null, defaultUserData, null, processes, issues, token));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            { issues.Add(new(defaultUserData, $"Prüfung nicht möglich: {ex.Message}")); }
+            { issues.Add(new(defaultUserData, "Prüfung nicht möglich. Bitte Pfad und Zugriffsrechte prüfen.")); }
         }
         DetectStoreData(found, seen, issues, processes, token);
         foreach (var group in found.Where(x => x.Kind == KodiInstallationKind.Standard && x.UserDataDirectory is not null)
@@ -170,7 +170,7 @@ public sealed class KodiInstallationDetector
         string current;
         try { current = NormalizePath(storePackagesRoot); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
-        { issues.Add(new(storePackagesRoot, $"Store-Pfad nicht prüfbar: {ex.Message}")); return; }
+        { issues.Add(new(storePackagesRoot, "Store-Pfad nicht prüfbar. Bitte Pfad und Zugriffsrechte prüfen.")); return; }
         if (!TryGetSafeAttributes(current, issues, token, out var safeStoreAttributes) ||
             (safeStoreAttributes & FileAttributes.Directory) == 0) return;
         try
@@ -182,7 +182,7 @@ public sealed class KodiInstallationDetector
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        { issues.Add(new(current, $"Store-Paketverzeichnis nicht prüfbar: {ex.Message}")); return; }
+        { issues.Add(new(current, "Store-Paketverzeichnis nicht prüfbar. Bitte Zugriffsrechte prüfen.")); return; }
         foreach (var component in new[] { "XBMCFoundation.Kodi_4n2hpmxwrvr6p", "LocalCache", "Roaming", "Kodi" })
         {
             token.ThrowIfCancellationRequested();
@@ -199,7 +199,7 @@ public sealed class KodiInstallationDetector
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-            { issues.Add(new(current, $"Store-Datenpfad nicht prüfbar: {ex.Message}")); return; }
+            { issues.Add(new(current, "Store-Datenpfad nicht prüfbar. Bitte Zugriffsrechte prüfen.")); return; }
         }
         token.ThrowIfCancellationRequested();
         if (!HasUserDataMarkers(current, issues, token)) return;
@@ -286,7 +286,7 @@ public sealed class KodiInstallationDetector
         string? version = null;
         try { version = FileVersionInfo.GetVersionInfo(exe).ProductVersion; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        { issues.Add(new(exe, $"Version nicht lesbar: {ex.Message}")); }
+        { issues.Add(new(exe, "Version nicht lesbar.")); }
         return new(KodiInstallationKind.InstallationOnly, install, null, version, null, null, null,
             Array.Empty<string>(), "Ein zugehöriges Benutzerprofil wurde nicht nachgewiesen.")
         {
@@ -304,7 +304,7 @@ public sealed class KodiInstallationDetector
         {
             try { version = FileVersionInfo.GetVersionInfo(exe).ProductVersion; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-            { issues.Add(new(exe, $"Version nicht lesbar: {ex.Message}")); }
+            { issues.Add(new(exe, "Version nicht lesbar.")); }
         }
         token.ThrowIfCancellationRequested();
         var modified = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
@@ -318,7 +318,7 @@ public sealed class KodiInstallationDetector
                 if (HasEntry(path, isDirectory: false, issues, token)) modified[name] = File.GetLastWriteTimeUtc(path);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-            { issues.Add(new(path, $"Änderungsdatum nicht lesbar: {ex.Message}")); }
+            { issues.Add(new(path, "Änderungsdatum nicht lesbar.")); }
         }
         long? free = null;
         try
@@ -327,7 +327,7 @@ public sealed class KodiInstallationDetector
             if (!string.IsNullOrEmpty(root)) free = new DriveInfo(root).AvailableFreeSpace;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        { issues.Add(new(data, $"Freier Speicherplatz nicht ermittelbar: {ex.Message}")); }
+        { issues.Add(new(data, "Freier Speicherplatz nicht ermittelbar.")); }
         var logs = new[] { Path.Combine(data, "kodi.log"), Path.Combine(data, "kodi.old.log") }
             .Where(path => HasEntry(path, isDirectory: false, issues, token)).ToArray();
         return new(kind, install, userdata, version,
@@ -353,7 +353,7 @@ public sealed class KodiInstallationDetector
         try { processes = Process.GetProcessesByName("kodi"); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
-            issues.Add(new("Kodi-Prozesse", $"Prozessstatus nicht ermittelbar: {ex.Message}"));
+            issues.Add(new("Kodi-Prozesse", "Prozessstatus nicht ermittelbar."));
             return new(paths, true);
         }
         try

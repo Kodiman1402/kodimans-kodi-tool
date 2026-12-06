@@ -17,6 +17,10 @@ public sealed class KodiProfileAnalyzer
     private const int MaxBytes = 1024 * 1024;
     private const int MaxProfiles = 256;
     private const int MaxNameCharacters = 256;
+    private readonly IKodiFileSystem fileSystem;
+
+    public KodiProfileAnalyzer(IKodiFileSystem? fileSystem = null) =>
+        this.fileSystem = fileSystem ?? new KodiPhysicalFileSystem();
 
     public async Task<KodiProfileAnalysis> AnalyzeAsync(string userDataDirectory,
         CancellationToken cancellationToken = default)
@@ -35,13 +39,12 @@ public sealed class KodiProfileAnalyzer
             while (ancestors.TryPop(out var ancestor))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
+                if ((fileSystem.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
                     return Result(KodiProfileAnalysisState.Unavailable, "Der Profilpfad enthält einen Verweis und wird nicht ausgewertet.");
             }
-            if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
+            if ((fileSystem.GetAttributes(filePath) & FileAttributes.ReparsePoint) != 0)
                 return Result(KodiProfileAnalysisState.Unavailable, "profiles.xml ist ein Verweis und wird nicht ausgewertet.");
-            await using var file = new FileStream(filePath, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var file = fileSystem.OpenRead(filePath);
             using var contents = new MemoryStream();
             var buffer = new byte[8192];
             while (true)

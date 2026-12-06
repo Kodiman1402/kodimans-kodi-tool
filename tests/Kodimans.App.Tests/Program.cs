@@ -2,6 +2,7 @@ using System.IO;
 using Kodimans.App;
 using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Networking;
+using Kodimans.Core.RemoteControl;
 using Kodimans.LocalAccess;
 
 // Offline test doubles only; no Kodi or application configuration is read or written.
@@ -42,6 +43,21 @@ tests.Add(("Scan protokolliert ausschließlich feste Ereignisse für Erfolg und 
         DiagnosticEventCode.LocalScanCompleted, DiagnosticEventCode.LocalScanStarted, DiagnosticEventCode.LocalScanFailed }),
         "Ereignisfolge falsch");
     Check(snapshot.All(x => !x.ToString().Contains(secret)), "Vertraulicher Fehlertext im Ereignisprotokoll");
+    Check(!vm.ScanResults.Contains(secret) && !vm.ScanStatus.Contains(secret), "Vertraulicher Fehlertext in der Oberfläche");
+    Check(vm.ScanResults.Contains("Zugriffsrechte") && vm.ScanStatus == "Prüfung fehlgeschlagen.", "Verständliche feste Fehlermeldung fehlt");
+}));
+tests.Add(("Scanfehler zeigt auch bei unterschiedlichen Ausnahmen keine Geheimnisse", async () => {
+    const string secret = "SYNTHETIC_SECRET_USER_PATH";
+    var events = new DiagnosticEventLog();
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
+    foreach (var error in new Exception[] { new UnauthorizedAccessException(secret), new ArgumentException(secret), new InvalidOperationException(secret), new Exception(secret) }) {
+        detector.Run = (_, _) => Task.FromException<KodiDetectionResult>(error);
+        vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+        Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains(secret) && !vm.ScanStatus.Contains(secret), "Ausnahmeinhalt wurde angezeigt oder Fehlerstatus fehlt");
+        Check(!vm.AnalyzeSizesCommand.CanExecute(null), "Folgeaktion nach Scanfehler aktiv");
+    }
+    Check(events.Snapshot().Count(x => x.Code == DiagnosticEventCode.LocalScanFailed) == 4 &&
+        events.Snapshot().All(x => !x.ToString().Contains(secret)), "Ereignisprotokoll oder Geheimnisschutz falsch");
 }));
 tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     var events = new DiagnosticEventLog(1);
@@ -455,6 +471,53 @@ tests.Add(("Adressänderung verwirft verzögertes Verbindungsergebnis", async ()
     await Until(() => !vm.IsTesting);
     Check(vm.Status.Contains("Adresse geändert") && !vm.Status.Contains("JSON-RPC-Antwort entspricht"), "Veraltetes Ergebnis übernommen");
 }));
+tests.Add(("Navigation benötigt Ping, explizite Abfrage und Aktion pro Gerät", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var navigation = new NavigationService();
+    var vm = new NetworkViewModel(probe, navigation) { Address = "http://127.0.0.1:8080" };
+    Check(!vm.DiscoverCommand.CanExecute(null) && !vm.UpCommand.CanExecute(null), "Vorherige Freigabe vermutet");
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.DiscoverCommand.CanExecute(null) && !vm.UpCommand.CanExecute(null), "Ping als Navigation missverstanden");
+    vm.DiscoverCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.UpCommand.CanExecute(null) && !vm.DownCommand.CanExecute(null), "Methoden nicht einzeln geprüft");
+    vm.UpCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(navigation.Sends == 1 && vm.Status.Contains("bestätigt") && vm.Status.Contains("nicht nachgewiesen"), "Bestätigung überbewertet");
+    vm.UserName = "anderer Nutzer";
+    Check(!vm.UpCommand.CanExecute(null) && !vm.DiscoverCommand.CanExecute(null), "Anmeldungsänderung behielt Freigabe");
+}));
+tests.Add(("Navigation verwirft Fähigkeiten bei Fehler und bei Adressänderung", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var navigation = new NavigationService { Result = KodiNavigationState.OutcomeUnknown };
+    var vm = new NetworkViewModel(probe, navigation) { Address = "http://127.0.0.1:8080" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.DiscoverCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.UpCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.Status.Contains("ungewiss") && !vm.UpCommand.CanExecute(null), "Ungewisser Befehl als erfolgreich behandelt");
+    vm.Address = "http://127.0.0.1:8081";
+    Check(!vm.DiscoverCommand.CanExecute(null) && !vm.UpCommand.CanExecute(null), "Anderes Gerät übernahm Freigabe");
+}));
+tests.Add(("Navigation fordert Passwort für jeden Aufruf erneut an", () => {
+    Exception? failure = null;
+    var thread = new Thread(() => {
+        try {
+            var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+            var navigation = new NavigationService();
+            var vm = new NetworkViewModel(probe, navigation) { Address = "https://example.test", UserName = "user", UseAuthentication = true };
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            vm.TestCommand.Execute(box);
+            Check(box.Password == "", "Passwort nach Ping nicht geleert");
+            box.Password = "SYNTHETIC_SECRET";
+            vm.DiscoverCommand.Execute(box);
+            Check(box.Password == "" && navigation.DiscoveryHadCredentials, "Passwort bei Abfrage falsch behandelt");
+            box.Password = "SYNTHETIC_SECRET";
+            vm.UpCommand.Execute(box);
+            Check(box.Password == "" && navigation.ActionHadCredentials && navigation.Sends == 1, "Passwort bei Aktion falsch behandelt");
+        } catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -507,5 +570,25 @@ sealed class ConnectionProbe : IKodiConnectionProbe
     public Func<KodiHttpEndpoint, CancellationToken, Task<KodiProbeResult>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
     public KodiBasicCredentials? LastCredentials { get; private set; }
     public Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token) { LastCredentials = credentials; return Run(endpoint, token); }
+}
+
+sealed class NavigationService : IKodiNavigationService
+{
+    public int Sends { get; private set; }
+    public KodiNavigationState Result { get; set; } = KodiNavigationState.Accepted;
+    public bool DiscoveryHadCredentials { get; private set; }
+    public bool ActionHadCredentials { get; private set; }
+    public Task<KodiNavigationDiscovery> DiscoverAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token)
+    {
+        DiscoveryHadCredentials = credentials is not null;
+        var methods = new Dictionary<KodiNavigationAction, KodiNavigationMethodState> {
+            [KodiNavigationAction.Up] = KodiNavigationMethodState.Described,
+            [KodiNavigationAction.Down] = KodiNavigationMethodState.NotDescribed };
+        return Task.FromResult(new KodiNavigationDiscovery(KodiNavigationPermission.Granted, methods,
+            new KodiNavigationCapabilities(endpoint.JsonRpcUri.AbsoluteUri, [KodiNavigationAction.Up])));
+    }
+    public Task<KodiNavigationState> NavigateAsync(KodiHttpEndpoint endpoint, KodiNavigationCapabilities capabilities,
+        KodiNavigationAction action, KodiBasicCredentials? credentials, CancellationToken token)
+    { Sends++; ActionHadCredentials = credentials is not null; return Task.FromResult(Result); }
 }
 

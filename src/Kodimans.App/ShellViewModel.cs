@@ -92,7 +92,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
-        "network" => "Nur ein ausdrücklich gestarteter Ping an die eingegebene Adresse. Optionale Anmeldung gilt nur für diese Anfrage; keine Netzwerksuche oder Speicherung. Eine passende Antwort belegt keine Identität.",
+        "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Zugangsdaten gelten jeweils nur für die Anfrage; keine Netzwerksuche oder Speicherung. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft." };
     public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
@@ -114,7 +114,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         {
             ResetScanState();
             ScanStatus = "Ordnerauswahl fehlgeschlagen.";
-            ScanResults = ex.Message;
+            ScanResults = "Der Ordner konnte nicht ausgewählt werden. Bitte prüfe den Pfad und die Zugriffsrechte.";
         }
         catch (Exception)
         {
@@ -194,21 +194,26 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
         {
-            ScanStatus = "Prüfung fehlgeschlagen.";
-            ScanResults = ex.Message;
-            _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
+            ReportScanFailure(unexpected: false);
         }
         catch (Exception)
         {
-            ScanStatus = "Prüfung unerwartet fehlgeschlagen.";
-            ScanResults = "Bitte versuche es erneut.";
-            _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
+            ReportScanFailure(unexpected: true);
         }
         finally
         {
             _scanCancellation = null;
             IsScanning = false;
         }
+    }
+
+    private void ReportScanFailure(bool unexpected)
+    {
+        ScanStatus = unexpected ? "Prüfung unerwartet fehlgeschlagen." : "Prüfung fehlgeschlagen.";
+        ScanResults = unexpected
+            ? "Bitte versuche es erneut."
+            : "Die Prüfung konnte nicht abgeschlossen werden. Bitte prüfe die ausgewählten Pfade und Zugriffsrechte.";
+        _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
     }
 
     private async Task AnalyzeAddonsAsync()

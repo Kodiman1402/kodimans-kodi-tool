@@ -2,6 +2,7 @@ using Kodimans.Core.Backup;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 var failures = 0;
 void Test(string name, Action test)
@@ -79,5 +80,55 @@ Test("Backup überschreibt nicht, lehnt unsichere Auswahl ab und räumt Fehler a
     }
     finally { Directory.Delete(root, recursive: true); }
 });
+Test("Archivprüfung erkennt gültiges Backup und manipulierten Inhalt", () => {
+    var verifier = new AddonManifestBackupVerifier();
+    var data = Encoding.UTF8.GetBytes("synthetic addon content");
+    var checksum = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    var manifest = JsonSerializer.Serialize(new BackupManifest(1, new[] { new BackupManifestEntry("files/id/addon.xml", data.Length, checksum) }));
+    using var valid = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(manifest)), ("files/id/addon.xml", data));
+    Check(verifier.VerifyAsync(valid).GetAwaiter().GetResult().State == AddonBackupVerificationState.Verified);
+    var altered = data.ToArray(); altered[0] ^= 1;
+    using var tampered = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(manifest)), ("files/id/addon.xml", altered));
+    Check(verifier.VerifyAsync(tampered).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
+});
+Test("Archivprüfung verwirft doppelte, unbekannte und unsichere Einträge", () => {
+    var verifier = new AddonManifestBackupVerifier();
+    var data = Encoding.UTF8.GetBytes("x");
+    var hash = Convert.ToHexString(SHA256.HashData(data));
+    var manifest = JsonSerializer.Serialize(new BackupManifest(1, new[] { new BackupManifestEntry("files/id/addon.xml", 1, hash) }));
+    var header = ("manifest.json", Encoding.UTF8.GetBytes(manifest));
+    var content = ("files/id/addon.xml", data);
+    using var duplicate = CreateArchive(header, content, ("FILES/ID/ADDON.XML", data));
+    Check(verifier.VerifyAsync(duplicate).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
+    using var extra = CreateArchive(header, content, ("extra", data));
+    Check(verifier.VerifyAsync(extra).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
+    var unsafeManifest = JsonSerializer.Serialize(new BackupManifest(1, new[] { new BackupManifestEntry("files/../addon.xml", 1, hash) }));
+    using var unsafeZip = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(unsafeManifest)), ("files/../addon.xml", data));
+    Check(verifier.VerifyAsync(unsafeZip).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
+});
+Test("Archivprüfung begrenzt Manifest, weist mehrdeutiges JSON ab und respektiert Abbruch", () => {
+    var verifier = new AddonManifestBackupVerifier();
+    using var large = CreateArchive(("manifest.json", new byte[AddonManifestBackupVerifier.MaximumManifestBytes + 1]), ("files/id/addon.xml", new byte[1]));
+    Check(verifier.VerifyAsync(large).GetAwaiter().GetResult().State == AddonBackupVerificationState.LimitExceeded);
+    using var ambiguous = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes("{\"FormatVersion\":1,\"FormatVersion\":1,\"Entries\":[]}")), ("files/id/addon.xml", new byte[1]));
+    Check(verifier.VerifyAsync(ambiguous).GetAwaiter().GetResult().State == AddonBackupVerificationState.Invalid);
+    using var cancellation = new CancellationTokenSource(); cancellation.Cancel();
+    try { verifier.VerifyAsync(ambiguous, cancellation.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
+    catch (OperationCanceledException) { }
+});
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
+
+static MemoryStream CreateArchive(params (string Name, byte[] Contents)[] files)
+{
+    var stream = new MemoryStream();
+    using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        foreach (var (name, contents) in files)
+        {
+            var entry = zip.CreateEntry(name, CompressionLevel.NoCompression);
+            using var target = entry.Open();
+            target.Write(contents);
+        }
+    stream.Position = 0;
+    return stream;
+}

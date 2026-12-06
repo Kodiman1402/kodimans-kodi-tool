@@ -29,6 +29,15 @@ try
     var globalData = Dir("global-data");
     FileAt(Path.Combine(globalData, "userdata", "guisettings.xml"), "<settings />");
     var detector = new KodiInstallationDetector([], globalData, "");
+    await Run("Erkennungshinweise enthalten keine Ausnahmeinhalte", async () => {
+        const string invalidPath = "SYNTHETIC_SECRET\0invalid";
+        var testDetector = new KodiInstallationDetector([], globalData, invalidPath);
+        var result = await testDetector.DetectAsync([invalidPath]);
+        var matching = result.Issues.Where(x => x.Path == invalidPath).ToArray();
+        Check(matching.Any(x => x.Message.StartsWith("Prüfung nicht möglich.")), "Hinweis auf ungültigen Auswahlpfad fehlt");
+        Check(matching.Any(x => x.Message.StartsWith("Store-Pfad nicht prüfbar.")), "Hinweis auf ungültigen Store-Pfad fehlt");
+        Check(matching.All(x => !x.Message.Contains("SYNTHETIC_SECRET") && !x.Message.Contains('\0')), "Ausnahmeinhalt im Hinweis ausgegeben");
+    });
     var portable = Dir("portable");
     var data = Path.Combine(portable, "portable_data");
     FileAt(Path.Combine(portable, "kodi.exe"));
@@ -144,6 +153,44 @@ try
         using var cts = new CancellationTokenSource(); cts.Cancel();
         try { await addonAnalyzer.AnalyzeAsync(Dir("addon-cancel"), cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
         catch (OperationCanceledException) { }
+    });
+
+    await Run("Profil und XML: Provider meldet verweigertes Öffnen ohne Fehlerinhalt", async () => {
+        var root = Path.Combine(testRoot, "provider-denied", "userdata");
+        var profileFs = new SourcesFileSystemDouble(_ => FileAttributes.Normal,
+            _ => throw new UnauthorizedAccessException("synthetic-secret"));
+        var profile = await new KodiProfileAnalyzer(profileFs).AnalyzeAsync(root);
+        Check(profile.State == KodiProfileAnalysisState.Unavailable && profileFs.Opens == 1, "Profilzugriff nicht als nicht verfügbar eingeordnet");
+        Check(!profile.Message.Contains("synthetic-secret"), "Profilfehler enthüllt Ausnahmeinhalt");
+        var configFs = new SourcesFileSystemDouble(_ => FileAttributes.Normal,
+            _ => throw new UnauthorizedAccessException("synthetic-secret"));
+        var config = await new KodiConfigurationSyntaxAnalyzer(configFs).AnalyzeAsync(root);
+        Check(config.Count == 6 && config.All(x => x.State == KodiXmlSyntaxState.Unavailable) && configFs.Opens == 6, "XML-Zugriff nicht als nicht verfügbar eingeordnet");
+        Check(config.All(x => !x.Message.Contains("synthetic-secret")), "XML-Fehler enthüllt Ausnahmeinhalt");
+    });
+    await Run("Profil und XML: Provider stoppt bei Reparse-Vorfahren vor dem Öffnen", async () => {
+        var root = Path.GetFullPath(Path.Combine(testRoot, "provider-link", "userdata"));
+        var link = Path.GetDirectoryName(root)!;
+        SourcesFileSystemDouble CreateFs() => new(path =>
+            string.Equals(path, link, StringComparison.OrdinalIgnoreCase)
+                ? FileAttributes.Directory | FileAttributes.ReparsePoint : FileAttributes.Directory);
+        var profileFs = CreateFs();
+        var profile = await new KodiProfileAnalyzer(profileFs).AnalyzeAsync(root);
+        Check(profile.State == KodiProfileAnalysisState.Unavailable && profileFs.Opens == 0, "Profil über Verweis geöffnet");
+        Check(profileFs.AttributePaths.Last().Equals(link, StringComparison.OrdinalIgnoreCase) && !profileFs.AttributePaths.Contains(root, StringComparer.OrdinalIgnoreCase), "Profilpfad nicht von Wurzel nach unten geprüft");
+        var configFs = CreateFs();
+        var config = await new KodiConfigurationSyntaxAnalyzer(configFs).AnalyzeAsync(root);
+        Check(config.All(x => x.State == KodiXmlSyntaxState.Unavailable) && configFs.Opens == 0, "XML über Verweis geöffnet");
+        Check(!configFs.AttributePaths.Contains(root, StringComparer.OrdinalIgnoreCase), "XML-Kind vor Verweis angefasst");
+    });
+    await Run("Profil und XML: injizierter Provider liest nur aus übergebenem Stream", async () => {
+        var root = Path.Combine(testRoot, "provider-memory", "userdata");
+        var fs = new SourcesFileSystemDouble(_ => FileAttributes.Normal, path => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
+            Path.GetFileName(path) == "profiles.xml" ? "<profiles><profile><id>1</id><name>Test</name></profile></profiles>" : "<settings />")));
+        var profile = await new KodiProfileAnalyzer(fs).AnalyzeAsync(root);
+        var config = await new KodiConfigurationSyntaxAnalyzer(fs).AnalyzeAsync(root);
+        Check(profile.State == KodiProfileAnalysisState.Available && profile.Profiles.Count == 1, "Profil aus Teststream nicht gelesen");
+        Check(config.Count == 6 && config.All(x => x.State == KodiXmlSyntaxState.Valid) && fs.Opens == 7, "XML aus Teststreams nicht gelesen");
     });
 
     var profileAnalyzer = new KodiProfileAnalyzer();

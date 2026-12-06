@@ -1,5 +1,15 @@
 # Fortsetzung
 
+## Ergänzung: Archivprüfung und Navigation (06.12.2026)
+
+Der eingeschränkte Add-on-Backup-Prüfer liest explizit geöffnete Archive ohne Extraktion, begrenzt Eingabe und Erweiterung und prüft Manifest, Dateinamen, Duplikate, zusätzliche Einträge, Größen und SHA-256 der Inhalte. Er belegt weder Authentizität noch eine sichere Wiederherstellung; der Aufrufer muss einen sicher geöffneten, stabilen Stream bereitstellen. Vollständiges Backup/Restore fehlt.
+
+M7 enthält einen HTTP-Transport und eine Oberfläche für acht feste Navigationsmethoden. Nach explizitem Ping und gesonderter Fähigkeitenprüfung werden Aktionen einzeln freigegeben. Vor jedem Befehl werden Berechtigung und Methodenbeschreibung erneut geprüft; nach einem verlorenen Ergebnis bleibt der Ausgang ungewiss, es gibt keine automatische Wiederholung. Bei aktivierter Anmeldung muss das Passwort für jede Aktion neu eingegeben werden. Fähigkeitsprüfung und Aktion sind nicht atomar. Playback, Geräteverwaltung und vollständige Fernbedienung fehlen.
+
+Ein echter Test gegen die portable Kodi-21.3-Testinstallation zeigte zuerst, dass Kodi `Navigate` statt `navigate` liefert; vor Korrektur wurde kein Navigationsbefehl gesendet. Der Parser akzeptiert jetzt beide Formen und lehnt widersprüchliche Werte ab. Beim erneuten Test wurden Berechtigung und Methode nachgewiesen und `Input.Up` mit `OK` beantwortet. Kodi wurde beendet und die ursprüngliche Konfiguration wiederhergestellt; Webserver anschließend deaktiviert. Die Bestätigung belegt eine RPC-Antwort, nicht visuelle Prüfung der Bedienwirkung.
+
+Der Dateisystem-Provider wird auch von Profil- und XML-Prüfung verwendet; der Detector und andere Analysen nutzen weiterhin direkt System.IO. Shell und Detector geben keine rohen Ausnahmeinhalte mehr aus; angezeigte Pfade können trotzdem sensible Informationen enthalten. Isolierter Release-Build und neun Testprogramme bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests wurden übersprungen. Die Navigationsoberfläche wurde im Ausgangszustand mit deaktivierten Aktionen visuell geprüft; der geringe Kontrast der Anmeldebeschriftung wurde korrigiert, erneut gebaut und visuell geprüft. Die Oberfläche selbst wurde nicht Ende zu Ende mit laufendem Kodi getestet. M1/M2 sowie vollständige Diagnose, Backup/Restore, Fernsteuerung und Release bleiben offen.
+
 ## Ergänzung: Authentifizierung, Kodi-Livetest und Sicherheitsprüfung (06.12.2026)
 
 Die manuelle Verbindung unterstützt optional HTTP Basic für eine einzelne Ping-Anfrage. Zugangsdaten werden nicht dauerhaft gespeichert, das Passwortfeld beim Testaufruf geleert; während der Anfrage liegen verwaltete Strings und Header temporär im Prozessspeicher. Die Oberfläche warnt, dass HTTP Zugangsdaten unverschlüsselt überträgt. Keine Discovery, dauerhaften Geräteprofile oder WebSocket-Integration.
