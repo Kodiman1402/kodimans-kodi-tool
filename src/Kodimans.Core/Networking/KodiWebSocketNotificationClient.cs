@@ -18,6 +18,7 @@ public enum KodiWebSocketConnectOutcome
 /// <summary>Ergebnis eines Verbindungsversuchs ohne Serverdetails, Hostnamen oder Ausnahmetexte.</summary>
 public sealed record KodiWebSocketConnectResult(KodiWebSocketConnectOutcome Outcome);
 
+/// <summary>Ergebnis eines Lesevorgangs. <c>InvalidMessage</c> steht für einen Binärframe als Protokollverstoß.</summary>
 public enum KodiNotificationReadOutcome
 {
     Notification,
@@ -40,8 +41,9 @@ public sealed record KodiNotificationReadResult(KodiNotificationReadOutcome Outc
 /// <remarks>
 /// Grenzen: genau eine Sitzung je Instanz, höchstens 64 KiB je Nachricht, kein
 /// Wiederaufbau, keine Wiederverbindung, kein Senden von Anfragen und keine
-/// Discovery. Der Server wird nicht als Kodi authentifiziert; Transport- und
-/// Nachrichtenfehler beenden die Sitzung. Ausnahmetexte, Nutzdaten und
+/// Discovery. Der Server wird nicht als Kodi authentifiziert; Transportfehler,
+/// Binärframes und Übergröße beenden die Sitzung, Textnachrichten ohne passende
+/// Form werden verworfen. Ausnahmetexte, Nutzdaten und
 /// Zugangsdaten werden weder protokolliert noch in Ergebnissen weitergegeben.
 /// Optional übergebene Basic-Zugangsdaten gelten für einen Verbindungsaufbau und
 /// liegen während des Aufbaus temporär als Kopfzeile im Arbeitsspeicher; die
@@ -151,13 +153,14 @@ public sealed class KodiWebSocketNotificationClient : IAsyncDisposable
                     continue;
                 }
 
-                if (!KodiNotificationParser.TryParse(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), out var notification))
+                if (KodiNotificationParser.TryParse(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), out var notification))
                 {
-                    await AbortAsync().ConfigureAwait(false);
-                    return new(KodiNotificationReadOutcome.InvalidMessage, null);
+                    return KodiNotificationReadResult.FromNotification(notification!);
                 }
 
-                return KodiNotificationReadResult.FromNotification(notification!);
+                // Kodi erzeugt z. B. über JSONRPC.NotifyAll freie Methodennamen (Other.<Text>).
+                // Formal unpassende Textnachrichten werden deshalb verworfen, ohne die Sitzung zu beenden.
+                buffer.SetLength(0);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

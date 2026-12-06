@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- M3-WebSocket-Grundlage live gegen Kodi 21.3 verifiziert: Verbindungsaufbau, Empfang selbst ausgelöster Notifications (`Other.live`, `Application.OnVolumeChanged`), `System.OnQuit` vor dem Sitzungsende beim Herunterfahren. Formal unpassende Textnachrichten beenden die Sitzung nicht mehr, sondern werden verworfen (Kodi erzeugt über `JSONRPC.NotifyAll` freie Methodennamen); Binärframes, Übergröße und Transportfehler beenden sie weiterhin. Manueller Live-Harness `--live`/`--raw`/`--listen` ergänzt.
 - M3-WebSocket-Grundlage ergänzt: begrenzter Lesesaustausch für JSON-RPC-Notifications über `ClientWebSocket` mit striktem Nachrichtenparser, festen Ergebniszuständen und 71 neuen xUnit-Tests (171 gesamt), Nachweis über echte Loopback-Sitzungen auf 127.0.0.1.
 - Geräteverwaltung als Grundlage ergänzt: Modelle `KodiDevice`/`KodiVersion`/`CapabilityProfile` nun verwendet, `ICredentialStore` mit DPAPI-Umsetzung und begrenzter `DeviceStore`; 75 xUnit-Tests in `Kodimans.UnitTests`.
 - M1-Fehlerpfad ergänzt: drei globale Fehlerquellen werden auf feste Codes abgebildet, mit begrenzter Weiterarbeit und fester Benutzermeldung. Neues inhaltsarmes Diagnosejournal `RollingFileDiagnosticJournal` (UTC, Schweregrad, Code; 256 KiB, drei Dateien) samt Anbindung an `DiagnosticEventLog`; Fehlerpfad- und Journaltests ergänzt (100 xUnit-Tests). Modale Ordnerauswahl erhält das Hauptfenster als Besitzer; DI-/MVVM-Entscheidung dokumentiert (kein Container).

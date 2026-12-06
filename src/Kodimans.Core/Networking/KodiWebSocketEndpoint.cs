@@ -6,6 +6,7 @@ namespace Kodimans.Core.Networking;
 /// </summary>
 public sealed class KodiWebSocketEndpoint
 {
+    /// <summary>Kodis Standardport des TCP-Dienstes, der rohes JSON-RPC und WebSocket bedient; der HTTP-Webserver nutzt 8080.</summary>
     public const int DefaultPort = 9090;
 
     private KodiWebSocketEndpoint(Uri uri) => Uri = uri;

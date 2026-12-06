@@ -59,7 +59,7 @@ public sealed class KodiWebSocketNotificationClientTests
     }
 
     [Fact]
-    public async Task AntwortMitIdWirdAbgelehnt()
+    public async Task AntwortMitIdWirdUebersprungenOhneDieSitzungZuBeenden()
     {
         await using var server = new LoopbackWebSocketServer();
         await using var client = NewClient();
@@ -67,12 +67,32 @@ public sealed class KodiWebSocketNotificationClientTests
         using var session = await server.WaitForConnectionAsync();
 
         await SendAsync(session, WebSocketMessageType.Text, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":\"pong\"}");
+        await SendAsync(session, WebSocketMessageType.Text, "{\"jsonrpc\":\"2.0\",\"method\":\"Player.OnPlay\"}");
 
         var read = await client.ReceiveAsync();
 
-        Assert.Equal(KodiNotificationReadOutcome.InvalidMessage, read.Outcome);
-        Assert.Null(read.Notification);
-        Assert.False(client.IsConnected);
+        Assert.Equal(KodiNotificationReadOutcome.Notification, read.Outcome);
+        Assert.Equal("Player.OnPlay", read.Notification!.Method);
+        Assert.True(client.IsConnected);
+    }
+
+    [Fact]
+    public async Task FreiBenannteNotificationWirdUebersprungenOhneDieSitzungZuBeenden()
+    {
+        // Kodi bildet JSONRPC.NotifyAll auf "Other.<freier Text>" ab; solche Namen sind formal ungültig.
+        await using var server = new LoopbackWebSocketServer();
+        await using var client = NewClient();
+        await ConnectAsync(client, server);
+        using var session = await server.WaitForConnectionAsync();
+
+        await SendAsync(session, WebSocketMessageType.Text, "{\"jsonrpc\":\"2.0\",\"method\":\"Other.a3-live\",\"params\":{\"data\":null,\"sender\":\"probe\"}}");
+        await SendAsync(session, WebSocketMessageType.Text, "{\"jsonrpc\":\"2.0\",\"method\":\"Application.OnVolumeChanged\",\"params\":{\"data\":{\"muted\":true},\"sender\":\"xbmc\"}}");
+
+        var read = await client.ReceiveAsync();
+
+        Assert.Equal(KodiNotificationReadOutcome.Notification, read.Outcome);
+        Assert.Equal("Application.OnVolumeChanged", read.Notification!.Method);
+        Assert.True(client.IsConnected);
     }
 
     [Fact]
