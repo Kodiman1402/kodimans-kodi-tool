@@ -1,5 +1,15 @@
 # Fortsetzung
 
+## Ergänzung: M1-, M3- und M4-Grundlagen (06.12.2026)
+
+M1: Ein begrenzter Ereignispuffer protokolliert App-Start und den Ablauf lokaler Scans mit festen Codes, Schweregrad und Zeitstempel im Speicher. Er enthält keine Pfade, Freitexte, Ausnahmeinhalte oder Zugangsdaten und wird nicht gespeichert oder übertragen. Ein umfassender Fehlerpfad, persistentes redigiertes Logging und die vollständige M1-Abnahme fehlen.
+
+M3: Die neue Seite „Kodi-Verbindung“ bietet einen ausdrücklich gestarteten, abbrechbaren JSON-RPC-Ping an einen manuell angegebenen HTTP(S)-Endpunkt. Kein automatischer Scan, keine Zugangsdaten, keine Weiterleitungen, Cookies oder Proxy; die Antwort ist auf 64 KiB und fünf Sekunden begrenzt und muss JSON-RPC-Version, Request-ID und pong enthalten. Eine passende Antwort belegt weder Identität noch weitere Fähigkeiten. Authentifizierung, Geräteprofile, Discovery und WebSocket fehlen. Tests verwenden HTTP-Doubles; eine echte Kodi-Verbindung ist nicht nachgewiesen. Die UI wurde interaktiv geöffnet und die Ablehnung einer leeren Adresse überprüft; kein Netzwerkzugriff wurde ausgelöst.
+
+M4: Eine reine Kernregel ordnet explizit übergebene Logzähler als begrenzte Beobachtungen ein. Keine Datei-/Netzwerkzugriffe, Ursachenbehauptungen, Gesundmeldung, Punktzahl oder Reparatur; die Regel ist noch nicht mit der Oberfläche verbunden. Eine vollständige Diagnoseengine fehlt.
+
+Erster serieller Build scheiterte an gesperrten DLLs im regulären Ausgabeordner. `scripts/test.ps1` nutzt jetzt einen isolierten, Git-ignorierten Artefaktordner; der anschließende Release-Build und alle sechs Testprogramme bestanden mit 0 Warnungen/Fehlern. Fünf bisherige Reparse-Linktests wurden übersprungen, weil die Umgebung keine symbolischen Links erstellen konnte. Keine produktiven Kodi-Daten verändert. Alle Meilensteine M1–M8 bleiben unvollständig; kein Release.
+
 ## Ergänzung: Logübersicht (06.12.2026)
 
 Der Explorer bietet eine explizit gestartete, abbrechbare, lesende Übersicht für `kodi.log` und `kodi.old.log` im erkannten Kodi-Datenstamm. Sie zählt ausschließlich erkannte Schweregradpräfixe im Kodi-21-Format, gibt keine Logzeilen aus und stellt keine Diagnose. Pro Datei werden höchstens die ersten 1 MiB und 10.000 Zeilen gelesen; bei Überschreitung oder erkennbarer Dateiänderung wird der Status als teilweise gelesen angezeigt. Andere Logformate werden nicht erfasst. Eine gleichzeitige Rotation oder Änderung ist nicht in allen Fällen erkennbar. Unterprofile ohne nachgewiesenen Datenstamm bleiben unzugeordnet. Die Best-Effort-Reparse-Prüfung ist nicht atomar. Ein Beispiel für das unterstützte Format: https://github.com/xbmc/xbmc/issues/26791 (abgerufen 06.12.2026).

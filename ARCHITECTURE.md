@@ -1,5 +1,7 @@
 # Architektur
 
+Das M1-Ereignisprotokoll ist ein begrenzter Speicherpuffer mit festen Codes; es speichert keine benutzerdefinierten Inhalte. Der M3-Ping sendet ausschließlich nach explizitem UI-Aufruf JSONRPC.Ping an den eingegebenen Endpunkt, validiert ID und Antwort und folgt keinen Weiterleitungen. Geräteidentität und weitere RPC-Fähigkeiten werden daraus nicht abgeleitet. Die M4-Regeln verarbeiten nur typisierte Logzähler und sind noch nicht in die Oberfläche integriert. Die Test-Harnesses laufen in einem separaten Artefaktordner.
+
 Zielplattform ist Windows 11 x64, UI WPF und .NET 10 LTS. Die Oberfläche soll die Geschäftslogik über getrennte, testbare Dienste ansprechen. JSON-RPC und Dateizugriff sind separate Vertrauensgrenzen: Eine erfolgreiche RPC-Verbindung erlaubt keine Annahme über Dateizugriff. Verfügbarkeiten müssen durch tatsächliche Prüfungen belegt werden.
 
 Der Aufbau erfolgt inkrementell. Noch nicht implementierte Dienste und UI-Funktionen dürfen nicht als verfügbar dargestellt werden. Bibliotheken und ihre Lizenzen werden vor ihrer Aufnahme geprüft; mögliche Abweichungen vom bevorzugten Stack werden hier bei ihrer Einführung begründet.

@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Kodimans.Core.Diagnostics;
 using Kodimans.LocalAccess;
 using Microsoft.Win32;
 
@@ -17,6 +18,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiAddonInventoryAnalyzer _addonAnalyzer;
     private readonly ILocalKodiSourcesAnalyzer _sourcesAnalyzer;
     private readonly ILocalKodiLogAnalyzer _logAnalyzer;
+    private readonly DiagnosticEventLog _diagnosticLog;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -27,7 +29,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ObservableCollection<string> _selectedFolders = new();
     private string? _selectedFolder;
 
-    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null, DiagnosticEventLog? diagnosticLog = null, IKodiConnectionProbe? connectionProbe = null)
     {
         SelectedFolders = new ReadOnlyObservableCollection<string>(_selectedFolders);
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
@@ -37,8 +39,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _addonAnalyzer = addonAnalyzer ?? new LocalKodiAddonInventoryAnalyzer(new KodiAddonInventoryAnalyzer());
         _sourcesAnalyzer = sourcesAnalyzer ?? new LocalKodiSourcesAnalyzer(new KodiSourcesAnalyzer());
         _logAnalyzer = logAnalyzer ?? new LocalKodiLogAnalyzer(new KodiLogAnalyzer());
+        _diagnosticLog = diagnosticLog ?? new DiagnosticEventLog();
+        Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe());
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
+        ShowNetworkCommand = new Command(() => SetPage("network"));
         ShowAboutCommand = new Command(() => SetPage("about"));
         ScanCommand = new Command(async () => await ScanAsync(), () => !IsScanning);
         SelectFolderCommand = new Command(SelectFolder, () => !IsScanning);
@@ -55,6 +60,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     public ICommand ShowDashboardCommand { get; }
     public ICommand ShowExplorerCommand { get; }
+    public ICommand ShowNetworkCommand { get; }
+    public NetworkViewModel Network { get; }
     public ICommand ShowAboutCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand SelectFolderCommand { get; }
@@ -74,14 +81,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand AnalyzeLogsCommand { get; }
     public ICommand AnalyzeAddonsCommand { get; }
     public bool IsExplorer => _page == "explorer";
+    public bool IsNetwork => _page == "network";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
     public string ScanResults { get => _scanResults; private set { _scanResults = value; OnPropertyChanged(); } }
-    public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", _ => "Willkommen" };
-    public string PageSubtitle => _page switch { "about" => "Kodimans All In One Tool", "explorer" => "Lokale Installationen lesend erkennen", _ => "Deine Kodi-Werkzeuge an einem Ort" };
-    public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", _ => "Entwicklung läuft" };
+    public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", _ => "Willkommen" };
+    public string PageSubtitle => _page switch { "about" => "Kodimans All In One Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", _ => "Deine Kodi-Werkzeuge an einem Ort" };
+    public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
+        "network" => "Nur ein ausdrücklich gestarteter Ping an die eingegebene Adresse. Keine Anmeldung, Netzwerksuche oder Speicherung. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft." };
     public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
@@ -159,6 +168,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _scanBaseResults = "";
         ScanResults = "";
         ScanStatus = "Prüfung läuft …";
+        _diagnosticLog.Record(DiagnosticEventCode.LocalScanStarted);
         try
         {
             var roots = _selectedFolders.ToArray();
@@ -172,21 +182,25 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             ScanResults = string.Join("\n\n", lines);
             _scanBaseResults = ScanResults;
             ScanStatus = $"Prüfung abgeschlossen: {result.Installations.Count} Ergebnis(se), {result.Issues.Count} Hinweis(e).";
+            _diagnosticLog.Record(DiagnosticEventCode.LocalScanCompleted);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             ScanStatus = "Prüfung abgebrochen.";
             ScanResults = "Es wurden keine Ergebnisse übernommen.";
+            _diagnosticLog.Record(DiagnosticEventCode.LocalScanCancelled);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
         {
             ScanStatus = "Prüfung fehlgeschlagen.";
             ScanResults = ex.Message;
+            _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
         }
         catch (Exception)
         {
             ScanStatus = "Prüfung unerwartet fehlgeschlagen.";
             ScanResults = "Bitte versuche es erneut.";
+            _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
         }
         finally
         {
@@ -489,7 +503,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private void SetPage(string page)
     {
         _page = page;
-        foreach (var name in new[] { nameof(IsExplorer), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

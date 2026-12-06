@@ -55,6 +55,7 @@
                 <StackPanel>
                     <Button Content="Dashboard" Command="{Binding ShowDashboardCommand}"/>
                     <Button Content="Local Kodi Explorer" Command="{Binding ShowExplorerCommand}"/>
+                    <Button Content="Kodi-Verbindung" Command="{Binding ShowNetworkCommand}"/>
                     <Button Content="Über das Programm" Command="{Binding ShowAboutCommand}"/>
                     <Button x:Name="ThemeButton" Content="Heller Modus" Click="ToggleTheme_Click"/>
                     <TextBlock x:Name="ThemeStatus" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"/>
@@ -67,6 +68,17 @@
             <StackPanel Margin="24,24,24,24" MaxWidth="900" HorizontalAlignment="Stretch">
                 <TextBlock Text="{Binding PageTitle}" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding PageSubtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="15" Margin="0,8,0,25" TextWrapping="Wrap"/>
+                <StackPanel Visibility="{Binding IsNetwork, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="HTTP(S)-Adresse" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Zum Beispiel http://192.0.2.20:8080 – ohne Benutzername oder Passwort. Der Test sendet einen JSON-RPC-Ping an genau diese Adresse." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
+                    <TextBox Text="{Binding Network.Address, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Kodi HTTP-Adresse" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="Verbindung testen" Command="{Binding Network.TestCommand}" Margin="0,0,10,0"/>
+                        <Button Content="Test abbrechen" Command="{Binding Network.CancelCommand}"/>
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Network.Status}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.Status}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Verbindungstest läuft" Visibility="{Binding Network.IsTesting, Converter={StaticResource BoolVisibility}}"/>
+                </StackPanel>
                 <StackPanel Visibility="{Binding IsExplorer, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
                     <TextBlock Text="Zusätzlich ausgewählte Kodi-Ordner" FontWeight="SemiBold" Margin="0,0,0,5"/>
                     <TextBlock Text="Ordner hinzufügen, bei Bedarf in der Liste auswählen und entfernen. Die Auswahl gilt für diese Sitzung; bekannte Standardorte werden bei der Prüfung zusätzlich berücksichtigt." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>

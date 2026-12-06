@@ -1,5 +1,7 @@
 using System.IO;
 using Kodimans.App;
+using Kodimans.Core.Diagnostics;
+using Kodimans.Core.Networking;
 using Kodimans.LocalAccess;
 
 // Offline test doubles only; no Kodi or application configuration is read or written.
@@ -26,6 +28,31 @@ var addons = new AddonAnalyzer();
 var sources = new SourcesAnalyzer();
 var logs = new LogAnalyzer();
 ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons, sources, logs);
+
+tests.Add(("Scan protokolliert ausschließlich feste Ereignisse für Erfolg und Fehler", async () => {
+    var events = new DiagnosticEventLog();
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
+    detector.Run = (_, _) => Task.FromResult(Success());
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    const string secret = "secret-from-exception-and-path";
+    detector.Run = (_, _) => Task.FromException<KodiDetectionResult>(new IOException(secret));
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    var snapshot = events.Snapshot();
+    Check(snapshot.Select(x => x.Code).SequenceEqual(new[] { DiagnosticEventCode.LocalScanStarted,
+        DiagnosticEventCode.LocalScanCompleted, DiagnosticEventCode.LocalScanStarted, DiagnosticEventCode.LocalScanFailed }),
+        "Ereignisfolge falsch");
+    Check(snapshot.All(x => !x.ToString().Contains(secret)), "Vertraulicher Fehlertext im Ereignisprotokoll");
+}));
+tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
+    var events = new DiagnosticEventLog(1);
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    detector.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); return Success(); };
+    vm.ScanCommand.Execute(null); await started.Task;
+    vm.CancelScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(events.Snapshot().Count == 1 && events.Snapshot()[0].Code == DiagnosticEventCode.LocalScanCancelled,
+        "Abbruchereignis oder Kapazitätsgrenze falsch");
+}));
 
  tests.Add(("Mehrfachauswahl übergibt beide Pfade und dedupliziert", async () => {
     var vm = Fresh();
@@ -318,6 +345,46 @@ tests.Add(("Logübersicht verwirft Ergebnisse bei Abbruch und Dienstfehler", asy
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeLogsCommand.CanExecute(null), "Fehlerbehandlung falsch");
 }));
+tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebnisse", async () => {
+    var probe = new ConnectionProbe();
+    var calls = 0;
+    probe.Run = (endpoint, _) => { calls++; Check(endpoint.JsonRpcUri.AbsoluteUri == "http://127.0.0.1:8080/jsonrpc", "Endpunkt falsch"); return Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)); };
+    var vm = new NetworkViewModel(probe) { Address = "http://user:secret@127.0.0.1:8080/" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(calls == 0 && vm.Status.Contains("Ungültige Adresse") && !vm.Status.Contains("secret"), "Ungültige Eingabe oder Geheimnisbehandlung falsch");
+    vm.Address = "http://127.0.0.1:8080";
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(calls == 1 && vm.Status.Contains("Identität") && vm.Status.Contains("nicht nachgewiesen"), "Ping-Aussage fehlt");
+    vm.Address = "http://127.0.0.1:8081";
+    Check(!vm.Status.Contains("Ping"), "Altes Ergebnis nach Adressänderung sichtbar");
+    probe.Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.AuthenticationRequired));
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.Status.Contains("Authentifizierung erforderlich oder Zugriff verweigert"), "Authentifizierungsstatus fehlt");
+}));
+tests.Add(("Manueller Verbindungstest behandelt Abbruch und Dienstfehler", async () => {
+    var probe = new ConnectionProbe();
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    probe.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); return new KodiProbeResult(KodiProbeState.Pong); };
+    var vm = new NetworkViewModel(probe) { Address = "http://127.0.0.1:8080" };
+    vm.TestCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.IsTesting && !vm.CanEdit && vm.CancelCommand.CanExecute(null), "Abbruch oder Sperre fehlt");
+    vm.CancelCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.Status.Contains("abgebrochen"), "Abbruchstatus fehlt");
+    probe.Run = (_, _) => Task.FromException<KodiProbeResult>(new IOException("SYNTHETIC_SECRET"));
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.Status.Contains("fehlgeschlagen") && !vm.Status.Contains("SYNTHETIC_SECRET"), "Dienstfehler unsicher behandelt");
+}));
+tests.Add(("Adressänderung verwirft verzögertes Verbindungsergebnis", async () => {
+    var probe = new ConnectionProbe();
+    var pending = new TaskCompletionSource<KodiProbeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    probe.Run = (_, _) => pending.Task;
+    var vm = new NetworkViewModel(probe) { Address = "http://127.0.0.1:8080" };
+    vm.TestCommand.Execute(null);
+    vm.Address = "http://127.0.0.1:8081";
+    pending.SetResult(new KodiProbeResult(KodiProbeState.Pong));
+    await Until(() => !vm.IsTesting);
+    Check(vm.Status.Contains("Adresse geändert") && !vm.Status.Contains("JSON-RPC-Antwort entspricht"), "Veraltetes Ergebnis übernommen");
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -363,5 +430,11 @@ sealed class LogAnalyzer : ILocalKodiLogAnalyzer
 {
     public Func<string, CancellationToken, Task<IReadOnlyList<KodiLogSummary>>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
     public Task<IReadOnlyList<KodiLogSummary>> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
+}
+
+sealed class ConnectionProbe : IKodiConnectionProbe
+{
+    public Func<KodiHttpEndpoint, CancellationToken, Task<KodiProbeResult>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
+    public Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, CancellationToken token) => Run(endpoint, token);
 }
 
