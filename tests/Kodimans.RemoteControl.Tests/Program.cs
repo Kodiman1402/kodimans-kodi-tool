@@ -192,6 +192,80 @@ await Test("Playback: fehlerhafte ID, Authentifizierung und Abbruch bleiben getr
     catch (OperationCanceledException) { }
 });
 
+await Test("Playback-Steuerung prüft Rechte, Methode und eindeutigen aktiven Player", async () =>
+{
+    Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
+    var sent = 0;
+    var handler = new PlaybackHandler((method, request, _) => method switch {
+        "JSONRPC.Permission" => "{\"ControlPlayback\":true}",
+        "JSONRPC.Introspect" => "{\"methods\":{\"Player.PlayPause\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
+        "Player.GetActivePlayers" => "[{\"playerid\":1,\"type\":\"video\"}]",
+        "Player.PlayPause" => CheckAction(request),
+        _ => throw new Exception("Unerwartete Methode")
+    });
+    string CheckAction(JsonElement request)
+    {
+        sent++;
+        Check(request.GetProperty("params").GetProperty("playerid").GetInt32() == 1);
+        return "{\"speed\":0}";
+    }
+    using var client = new KodiPlaybackControlClient(endpoint!, handler: handler);
+    Check(await client.ExecuteAsync(KodiPlaybackAction.PlayPause, 1) == KodiPlaybackControlState.Accepted);
+    Check(sent == 1);
+    Check(await client.ExecuteAsync(KodiPlaybackAction.PlayPause, 2) == KodiPlaybackControlState.PlayerChanged);
+    Check(sent == 1);
+});
+
+await Test("Playback-Steuerung rät weder Player noch Berechtigung", async () =>
+{
+    Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
+    var actions = 0;
+    var handler = new PlaybackHandler((method, _, _) => method switch {
+        "JSONRPC.Permission" => "{\"controlplayback\":true}",
+        "JSONRPC.Introspect" => "{\"methods\":{\"Player.Stop\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
+        "Player.GetActivePlayers" => "[{\"playerid\":0},{\"playerid\":1}]",
+        _ => CountAction()
+    });
+    string CountAction() { actions++; return "\"OK\""; }
+    using var client = new KodiPlaybackControlClient(endpoint!, handler: handler);
+    Check(await client.ExecuteAsync(KodiPlaybackAction.Stop, 0) == KodiPlaybackControlState.AmbiguousPlayers);
+    Check(actions == 0);
+    using var denied = new KodiPlaybackControlClient(endpoint!, handler: new PlaybackHandler((_, _, _) => "{\"ControlPlayback\":true,\"controlplayback\":false}"));
+    Check(await denied.ExecuteAsync(KodiPlaybackAction.Stop, 0) == KodiPlaybackControlState.Unavailable);
+});
+
+await Test("Playback-Steuerung akzeptiert Stop nur nach bestätigter Antwort", async () =>
+{
+    Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
+    var sent = 0;
+    var handler = new PlaybackHandler((method, _, _) => method switch {
+        "JSONRPC.Permission" => "{\"ControlPlayback\":true}",
+        "JSONRPC.Introspect" => "{\"methods\":{\"Player.Stop\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
+        "Player.GetActivePlayers" => "[{\"playerid\":0}]",
+        "Player.Stop" => Stop(),
+        _ => throw new Exception("Unerwartete Methode")
+    });
+    string Stop() { sent++; return "\"OK\""; }
+    using var client = new KodiPlaybackControlClient(endpoint!, handler: handler);
+    Check(await client.ExecuteAsync(KodiPlaybackAction.Stop, 0) == KodiPlaybackControlState.Accepted);
+    Check(sent == 1);
+});
+
+await Test("Playback-Steuerung meldet Antwortverlust nach Versand als ungewiss", async () =>
+{
+    Check(KodiHttpEndpoint.TryCreate("http://localhost:8080", out var endpoint));
+    var handler = new PlaybackHandler((method, _, _) => method switch {
+        "JSONRPC.Permission" => "{\"ControlPlayback\":true}",
+        "JSONRPC.Introspect" => "{\"methods\":{\"Player.Stop\":{\"type\":\"method\",\"permission\":\"ControlPlayback\"}}}",
+        "Player.GetActivePlayers" => "[{\"playerid\":0}]",
+        "Player.Stop" => throw new HttpRequestException("synthetic secret"),
+        _ => throw new Exception("Unerwartete Methode")
+    });
+    using var client = new KodiPlaybackControlClient(endpoint!, handler: handler);
+    Check(await client.ExecuteAsync(KodiPlaybackAction.Stop, 0) == KodiPlaybackControlState.OutcomeUnknown);
+    Check(handler.Calls == 4);
+});
+
 Console.WriteLine(failures == 0 ? "Alle Fernbedienungskern-Tests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 

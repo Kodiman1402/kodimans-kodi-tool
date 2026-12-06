@@ -1,0 +1,7 @@
+﻿# Verbindliche Regeln für Kontext- & Task-Management
+
+1. **Kontext klein halten:** Lies niemals ganze Verzeichnisse oder große Logdateien auf einmal. Lies ausschließlich die Dateien, die für den aktuellen Arbeitsschritt zwingend nötig sind.
+2. **Kein unnötiges Erkunden:** Vertraue auf FORTSETZUNG.md und ARCHITECTURE.md, statt bei jedem Task eine neue Bestandsaufnahme zu starten.
+3. **Kurze Terminal-Ausgaben:** Filtere lange Build- oder Test-Logs auf Fehler/Ergebnisse, statt hunderte Zeilen in den Kontext zu laden.
+4. **Rechtzeitiger Task-Wechsel:** Sobald die Kontext-Auslastung über 50 % steigt oder ein Meilenstein abgeschlossen ist, aktualisiere sofort FORTSETZUNG.md, erstelle einen Git-Commit und weise den Benutzer darauf hin, einen neuen Task zu starten.
+5. **Echter Code:** Schreibe ausschließlich kompilierbaren Code ohne Platzhalter (// TODO) und führe nach Änderungen dotnet build sowie dotnet test aus.

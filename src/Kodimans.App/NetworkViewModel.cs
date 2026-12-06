@@ -82,12 +82,29 @@ internal sealed class KodiPlaybackService : IKodiPlaybackService
     }
 }
 
+public interface IKodiPlaybackControlService
+{
+    Task<KodiPlaybackControlState> ExecuteAsync(KodiHttpEndpoint endpoint, KodiPlaybackAction action, int playerId, KodiBasicCredentials? credentials, CancellationToken token);
+}
+
+internal sealed class KodiPlaybackControlService : IKodiPlaybackControlService
+{
+    public async Task<KodiPlaybackControlState> ExecuteAsync(KodiHttpEndpoint endpoint, KodiPlaybackAction action, int playerId, KodiBasicCredentials? credentials, CancellationToken token)
+    {
+        using var client = new KodiPlaybackControlClient(endpoint);
+        return await client.ExecuteAsync(action, playerId, credentials, token);
+    }
+}
+
 /// <summary>Manual, ephemeral connection test; credentials are not persisted.</summary>
 public sealed class NetworkViewModel : INotifyPropertyChanged
 {
     private readonly IKodiConnectionProbe _probe;
     private readonly IKodiNavigationService _navigation;
     private readonly IKodiPlaybackService _playback;
+    private readonly IKodiPlaybackControlService _playbackControl;
+    private int? _activePlayerId;
+    private bool _playbackActionInProgress;
     private readonly IKodiProfileStorage _profileStorage;
     private readonly ObservableCollection<KodiDeviceProfile> _profiles = new();
     private KodiDeviceProfile? _selectedProfile;
@@ -105,11 +122,12 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private KodiNavigationDiscovery? _discovery;
     private int _revision;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
         _playback = playback ?? new KodiPlaybackService();
+        _playbackControl = playbackControl ?? new KodiPlaybackControlService();
         _profileStorage = profileStorage ?? new KodiProfileStorage();
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
         LoadProfilesCommand = new Command(async _ => await LoadProfilesAsync(), () => CanEdit);
@@ -120,6 +138,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         CancelCommand = new Command(_ => Cancel(), () => IsTesting && _cancellation is { IsCancellationRequested: false });
         DiscoverCommand = new Command(async parameter => await DiscoverAsync(parameter), () => CanEdit && _connected);
         PlaybackCommand = new Command(async parameter => await ReadPlaybackAsync(parameter), () => CanEdit && _connected);
+        PlayPauseCommand = new Command(async parameter => await ControlPlaybackAsync(KodiPlaybackAction.PlayPause, parameter), () => CanEdit && _connected && _activePlayerId.HasValue);
+        StopPlaybackCommand = new Command(async parameter => await ControlPlaybackAsync(KodiPlaybackAction.Stop, parameter), () => CanEdit && _connected && _activePlayerId.HasValue);
         UpCommand = NavigationCommand(KodiNavigationAction.Up);
         DownCommand = NavigationCommand(KodiNavigationAction.Down);
         LeftCommand = NavigationCommand(KodiNavigationAction.Left);
@@ -142,6 +162,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public ICommand CancelCommand { get; }
     public ICommand DiscoverCommand { get; }
     public ICommand PlaybackCommand { get; }
+    public ICommand PlayPauseCommand { get; }
+    public ICommand StopPlaybackCommand { get; }
     public ICommand UpCommand { get; }
     public ICommand DownCommand { get; }
     public ICommand LeftCommand { get; }
@@ -244,7 +266,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private async Task TestAsync(object? parameter)
     {
         if (IsTesting) return;
-        _connected = false; _discovery = null; CommandManager.InvalidateRequerySuggested();
+        _connected = false; _discovery = null; _activePlayerId = null; CommandManager.InvalidateRequerySuggested();
         PlaybackStatus = "Wiedergabe noch nicht abgefragt.";
         if (!TryRequest(parameter, out var endpoint, out var credentials)) return;
         using var cancellation = new CancellationTokenSource();
@@ -288,9 +310,10 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _revision++;
         _connected = false;
         _discovery = null;
+        _activePlayerId = null;
         PlaybackStatus = "Wiedergabe noch nicht abgefragt.";
         _cancellation?.Cancel();
-        Status = _navigationInProgress ? status + " Das Ergebnis des laufenden Navigationsbefehls ist ungewiss." : status;
+        Status = _navigationInProgress || _playbackActionInProgress ? status + " Das Ergebnis des laufenden Befehls ist ungewiss." : status;
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -333,6 +356,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private async Task ReadPlaybackAsync(object? parameter)
     {
         if (!CanEdit || !_connected) return;
+        _activePlayerId = null; CommandManager.InvalidateRequerySuggested();
         PlaybackStatus = "Wiedergabe wird abgefragt …";
         if (!TryRequest(parameter, out var endpoint, out var credentials))
         { PlaybackStatus = "Wiedergabe konnte nicht abgefragt werden."; return; }
@@ -347,6 +371,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 PlaybackStatus = "Kein aktiver Player zum Zeitpunkt der Abfrage.";
             else if (result.State is KodiPlaybackState.Available or KodiPlaybackState.Partial)
             {
+                if (result.Players.Count == 1 && result.Players[0].Id >= 0) _activePlayerId = result.Players[0].Id;
                 var lines = new List<string> { result.State == KodiPlaybackState.Partial
                     ? "Wiedergabe teilweise abgefragt; Angaben können fehlen." : "Wiedergabe zum Zeitpunkt der Abfrage:" };
                 foreach (var player in result.Players.Take(KodiPlaybackStatusClient.MaximumPlayers))
@@ -367,6 +392,34 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         catch (Exception)
         { if (revision == _revision) PlaybackStatus = "Wiedergabeabfrage fehlgeschlagen."; }
         finally { _cancellation = null; IsTesting = false; }
+    }
+
+    private async Task ControlPlaybackAsync(KodiPlaybackAction action, object? parameter)
+    {
+        if (!CanEdit || !_connected || !_activePlayerId.HasValue) return;
+        int selectedPlayer = _activePlayerId.Value;
+        _activePlayerId = null; CommandManager.InvalidateRequerySuggested();
+        if (!TryRequest(parameter, out var endpoint, out var credentials)) return;
+        using var cancellation = new CancellationTokenSource(); _cancellation = cancellation;
+        int revision = _revision; _playbackActionInProgress = true; IsTesting = true;
+        PlaybackStatus = "Wiedergabebefehl wird geprüft und gesendet …";
+        try
+        {
+            var result = await _playbackControl.ExecuteAsync(endpoint!, action, selectedPlayer, credentials, cancellation.Token);
+            if (revision != _revision) return;
+            PlaybackStatus = result switch {
+                KodiPlaybackControlState.Accepted => "Kodi hat den Wiedergabebefehl bestätigt. Bitte Status erneut abfragen.",
+                KodiPlaybackControlState.Rejected => "Kodi hat den Wiedergabebefehl abgelehnt.",
+                KodiPlaybackControlState.NoActivePlayer => "Kein aktiver Player. Bitte Status erneut abfragen.",
+                KodiPlaybackControlState.AmbiguousPlayers => "Mehrere aktive Player; keine Aktion gesendet.",
+                KodiPlaybackControlState.PlayerChanged => "Aktiver Player hat sich geändert; keine Aktion gesendet.",
+                KodiPlaybackControlState.Unavailable => "Berechtigung, Methode oder Player nicht nachgewiesen; keine Aktion gesendet.",
+                _ => "Ergebnis ungewiss; der Befehl könnte ausgeführt worden sein."
+            };
+        }
+        catch (OperationCanceledException) { if (revision == _revision) PlaybackStatus = "Ergebnis ungewiss; der Befehl könnte ausgeführt worden sein."; }
+        catch (Exception) { if (revision == _revision) PlaybackStatus = "Ergebnis ungewiss; der Befehl könnte ausgeführt worden sein."; }
+        finally { _cancellation = null; _playbackActionInProgress = false; IsTesting = false; }
     }
 
     private async Task NavigateAsync(KodiNavigationAction action, object? parameter)

@@ -183,6 +183,25 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     vm.AnalyzeProfilesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("3: Testprofil") && vm.ScanResults.Contains("verfügbar"), "Profil fehlt");
 }));
+tests.Add(("Speicherbeobachtung zeigt Grenzen und unbekannte Werte ohne Gesundheitsurteil", async () => {
+    var low = installation with { FreeSpaceBytes = 0 };
+    var unknown = installation with { InstallationDirectory = @"C:\synthetic\other", UserDataDirectory = @"C:\synthetic\other\userdata", FreeSpaceBytes = null };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { low, unknown }, Array.Empty<KodiDetectionIssue>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("unter 1 GiB verfügbar") && vm.ScanResults.Contains("Schwellen 1 und 5 GiB") &&
+        vm.ScanResults.Contains("nicht ausgewertet") && vm.ScanResults.Contains("kein Gesundheitsurteil"), "Speichergrenzen oder unbekannter Status fehlen");
+}));
+tests.Add(("XML-Beobachtung übernimmt nur feste Dateinamen und Status", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] {
+        new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Invalid, "SYNTHETIC_SECRET"),
+        new KodiXmlSyntaxResult("SYNTHETIC_SECRET.xml", KodiXmlSyntaxState.Valid, "SYNTHETIC_SECRET"),
+        new KodiXmlSyntaxResult("profiles.xml", KodiXmlSyntaxState.Missing, "SYNTHETIC_SECRET") });
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("sources.xml: XML ungültig") && vm.ScanResults.Contains("profiles.xml: nicht vorhanden") &&
+        vm.ScanResults.Contains("nicht eindeutig zugeordnet") && !vm.ScanResults.Contains("SYNTHETIC_SECRET"), "XML-Status oder Geheimnisschutz falsch");
+}));
  tests.Add(("XML-Prüfung zeigt Einzelstatus und ersetzt alte Ergebnisse", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
     configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Invalid, "XML ungültig") });
@@ -216,6 +235,8 @@ tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", a
           vm.ScanResults.Contains("c: optional, nicht im Benutzerinventar"), "Inventarlücken oder Option fehlt");
     Check(vm.ScanResults.Contains("Zyklische Gruppe: a, b") && vm.ScanResults.Contains("Inventar unvollständig") &&
           vm.ScanResults.Contains("Kodi-System-Add-ons können vorhanden sein"), "Zyklus oder Einschränkung fehlt");
+    Check(vm.ScanResults.Contains("Beobachtung im Benutzerinventar (teilweise): 1 erforderliche und 1 optionale") &&
+          vm.ScanResults.Contains("kein Gesundheitsurteil"), "Typisierte Graphbeobachtung oder Einschränkung fehlt");
 }));
 tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbehauptung", async () => {
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
@@ -274,26 +295,26 @@ tests.Add(("Add-on-Inventar meldet Dienstfehler ohne alte Ergebnisse", async () 
 }));
 tests.Add(("Laufende XML-Prüfung abbrechen verwirft Ergebnisse", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
-    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("stale.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
-    Check(vm.ScanResults.Contains("stale.xml"), "Vorheriger XML-Status fehlt");
+    Check(vm.ScanResults.Contains("sources.xml: Syntax gültig"), "Vorheriger XML-Status fehlt");
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     configuration.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); throw new InvalidOperationException("Unerreichbar"); };
     vm.AnalyzeConfigurationCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
     Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null), "Laufender Abbruch nicht verfügbar");
     vm.CancelScan(); await Until(() => !vm.IsScanning);
-    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("stale.xml"), "Abbruch oder Löschung alter Ergebnisse fehlerhaft");
+    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("sources.xml: Syntax gültig"), "Abbruch oder Löschung alter Ergebnisse fehlerhaft");
     Check(vm.AnalyzeConfigurationCommand.CanExecute(null) && !vm.CancelScanCommand.CanExecute(null), "Bedienzustand nach Abbruch falsch");
 }));
 tests.Add(("XML-Prüfung meldet Dienstfehler ohne alte Ergebnisse", async () => {
     detector.Run = (_, _) => Task.FromResult(Success());
-    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("stale.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
+    configuration.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiXmlSyntaxResult>>(new[] { new KodiXmlSyntaxResult("sources.xml", KodiXmlSyntaxState.Valid, "Syntax gültig") });
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
     configuration.Run = (_, _) => Task.FromException<IReadOnlyList<KodiXmlSyntaxResult>>(new IOException("SYNTHETIC_SECRET"));
     vm.AnalyzeConfigurationCommand.Execute(null); await Until(() => !vm.IsScanning);
-    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("stale.xml"), "Fehlerstatus oder alte Ergebnisse falsch");
+    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("sources.xml: Syntax gültig"), "Fehlerstatus oder alte Ergebnisse falsch");
     Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeConfigurationCommand.CanExecute(null), "Fehlerdetail ausgegeben oder erneuter Versuch nicht verfügbar");
 }));
 tests.Add(("Fähigkeiten bleiben pro Eintrag unabhängig trotz laufendem Prozess", async () => {
@@ -639,6 +660,37 @@ tests.Add(("Wiedergabeabfrage kann abgebrochen werden", async () => {
     vm.CancelCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.PlaybackStatus.Contains("abgebrochen"), "Abbruch nicht angezeigt");
 }));
+tests.Add(("Wiedergabesteuerung benötigt eindeutigen Player und verwirft Beobachtung", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var playback = new PlaybackService { Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
+        [new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 25, TimeSpan.Zero, TimeSpan.FromSeconds(30))])) };
+    var control = new PlaybackControlService();
+    var vm = new NetworkViewModel(probe, playback: playback, playbackControl: control) { Address = "http://localhost:8080" };
+    Check(!vm.PlayPauseCommand.CanExecute(null), "Aktion vor Playerprüfung freigegeben");
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlayPauseCommand.CanExecute(null), "Aktion für eindeutigen Player fehlt");
+    vm.PlayPauseCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(control.Calls == 1 && control.PlayerId == 1 && vm.PlaybackStatus.Contains("bestätigt"), "Bestätigung fehlt");
+    Check(!vm.PlayPauseCommand.CanExecute(null), "Alte Playerbeobachtung blieb aktiv");
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.Address = "http://localhost:8081";
+    Check(!vm.StopPlaybackCommand.CanExecute(null), "Aktion nach Gerätewechsel aktiv");
+}));
+tests.Add(("Wiedergabesteuerung sperrt mehrdeutige Player und meldet unsicheren Ausgang", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var playback = new PlaybackService { Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
+        [new KodiPlaybackPlayer(0, KodiPlaybackKind.Audio, 1, 0, TimeSpan.Zero, TimeSpan.Zero), new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 0, TimeSpan.Zero, TimeSpan.Zero)])) };
+    var control = new PlaybackControlService { Result = KodiPlaybackControlState.OutcomeUnknown };
+    var vm = new NetworkViewModel(probe, playback: playback, playbackControl: control) { Address = "http://localhost" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(!vm.StopPlaybackCommand.CanExecute(null) && control.Calls == 0, "Mehrdeutige Player freigegeben");
+    playback.Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available, [new KodiPlaybackPlayer(0, KodiPlaybackKind.Audio, 1, 0, TimeSpan.Zero, TimeSpan.Zero)]));
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.StopPlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackStatus.Contains("ungewiss") && !vm.StopPlaybackCommand.CanExecute(null), "Unsicherer Ausgang falsch angezeigt");
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -740,5 +792,14 @@ sealed class PlaybackService : IKodiPlaybackService
     public Func<KodiHttpEndpoint, KodiBasicCredentials?, CancellationToken, Task<KodiPlaybackStatus>> Run { get; set; } = (_, _, _) => throw new InvalidOperationException();
     public Task<KodiPlaybackStatus> ReadAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token)
     { Calls++; return Run(endpoint, credentials, token); }
+}
+
+sealed class PlaybackControlService : IKodiPlaybackControlService
+{
+    public int Calls { get; private set; }
+    public int PlayerId { get; private set; }
+    public KodiPlaybackControlState Result { get; set; } = KodiPlaybackControlState.Accepted;
+    public Task<KodiPlaybackControlState> ExecuteAsync(KodiHttpEndpoint endpoint, KodiPlaybackAction action, int playerId, KodiBasicCredentials? credentials, CancellationToken token)
+    { Calls++; PlayerId = playerId; return Task.FromResult(Result); }
 }
 

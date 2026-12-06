@@ -274,6 +274,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                         var graph = analysis.Graph;
                         if (graph.InventoryPartial) lines.Add("  Inventar unvollständig; auch die Abhängigkeitsübersicht ist unvollständig.");
                         var unresolved = graph.Edges.Where(e => e.State != AddonReferenceState.PresentInInventory).ToArray();
+                        var graphAssessment = LocalObservationRules.AssessAddonGraph(new(
+                            graph.InventoryPartial ? LocalObservationCoverage.Partial : LocalObservationCoverage.Complete,
+                            unresolved.Count(x => x.State == AddonReferenceState.NotInInventory && !x.Optional),
+                            unresolved.Count(x => x.State == AddonReferenceState.NotInInventory && x.Optional),
+                            unresolved.Count(x => x.State == AddonReferenceState.AmbiguousId), graph.Cycles.Count));
+                        lines.Add($"  Beobachtung im Benutzerinventar ({(graphAssessment.Coverage == LocalObservationCoverage.Partial ? "teilweise" : "ohne bekannte Auslassungen")}): {graphAssessment.RequiredOutsideInventory} erforderliche und {graphAssessment.OptionalOutsideInventory} optionale Abhängigkeiten nicht zugeordnet; {graphAssessment.AmbiguousReferences} mehrdeutig; {graphAssessment.CyclicGroups} zyklische Gruppen. System-Add-ons können vorhanden sein; kein Gesundheitsurteil.");
                         lines.Add($"  Nicht eindeutig zugeordnet: {unresolved.Length}; doppelte IDs: {graph.DuplicateIds.Count}; zyklische Gruppen: {graph.Cycles.Count} (einschließlich optionaler Kanten).");
                         foreach (var edge in unresolved.Take(100))
                             lines.Add($"    {edge.SourceId} → {edge.TargetId}: {(edge.Optional ? "optional" : "erforderlich")}, {(edge.State == AddonReferenceState.AmbiguousId ? "ID mehrfach im Inventar" : "nicht im Benutzerinventar")}");
@@ -442,7 +448,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(installation.UserDataDirectory)))
                 { lines.Add($"{InstallationLabel(installation)}: Gleiches Benutzerprofil bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
                 var results = await _configurationAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
-                lines.Add(installation.UserDataDirectory + "\n" + string.Join("\n", results.Select(x => $"{x.FileName}: {x.Message}")));
+                lines.Add(installation.UserDataDirectory + "\n" + FormatXmlObservations(results));
             }
             cancellation.Token.ThrowIfCancellationRequested();
             ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
@@ -538,6 +544,51 @@ public sealed class ShellViewModel : INotifyPropertyChanged
 
     private static string? TrimOptional(string? path) => path is null ? null : Path.TrimEndingDirectorySeparator(path);
 
+    private static string FormatXmlObservations(IReadOnlyList<KodiXmlSyntaxResult> results)
+    {
+        var observations = new List<XmlObservation>();
+        var seen = new HashSet<LocalXmlFile>();
+        var omitted = results.Count > 6;
+        foreach (var result in results.Take(6))
+        {
+            var file = result?.FileName switch
+            {
+                "guisettings.xml" => LocalXmlFile.GuiSettings, "advancedsettings.xml" => LocalXmlFile.AdvancedSettings,
+                "sources.xml" => LocalXmlFile.Sources, "profiles.xml" => LocalXmlFile.Profiles,
+                "passwords.xml" => LocalXmlFile.Passwords, "favourites.xml" => LocalXmlFile.Favourites,
+                _ => (LocalXmlFile?)null
+            };
+            if (file is null || !seen.Add(file.Value)) { omitted = true; continue; }
+            var state = result!.State switch
+            {
+                KodiXmlSyntaxState.Valid => XmlSyntaxObservation.Valid, KodiXmlSyntaxState.Invalid => XmlSyntaxObservation.Invalid,
+                KodiXmlSyntaxState.Missing => XmlSyntaxObservation.Missing, KodiXmlSyntaxState.Unavailable => XmlSyntaxObservation.Unavailable,
+                KodiXmlSyntaxState.TooLarge => XmlSyntaxObservation.TooLarge, _ => XmlSyntaxObservation.NotChecked
+            };
+            observations.Add(new(file.Value, state));
+        }
+        var assessment = LocalObservationRules.AssessXml(observations);
+        var lines = assessment.Files.Select(item =>
+        {
+            var name = item.File switch
+            {
+                LocalXmlFile.GuiSettings => "guisettings.xml", LocalXmlFile.AdvancedSettings => "advancedsettings.xml",
+                LocalXmlFile.Sources => "sources.xml", LocalXmlFile.Profiles => "profiles.xml",
+                LocalXmlFile.Passwords => "passwords.xml", _ => "favourites.xml"
+            };
+            var state = item.State switch
+            {
+                XmlSyntaxObservation.Valid => "Syntax gültig", XmlSyntaxObservation.Invalid => "XML ungültig oder DTD verboten",
+                XmlSyntaxObservation.Missing => "nicht vorhanden", XmlSyntaxObservation.Unavailable => "nicht verfügbar",
+                XmlSyntaxObservation.TooLarge => "Größenlimit überschritten", _ => "nicht geprüft"
+            };
+            return $"{name}: {state}.";
+        }).ToList();
+        if (omitted) lines.Add("Einige XML-Ergebnisse konnten nicht eindeutig zugeordnet werden.");
+        lines.Add("Nur XML-Syntax; keine Bewertung von Kodi-Inhalt oder Gesamtsystem.");
+        return string.Join("\n", lines);
+    }
+
     private static string FormatInstallation(KodiInstallation installation)
     {
         var process = installation.ProcessStatus switch
@@ -546,8 +597,17 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             KodiProcessStatus.NotRunning => "Kein Prozess dieser Programmdatei gefunden",
             _ => "Nicht ermittelbar"
         };
-        var free = installation.FreeSpaceBytes is long bytes
+        var free = installation.FreeSpaceBytes is long bytes && bytes >= 0
             ? $"{bytes / (1024d * 1024 * 1024):N2} GiB" : "nicht ermittelbar";
+        var space = LocalObservationRules.AssessStorage(installation.FreeSpaceBytes is long freeBytes && freeBytes >= 0
+            ? new(LocalObservationCoverage.Complete, freeBytes) : new(LocalObservationCoverage.Unavailable, null));
+        var spaceNote = space.Finding switch
+        {
+            StorageFinding.UnderOneGiB => "unter 1 GiB verfügbar",
+            StorageFinding.UnderFiveGiB => "mindestens 1 GiB und unter 5 GiB verfügbar",
+            StorageFinding.NoThresholdCrossed => "mindestens 5 GiB verfügbar",
+            _ => "nicht ausgewertet"
+        };
         var modified = installation.ConfigurationModifiedUtc.Count == 0
             ? "keine Änderungsdaten ermittelt"
             : string.Join(", ", installation.ConfigurationModifiedUtc.Select(pair => $"{pair.Key}: {pair.Value.ToLocalTime():g}"));
@@ -561,7 +621,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             $"Thumbnails: {installation.ThumbnailsDirectory ?? "nicht nachgewiesen"}\n" +
             $"Logs: {(installation.LogFiles.Count == 0 ? "nicht nachgewiesen" : string.Join(", ", installation.LogFiles))}\n" +
             $"Prozess: {process}. Das verwendete Benutzerprofil ist dadurch nicht nachgewiesen.\n" +
-            $"Freier Speicher des Laufwerks: {free}\nKonfigurationsdateien, letzte Änderung (lokale Zeit): {modified}";
+            $"Freier Speicher des Laufwerks: {free}\nSpeicherbeobachtung (Schwellen 1 und 5 GiB): {spaceNote}; Momentaufnahme, kein Gesundheitsurteil.\nKonfigurationsdateien, letzte Änderung (lokale Zeit): {modified}";
     }
     public void CancelScan()
     {

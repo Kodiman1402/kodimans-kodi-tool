@@ -1,0 +1,49 @@
+﻿# .NET / C# Build-Ausgaben und Cache
+bin/
+obj/
+out/
+publish/
+*.dll
+*.exe
+*.pdb
+*.cache
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# NuGet & Pakete
+packages/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Projekt-spezifische Ausgabe- und Release-Ordner
+builds/
+docs/reports/
+TestResults/
+coverage/
+
+# Logs & temporäre Dateien
+*.log
+*.tmp
+*.temp
+*.bak
+*_wpftmp.csproj
+
+# Versionsverwaltung & IDE-Ordner
+.git/
+.vs/
+.vscode/
+.idea/
+
+# Große Binärdateien, Archive & Test-Fixtures
+*.zip
+*.7z
+*.tar.gz
+*.sqlite
+*.db
+*.db-wal
+*.db-shm

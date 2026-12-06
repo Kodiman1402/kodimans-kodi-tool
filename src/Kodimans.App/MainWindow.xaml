@@ -97,6 +97,11 @@
                     <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Netzwerkaktion läuft" Visibility="{Binding Network.IsTesting, Converter={StaticResource BoolVisibility}}"/>
                     <Button Content="Wiedergabe abfragen" Command="{Binding Network.PlaybackCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     <TextBlock Text="{Binding Network.PlaybackStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.PlaybackStatus}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="Wiedergabe / Pause" Command="{Binding Network.PlayPauseCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,10,0"/>
+                        <Button Content="Stopp" Command="{Binding Network.StopPlaybackCommand}" CommandParameter="{Binding ElementName=NetworkPassword}"/>
+                    </WrapPanel>
+                    <TextBlock Text="Nach jedem Befehl den Wiedergabestatus erneut abfragen. Die App prüft Berechtigung und aktiven Player vor dem Senden." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
                     <Button Content="Navigationsfähigkeiten prüfen" Command="{Binding Network.DiscoverCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     <TextBlock Text="Navigation: Eine Methodenbeschreibung und Berechtigung belegen keinen sichtbaren Aktionserfolg. Vor jedem Befehl wird erneut geprüft." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,4"/>
                     <WrapPanel>
