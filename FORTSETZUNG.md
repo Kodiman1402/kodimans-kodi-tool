@@ -230,3 +230,18 @@ Messstand: `dotnet test tests/Kodimans.UnitTests` → `Bestanden! Fehler: 0, erf
 
 Grenzen: Es gibt keine mDNS-Discovery, keine WebSocket-Notifications, keine RPC-basierte Fähigkeitsprüfung, keinen Verbindungsaufbau und keine UI-Anbindung; `DeviceStore` und `DpapiCredentialStore` werden von der Anwendung noch nicht verwendet. DPAPI schützt gegen kopierte Dateien und andere Benutzerkonten, nicht gegen Schadcode im angemeldeten Benutzerkontext. Reparse-Prüfungen beider Stores sind best effort und nicht atomar, parallele Schreiber werden nicht koordiniert. Es wurden keine echten Kodi-Geräte kontaktiert und keine produktiven Kodi-Daten verändert. M3 bleibt damit offen und nicht abgenommen; `ARCHITECTURE.md` und `CHANGELOG.md` wurden entsprechend korrigiert, einschließlich der dort bisher falschen Aussage, xUnit sei im NuGet-Cache nicht vorhanden.
 
+
+## Arbeitspaket A4/A5: M1-Fehlerpfad, Diagnosejournal und DI-Entscheidung (06.12.2026)
+
+Umgesetzt (A4): `ApplicationErrorClassifier` in `Kodimans.Core.Diagnostics` bildet die drei Ausnahmequellen auf `UnhandledUiException`, `UnhandledTaskException` und `UnhandledBackgroundException` ab und liefert Weiterarbeitsentscheidung sowie feste Benutzermeldung; keine Ausnahmetexte, Pfade oder Eingaben. `DiagnosticEventLog` kennt jetzt ein optionales `IDiagnosticJournal`, meldet Journalausfälle einmalig als `DiagnosticJournalFailed` (nur im Speicherpuffer) und protokolliert weiter. Neu: `Kodimans.Infrastructure.Diagnostics.RollingFileDiagnosticJournal` schreibt `UTC-Zeitstempel, Schweregrad, Code` nach `%LOCALAPPDATA%\Kodimans All In One Tool\logs`, rotiert bei 256 KiB auf maximal drei Dateien und prüft das Verzeichnis best effort auf Reparse Points. Die App registriert Dispatcher-, Task- und AppDomain-Fehlerpfad, begrenzt abgefangene Oberflächenfehler auf fünf je Sitzung, zeigt höchstens eine feste Meldung und protokolliert Start und Ende. `Kodimans.App` referenziert dafür `Kodimans.Infrastructure`.
+
+Umgesetzt (A5): Entscheidung in ARCHITECTURE.md dokumentiert – keine DI-Container-Bibliothek und kein CommunityToolkit; der manuelle Kompositionspunkt in `App.OnStartup` mit Konstruktorinjektion bleibt. Begründung: sieben feste Abhängigkeiten, keine Laufzeitauflösung, keine zusätzliche Paket- und Lizenzfläche, ViewModels vollständig über Schnittstellen testbar. Grenzen: kein Lebenszeit-/Scope-Management; Neubewertung, sobald verbindungsbezogene Dienste mit eigener Lebenszeit hinzukommen.
+
+Gemessene Befehle (06.12.2026): `dotnet build KodimansAllInOne.slnx -c Release` → 0 Warnungen, 0 Fehler; `dotnet test tests\Kodimans.UnitTests -c Release` → 100 von 100 erfolgreich; `scripts\test.ps1` → Exit 0, 184 PASS, 0 FAIL; `dotnet format --verify-no-changes` → ohne Befund.
+
+Live-Nachweis: Die gestartete Release-App schrieb `ApplicationStarted`; ein per UI-Automation ausgelöster Scan schrieb `LocalScanStarted` und `LocalScanCompleted`; sauberes Schließen schrieb `ApplicationStopped`. Details stehen im Testbericht.
+
+Offen/Befund: Der modale `OpenFolderDialog` blockierte in der Automationssitzung den Oberflächenthread; das Fenster war nicht mehr über `CloseMainWindow` schließbar, es entstand kein `ApplicationStopped`, und es musste `Stop-Process -Force` verwendet werden. Der Owner-Fix (Hauptfenster als Besitzer) ist eingebaut, das Blockieren blieb in dieser Sitzung jedoch reproduzierbar. Eine echte unbehandelte UI-Ausnahme im laufenden Prozess wurde nicht ausgelöst. M1 ist damit nicht abgenommen; die Kodi-Testumgebung wurde nicht geöffnet, es wurden keine Kodi-Daten berührt.
+
+Nächste Schritte: interaktive Prüfung der Ordnerauswahl und des UI-Fehlerpfads, dann A2 (mDNS) oder A3 (WebSocket); A6 (Provider-Rollout) und zuletzt A9 (M6-Restore).
+

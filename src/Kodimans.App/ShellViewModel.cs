@@ -109,7 +109,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         try
         {
             var dialog = new OpenFolderDialog { Title = "Kodi-Installations- oder Datenordner auswählen" };
-            if (dialog.ShowDialog() == true && !AddSelectedFolder(dialog.FolderName))
+            // Ohne Besitzerfenster kann der modale Dialog hinter dem Hauptfenster liegen
+            // und die Oberfläche blockieren; deshalb wird der Besitzer ausdrücklich gesetzt.
+            var owner = System.Windows.Application.Current?.MainWindow;
+            var accepted = owner is null || !owner.IsLoaded ? dialog.ShowDialog() == true : dialog.ShowDialog(owner) == true;
+            if (accepted && !AddSelectedFolder(dialog.FolderName))
                 ScanStatus = "Dieser Ordner ist bereits in der Auswahl.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)

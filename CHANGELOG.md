@@ -3,6 +3,7 @@
 ## Unveröffentlicht
 
 - Geräteverwaltung als Grundlage ergänzt: Modelle `KodiDevice`/`KodiVersion`/`CapabilityProfile` nun verwendet, `ICredentialStore` mit DPAPI-Umsetzung und begrenzter `DeviceStore`; 75 xUnit-Tests in `Kodimans.UnitTests`.
+- M1-Fehlerpfad ergänzt: drei globale Fehlerquellen werden auf feste Codes abgebildet, mit begrenzter Weiterarbeit und fester Benutzermeldung. Neues inhaltsarmes Diagnosejournal `RollingFileDiagnosticJournal` (UTC, Schweregrad, Code; 256 KiB, drei Dateien) samt Anbindung an `DiagnosticEventLog`; Fehlerpfad- und Journaltests ergänzt (100 xUnit-Tests). Modale Ordnerauswahl erhält das Hauptfenster als Besitzer; DI-/MVVM-Entscheidung dokumentiert (kein Container).
 - Lokale Geräteprofile, explizite lesende Wiedergabestatus-Abfrage und rein informative Restore-Vorschau ergänzt; Kodi-Test ohne aktiven Player durchgeführt.
 
 - Eingeschränkte Backup-Archive lesend verifizieren, lokale Fehlerausgaben bereinigen und festen Kodi-Navigationstransport mit Berechtigungsprüfung ergänzen; Input.Up gegen Kodi 21.3 getestet.
