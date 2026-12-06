@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Geräteverwaltung als Grundlage ergänzt: Modelle `KodiDevice`/`KodiVersion`/`CapabilityProfile` nun verwendet, `ICredentialStore` mit DPAPI-Umsetzung und begrenzter `DeviceStore`; 75 xUnit-Tests in `Kodimans.UnitTests`.
 - Lokale Geräteprofile, explizite lesende Wiedergabestatus-Abfrage und rein informative Restore-Vorschau ergänzt; Kodi-Test ohne aktiven Player durchgeführt.
 
 - Eingeschränkte Backup-Archive lesend verifizieren, lokale Fehlerausgaben bereinigen und festen Kodi-Navigationstransport mit Berechtigungsprüfung ergänzen; Input.Up gegen Kodi 21.3 getestet.
