@@ -1,6 +1,7 @@
 <Window x:Class="Kodimans.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Kodimans.App"
         Title="Kodimans All In One Tool – Development" Width="1120" Height="720"
         MinWidth="640" MinHeight="420" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="14">
@@ -58,7 +59,7 @@
                     <Button Content="Kodi-Verbindung" Command="{Binding ShowNetworkCommand}"/>
                     <Button Content="Über das Programm" Command="{Binding ShowAboutCommand}"/>
                     <Button x:Name="ThemeButton" Content="Heller Modus" Click="ToggleTheme_Click"/>
-                    <TextBlock x:Name="ThemeStatus" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"/>
+                    <local:LiveRegionTextBlock x:Name="ThemeStatus" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"/>
                 </StackPanel>
                 <TextBlock Text="Inoffizielles Werkzeug für Kodi" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,20,0,0"/>
             </StackPanel>
@@ -88,7 +89,7 @@
                         <Button Content="Treffer als Profil speichern" Command="{Binding Network.SaveDiscoveredAsProfileCommand}" AutomationProperties.Name="Gefundenen Treffer als Geräteprofil speichern" Margin="0,0,10,6"/>
                     </WrapPanel>
                     <ListBox ItemsSource="{Binding Network.DiscoveredDevices}" SelectedItem="{Binding Network.SelectedDiscoveredDevice, Mode=TwoWay}" DisplayMemberPath="Display" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Gemeldete Kodi-Dienste" MinHeight="54" MaxHeight="110" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
-                    <TextBlock Text="{Binding Network.DiscoveryStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.DiscoveryStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding Network.DiscoveryStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.DiscoveryStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="HTTP(S)-Adresse" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <TextBlock Text="Zum Beispiel http://192.0.2.20:8080 – Zugangsdaten nicht in die Adresse eingeben. Der Test sendet einen JSON-RPC-Ping an genau diese Adresse." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
                     <TextBox Text="{Binding Network.Address, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Kodi HTTP-Adresse" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
@@ -102,10 +103,10 @@
                         <Button Content="Verbindung testen" Command="{Binding Network.TestCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,10,0"/>
                         <Button Content="Test abbrechen" Command="{Binding Network.CancelCommand}"/>
                     </WrapPanel>
-                    <TextBlock Text="{Binding Network.Status}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.Status}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding Network.Status}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.Status}" Margin="0,12,0,0" TextWrapping="Wrap"/>
                     <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Netzwerkaktion läuft" Visibility="{Binding Network.IsTesting, Converter={StaticResource BoolVisibility}}"/>
                     <Button Content="Wiedergabe abfragen" Command="{Binding Network.PlaybackCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-                    <TextBlock Text="{Binding Network.PlaybackStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.PlaybackStatus}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding Network.PlaybackStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.PlaybackStatus}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     <WrapPanel Margin="0,6,0,0">
                         <Button Content="Wiedergabe / Pause" Command="{Binding Network.PlayPauseCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,10,0"/>
                         <Button Content="Stopp" Command="{Binding Network.StopPlaybackCommand}" CommandParameter="{Binding ElementName=NetworkPassword}"/>
@@ -144,7 +145,7 @@
                         <Button Content="Add-ons inventarisieren" Command="{Binding AnalyzeAddonsCommand}" Margin="0,0,10,6"/>
                         <Button Content="Prüfung abbrechen" Command="{Binding CancelScanCommand}"/>
                     </WrapPanel>
-                    <TextBlock Text="{Binding ScanStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding ScanStatus}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding ScanStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding ScanStatus}" Margin="0,12,0,0" TextWrapping="Wrap"/>
                     <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Lokale Prüfung läuft" Visibility="{Binding IsScanning, Converter={StaticResource BoolVisibility}}"/>
                     <TextBox AutomationProperties.Name="Ergebnisse der lokalen Prüfung" Text="{Binding ScanResults, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="72" MaxHeight="320" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" Padding="12" Margin="0,10,0,0">
                         <TextBox.Style>

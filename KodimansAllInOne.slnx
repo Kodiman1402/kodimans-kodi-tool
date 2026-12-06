@@ -19,6 +19,7 @@
     <Project Path="tests/Kodimans.Diagnostics.Tests/Kodimans.Diagnostics.Tests.csproj" />
     <Project Path="tests/Kodimans.Health.Tests/Kodimans.Health.Tests.csproj" />
     <Project Path="tests/Kodimans.IntegrationTests/Kodimans.IntegrationTests.csproj" />
+    <Project Path="tests/Kodimans.LiveRegion.Tests/Kodimans.LiveRegion.Tests.csproj" />
     <Project Path="tests/Kodimans.LocalAccess.Tests/Kodimans.LocalAccess.Tests.csproj" />
     <Project Path="tests/Kodimans.Network.Tests/Kodimans.Network.Tests.csproj" />
     <Project Path="tests/Kodimans.RemoteControl.Tests/Kodimans.RemoteControl.Tests.csproj" />
