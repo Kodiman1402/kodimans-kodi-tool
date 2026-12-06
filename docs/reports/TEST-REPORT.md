@@ -120,3 +120,12 @@ Messstand nach dem Live-Lauf: `dotnet test tests\Kodimans.UnitTests -c Release` 
 
 Nicht geprüft: WebSocket und Basic-Authentifizierung gegen den Kodi-HTTP-Webserver (`ws://…:8080/jsonrpc`), weil sich der Webserver in dieser Sitzung nicht aktivieren ließ; Verhalten von Add-ons mit `params: null`, zusätzlichen Feldern oder Nicht-ASCII-Methodennamen; Wiederaufbau nach Abbruch, mehrere gleichzeitige Sitzungen, Anbindung an `DeviceStore` oder Oberfläche. M3 bleibt fachlich offen, die Netzwerkebene ist nun aber gegen ein echtes Kodi belegt.
 
+
+## Ergänzung: mDNS-Ergebnisse in der Oberfläche
+
+06.12.2026: Die Netzwerkseite bietet eine ausdrücklich gestartete, abbrechbare mDNS-Suche mit Trefferliste und einer Adressübernahme nur auf Befehl. Geprüft wurde ausschließlich mit Testdoubles: `dotnet build KodimansAllInOne.sln -c Release` → 0 Warnungen, 0 Fehler; `dotnet test KodimansAllInOne.sln -c Release --no-build` → 223 Unit-Tests und 1 UI-Test erfolgreich, 0 Fehler; `scripts\test.ps1` → Exit 0, 189 `PASS`, 0 `FAIL` (fünf neue App-Diensttests); `dotnet format KodimansAllInOne.sln --verify-no-changes` → ohne Befund. Kein Test sendet Multicast oder spricht ein externes Netzwerkziel an.
+
+Der erste Testlauf schlug einmal fehl, weil eine Prüfung den früheren Statustext erwartete („Verbindung testen“ statt „Verbindungstest starten“); nach Anpassung der Erwartung an den tatsächlichen Text bestanden alle Prüfungen. Ein fehlerhafter Schreibvorgang eines Werkzeugs zerstörte zwischenzeitlich die Zeilenenden von `tests/Kodimans.App.Tests/Program.cs`; die Datei wurde aus dem letzten Commit wiederhergestellt und die Testfälle erneut eingefügt, anschließend erneut gebaut und geprüft.
+
+Nicht geprüft: interaktive Bedienung der neuen Schaltflächen, Auswahlliste, Fokusführung, Live-Region für Screenreader, kleines Fenster und hohe DPI; ein Bildschirmfoto wurde aufgenommen, aber nicht ausgewertet. Die Release-Anwendung startete und lief ohne Absturz, die Seite wurde dabei nicht gezielt bedient. Ebenso ungeprüft bleiben eine echte mDNS-Antwort eines Kodi-Geräts (die portable Kodi-21.3-Testinstallation meldet keinen Dienst), IPv6-Multicast, TXT-Auswertung, die Übernahme von Treffern in `DeviceStore` oder Geräteprofile sowie jede automatische Verbindung. Ein Fund belegt weiterhin nur die Meldung im Netz. M3 bleibt offen, kein Release.
+

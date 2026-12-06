@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Controls;
@@ -31,6 +33,89 @@ internal sealed class KodiProfileStorage : IKodiProfileStorage
         await new KodiDeviceProfileStore(Path.Combine(directory, "devices.json")).SaveAsync(profiles, token);
     }
 }
+
+/// <summary>Explizit gestartete, rein lesende mDNS-Suche; sendet keine Zugangsdaten.</summary>
+public interface IKodiNetworkDiscovery
+{
+    Task<KodiDiscoveryResult> SearchAsync(CancellationToken token);
+}
+
+internal sealed class KodiNetworkDiscovery : IKodiNetworkDiscovery
+{
+    public async Task<KodiDiscoveryResult> SearchAsync(CancellationToken token) =>
+        await new KodiMdnsDiscovery().DiscoverAsync(token);
+}
+
+/// <summary>
+/// Ein gemeldeter Dienst als Auswahl für die Adressübernahme. Ein Fund belegt nur die
+/// Meldung im Netz, nicht Erreichbarkeit, Identität oder eine funktionierende Anmeldung.
+/// </summary>
+public sealed record NetworkDiscoveredDevice
+{
+    public required string InstanceName { get; init; }
+
+    public required string ServiceType { get; init; }
+
+    /// <summary>Übernehmbare HTTP-Adresse; leer, wenn keine gültige Adresse ableitbar war.</summary>
+    public required string Address { get; init; }
+
+    public required bool RequiresAuthentication { get; init; }
+
+    /// <summary>Anzeigetext ohne Zugangsdaten und ohne Steuerzeichen.</summary>
+    public required string Display { get; init; }
+
+    /// <summary>
+    /// Bevorzugt eine gemeldete IPv4-Adresse, danach IPv6 in Klammern, zuletzt der Hostname
+    /// ohne abschließenden Punkt. Das Schema ist HTTP, weil mDNS keine Verschlüsselung meldet.
+    /// </summary>
+    public static NetworkDiscoveredDevice FromService(KodiDiscoveredService service)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        var address = BuildAddress(service);
+        var hint = service.RequiresAuthentication ? " · Diensttyp kennzeichnet Anmeldung" : "";
+        return new NetworkDiscoveredDevice
+        {
+            InstanceName = service.InstanceName,
+            ServiceType = service.ServiceType,
+            Address = address,
+            RequiresAuthentication = service.RequiresAuthentication,
+            Display = $"{service.InstanceName} · {(address.Length == 0 ? "keine gültige Adresse" : address)}{hint}",
+        };
+    }
+
+    private static string BuildAddress(KodiDiscoveredService service)
+    {
+        foreach (var candidate in Candidates(service))
+        {
+            if (KodiHttpEndpoint.TryCreate(candidate, out var endpoint) && endpoint is not null)
+            {
+                return endpoint.JsonRpcUri.AbsoluteUri;
+            }
+        }
+
+        return "";
+    }
+
+    private static IEnumerable<string> Candidates(KodiDiscoveredService service)
+    {
+        foreach (var address in service.Addresses.Where(x => x.AddressFamily == AddressFamily.InterNetwork))
+        {
+            yield return $"http://{address}:{service.Port}/jsonrpc";
+        }
+
+        foreach (var address in service.Addresses.Where(x => x.AddressFamily != AddressFamily.InterNetwork))
+        {
+            yield return $"http://[{address}]:{service.Port}/jsonrpc";
+        }
+
+        var host = service.HostName.TrimEnd('.');
+        if (host.Length > 0)
+        {
+            yield return $"http://{host}:{service.Port}/jsonrpc";
+        }
+    }
+}
+
 
 public interface IKodiConnectionProbe
 {
@@ -106,6 +191,10 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private int? _activePlayerId;
     private bool _playbackActionInProgress;
     private readonly IKodiProfileStorage _profileStorage;
+    private readonly IKodiNetworkDiscovery _networkDiscovery;
+    private readonly ObservableCollection<NetworkDiscoveredDevice> _discoveredDevices = new();
+    private NetworkDiscoveredDevice? _selectedDiscoveredDevice;
+    private string _discoveryStatus = "Netzwerksuche noch nicht gestartet.";
     private readonly ObservableCollection<KodiDeviceProfile> _profiles = new();
     private KodiDeviceProfile? _selectedProfile;
     private string _profileName = "";
@@ -122,18 +211,23 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private KodiNavigationDiscovery? _discovery;
     private int _revision;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
         _playback = playback ?? new KodiPlaybackService();
         _playbackControl = playbackControl ?? new KodiPlaybackControlService();
         _profileStorage = profileStorage ?? new KodiProfileStorage();
+        _networkDiscovery = networkDiscovery ?? new KodiNetworkDiscovery();
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
+        DiscoveredDevices = new ReadOnlyObservableCollection<NetworkDiscoveredDevice>(_discoveredDevices);
         LoadProfilesCommand = new Command(async _ => await LoadProfilesAsync(), () => CanEdit);
         SaveProfileCommand = new Command(async _ => await SaveProfileAsync(), () => CanEdit);
         UseProfileCommand = new Command(UseProfile, () => CanEdit && SelectedProfile is not null);
         DeleteProfileCommand = new Command(async _ => await DeleteProfileAsync(), () => CanEdit && SelectedProfile is not null);
+        SearchNetworkCommand = new Command(async _ => await SearchNetworkAsync(), () => CanEdit);
+        UseDiscoveredDeviceCommand = new Command(UseDiscoveredDevice,
+            () => CanEdit && SelectedDiscoveredDevice is { Address.Length: > 0 });
         TestCommand = new Command(async parameter => await TestAsync(parameter), () => CanEdit);
         CancelCommand = new Command(_ => Cancel(), () => IsTesting && _cancellation is { IsCancellationRequested: false });
         DiscoverCommand = new Command(async parameter => await DiscoverAsync(parameter), () => CanEdit && _connected);
@@ -157,6 +251,21 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public ICommand UseProfileCommand { get; }
     public ICommand DeleteProfileCommand { get; }
     public ReadOnlyObservableCollection<KodiDeviceProfile> Profiles { get; }
+    public ReadOnlyObservableCollection<NetworkDiscoveredDevice> DiscoveredDevices { get; }
+    public NetworkDiscoveredDevice? SelectedDiscoveredDevice
+    {
+        get => _selectedDiscoveredDevice;
+        set
+        {
+            if (ReferenceEquals(_selectedDiscoveredDevice, value)) return;
+            _selectedDiscoveredDevice = value;
+            Changed();
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+    public string DiscoveryStatus { get => _discoveryStatus; private set { _discoveryStatus = value; Changed(); } }
+    public ICommand SearchNetworkCommand { get; }
+    public ICommand UseDiscoveredDeviceCommand { get; }
     public KodiDeviceProfile? SelectedProfile { get => _selectedProfile; set { _selectedProfile = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
     public string ProfileName { get => _profileName; set { _profileName = value ?? ""; Changed(); } }
     public ICommand CancelCommand { get; }
@@ -261,6 +370,48 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         UseAuthentication = false;
         ProfileName = profile.Name;
         Status = "Geräteprofil gewählt. Bitte Verbindungstest starten.";
+    }
+
+    private async Task SearchNetworkAsync()
+    {
+        if (!CanEdit) return;
+        _discoveredDevices.Clear();
+        SelectedDiscoveredDevice = null;
+        using var cancellation = new CancellationTokenSource();
+        _cancellation = cancellation;
+        IsTesting = true;
+        DiscoveryStatus = "Netzwerksuche läuft; sie endet nach wenigen Sekunden.";
+        try
+        {
+            var result = await _networkDiscovery.SearchAsync(cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            foreach (var service in result.Services) _discoveredDevices.Add(NetworkDiscoveredDevice.FromService(service));
+            DiscoveryStatus = result.State switch
+            {
+                KodiDiscoveryState.Unreachable => "Netzwerksuche konnte keine Anfrage senden. Netzwerk und Firewall prüfen.",
+                KodiDiscoveryState.Cancelled => "Netzwerksuche abgebrochen.",
+                _ when _discoveredDevices.Count == 0 =>
+                    "Netzwerksuche abgeschlossen: kein Kodi-Dienst gemeldet. Kodi unter Windows meldet sich nicht in jedem Fall per mDNS.",
+                _ => $"Netzwerksuche abgeschlossen: {_discoveredDevices.Count} gemeldete Dienste. Ein Fund belegt weder Erreichbarkeit noch Identität; Adresse erst ausdrücklich übernehmen."
+            };
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { DiscoveryStatus = "Netzwerksuche abgebrochen."; }
+        catch (Exception) { DiscoveryStatus = "Netzwerksuche fehlgeschlagen. Netzwerk, Firewall oder Rechte prüfen."; }
+        finally { _cancellation = null; IsTesting = false; }
+    }
+
+    private void UseDiscoveredDevice(object? parameter)
+    {
+        if (!CanEdit || SelectedDiscoveredDevice is not { Address.Length: > 0 } device) return;
+        (parameter as PasswordBox)?.Clear();
+        InvalidateConnection("Adresse aus Netzwerksuche übernommen. Bitte Verbindungstest starten.");
+        Address = device.Address;
+        UserName = "";
+        UseAuthentication = false;
+        Status = device.RequiresAuthentication
+            ? "Adresse aus Netzwerksuche übernommen; der Diensttyp kennzeichnet eine Anmeldung. Bitte Benutzername und Passwort eingeben und Verbindung testen."
+            : "Adresse aus Netzwerksuche übernommen. Bitte Verbindungstest starten.";
     }
 
     private async Task TestAsync(object? parameter)

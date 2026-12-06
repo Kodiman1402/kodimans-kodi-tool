@@ -1,4 +1,6 @@
 using System.IO;
+using System.Net;
+
 using Kodimans.App;
 using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Networking;
@@ -821,6 +823,149 @@ tests.Add(("Wiedergabesteuerung sperrt mehrdeutige Player und meldet unsicheren 
     Check(vm.PlaybackStatus.Contains("ungewiss") && !vm.StopPlaybackCommand.CanExecute(null), "Unsicherer Ausgang falsch angezeigt");
 }
 ));
+tests.Add(("Netzwerksuche übernimmt nur Adressen, keine Zugangsdaten", async () =>
+{
+    var network = new NetworkViewModel(new ConnectionProbe(), networkDiscovery: new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.JsonRpcWithAuthentication,
+                InstanceName = "Wohnzimmer",
+                HostName = "kodi-wohnzimmer.local",
+                Port = 8080,
+                Addresses = [IPAddress.Parse("fe80::1"), IPAddress.Parse("192.0.2.20")]
+            }
+        ]))
+    });
+    network.UserName = "synthetisch";
+    network.UseAuthentication = true;
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    Check(network.DiscoveredDevices[0].Address == "http://192.0.2.20:8080/jsonrpc", "IPv4 nicht bevorzugt: " + network.DiscoveredDevices[0].Address);
+    Check(network.DiscoveredDevices[0].Display.Contains("Anmeldung"), "Anmeldehinweis fehlt: " + network.DiscoveredDevices[0].Display);
+    network.UseDiscoveredDeviceCommand.Execute(null);
+    Check(network.UserName.Length == 0 && !network.UseAuthentication, "Anmeldedaten nach Adressübernahme erhalten.");
+    Check(network.Status.Contains("Benutzername und Passwort"), "Anmeldehinweis nicht übernommen: " + network.Status);
+}
+));
+
+tests.Add(("Gemeldete Dienste ergeben nur mit gültiger Adresse eine Auswahl", async () =>
+{
+    var ipv6 = NetworkDiscoveredDevice.FromService(new KodiDiscoveredService
+    {
+        ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+        InstanceName = "Schlafzimmer",
+        HostName = "kodi.local.",
+        Port = 8080,
+        Addresses = [IPAddress.Parse("fe80::1")]
+    });
+    Check(ipv6.Address == "http://[fe80::1]:8080/jsonrpc", "IPv6 nicht genutzt: " + ipv6.Address);
+    var hostOnly = NetworkDiscoveredDevice.FromService(new KodiDiscoveredService
+    {
+        ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+        InstanceName = "Küche",
+        HostName = "kodi-kueche.local.",
+        Port = 8080
+    });
+    Check(hostOnly.Address == "http://kodi-kueche.local:8080/jsonrpc", "Hostname nicht genutzt: " + hostOnly.Address);
+    var network = new NetworkViewModel(new ConnectionProbe(), networkDiscovery: new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.EventServer,
+                InstanceName = "Kodi",
+                HostName = "kodi host",
+                Port = 0
+            }
+        ]))
+    });
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    Check(network.DiscoveredDevices[0].Address.Length == 0, "Ungültige Adresse abgeleitet: " + network.DiscoveredDevices[0].Address);
+    Check(network.DiscoveredDevices[0].Display.Contains("keine gültige Adresse"), "Ungültige Adresse nicht benannt: " + network.DiscoveredDevices[0].Display);
+    Check(!network.UseDiscoveredDeviceCommand.CanExecute(null), "Unbrauchbare Adresse übernehmbar.");
+}
+));
+
+tests.Add(("Netzwerksuche meldet leeren Fund und Fehler ohne Details", async () =>
+{
+    var discovery = new NetworkDiscovery { Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed, [])) };
+    var network = new NetworkViewModel(new ConnectionProbe(), networkDiscovery: discovery);
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    Check(network.DiscoveredDevices.Count == 0 && network.DiscoveryStatus.Contains("kein Kodi-Dienst"), "Leerer Fund nicht gemeldet: " + network.DiscoveryStatus);
+    discovery.Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Unreachable, []));
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    Check(network.DiscoveryStatus.Contains("keine Anfrage senden"), "Sendefehler nicht gemeldet: " + network.DiscoveryStatus);
+    discovery.Run = _ => Task.FromException<KodiDiscoveryResult>(new IOException("SYNTHETIC_DISCOVERY_FAILURE"));
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    Check(network.DiscoveryStatus.Contains("fehlgeschlagen") && !network.DiscoveryStatus.Contains("SYNTHETIC"), "Fehler mit Details gemeldet: " + network.DiscoveryStatus);
+}
+));
+
+tests.Add(("Netzwerksuche startet nur auf Befehl und setzt keine Adresse", async () =>
+{
+    var discovery = new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+                InstanceName = "Wohnzimmer",
+                HostName = "kodi-wohnzimmer.local",
+                Port = 8080,
+                Addresses = [IPAddress.Parse("192.0.2.20")]
+            }
+        ]))
+    };
+    var network = new NetworkViewModel(new ConnectionProbe(), networkDiscovery: discovery);
+    Check(discovery.Calls == 0 && network.DiscoveredDevices.Count == 0, "Netzwerksuche ohne Befehl gestartet.");
+    Check(!network.UseDiscoveredDeviceCommand.CanExecute(null), "Adressübernahme ohne Auswahl freigegeben.");
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    Check(discovery.Calls == 1 && network.DiscoveredDevices.Count == 1, "Treffer der Netzwerksuche fehlt.");
+    Check(network.Address.Length == 0, "Adresse ohne ausdrückliche Übernahme gesetzt.");
+    Check(network.DiscoveryStatus.Contains("weder Erreichbarkeit"), "Grenze der Suche nicht benannt: " + network.DiscoveryStatus);
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    Check(network.UseDiscoveredDeviceCommand.CanExecute(null), "Übernahme nach Auswahl gesperrt.");
+    network.UseDiscoveredDeviceCommand.Execute(null);
+    Check(network.Address == "http://192.0.2.20:8080/jsonrpc", "Adresse nicht übernommen: " + network.Address);
+    Check(network.Status.Contains("Verbindungstest starten"), "Hinweis zum Verbindungstest fehlt: " + network.Status);
+}
+));
+
+tests.Add(("Netzwerksuche sperrt andere Aktionen und meldet Abbruch", async () =>
+{
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var discovery = new NetworkDiscovery
+    {
+        Run = async token =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new KodiDiscoveryResult(KodiDiscoveryState.Completed, []);
+        }
+    };
+    var network = new NetworkViewModel(new ConnectionProbe(), networkDiscovery: discovery);
+    network.SearchNetworkCommand.Execute(null);
+    await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(!network.CanEdit && !network.SearchNetworkCommand.CanExecute(null) && !network.TestCommand.CanExecute(null), "Suche sperrt andere Aktionen nicht.");
+    Check(network.CancelCommand.CanExecute(null), "Abbruch der Suche nicht verfügbar.");
+    network.CancelCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    Check(network.DiscoveryStatus.Contains("abgebrochen"), "Abbruch nicht gemeldet: " + network.DiscoveryStatus);
+}
+));
+
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -934,4 +1079,12 @@ sealed class PlaybackControlService : IKodiPlaybackControlService
     public Task<KodiPlaybackControlState> ExecuteAsync(KodiHttpEndpoint endpoint, KodiPlaybackAction action, int playerId, KodiBasicCredentials? credentials, CancellationToken token)
     { Calls++; PlayerId = playerId; return Task.FromResult(Result); }
 }
+
+sealed class NetworkDiscovery : IKodiNetworkDiscovery
+{
+    public int Calls { get; private set; }
+    public Func<CancellationToken, Task<KodiDiscoveryResult>> Run { get; set; } = _ => throw new InvalidOperationException();
+    public Task<KodiDiscoveryResult> SearchAsync(CancellationToken token) { Calls++; return Run(token); }
+}
+
 

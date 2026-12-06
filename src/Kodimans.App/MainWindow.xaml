@@ -80,6 +80,14 @@
                         <Button Content="Profil übernehmen" Command="{Binding Network.UseProfileCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
                         <Button Content="Profil entfernen" Command="{Binding Network.DeleteProfileCommand}" Margin="0,0,6,6"/>
                     </WrapPanel>
+                    <TextBlock Text="Netzwerksuche (mDNS)" FontWeight="SemiBold" Margin="0,8,0,6"/>
+                    <TextBlock Text="Sendet einmalig eine mDNS-Anfrage und sammelt wenige Sekunden lang Antworten. Gefundene Dienste werden nur gemeldet: Erreichbarkeit, Echtheit und Anmeldung sind nicht nachgewiesen, es werden keine Zugangsdaten gesendet und nichts gespeichert. Als Adresse wird HTTP angenommen." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button Content="Netzwerk durchsuchen" Command="{Binding Network.SearchNetworkCommand}" AutomationProperties.Name="Netzwerk durchsuchen" Margin="0,0,10,6"/>
+                        <Button Content="Adresse übernehmen" Command="{Binding Network.UseDiscoveredDeviceCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" AutomationProperties.Name="Gefundene Adresse übernehmen" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <ListBox ItemsSource="{Binding Network.DiscoveredDevices}" SelectedItem="{Binding Network.SelectedDiscoveredDevice, Mode=TwoWay}" DisplayMemberPath="Display" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Gemeldete Kodi-Dienste" MinHeight="54" MaxHeight="110" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
+                    <TextBlock Text="{Binding Network.DiscoveryStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.DiscoveryStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="HTTP(S)-Adresse" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <TextBlock Text="Zum Beispiel http://192.0.2.20:8080 – Zugangsdaten nicht in die Adresse eingeben. Der Test sendet einen JSON-RPC-Ping an genau diese Adresse." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
                     <TextBox Text="{Binding Network.Address, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Kodi HTTP-Adresse" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>

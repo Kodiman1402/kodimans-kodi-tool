@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- mDNS-Ergebnisse an die Netzwerkseite angebunden: ausdrücklich gestartete, abbrechbare Suche mit Trefferliste, konservativer Adressableitung (IPv4, dann IPv6, dann Hostname; nur über `KodiHttpEndpoint` gültige Adressen) und Übernahme nur auf Befehl, wobei Passwortfeld, Benutzername und Anmeldenachweis geleert werden. Keine automatische Verbindung, keine Speicherung, keine `DeviceStore`-Anbindung; 5 neue App-Diensttests (189 Prüfungen in `scripts/test.ps1`).
+
 - mDNS-Grundlage (A2) ergänzt: strenger Leser für DNS-Antworten (PTR/SRV/A/AAAA, TXT nur gezählt; Grenzen für Paket-, Namens-, Label- und Sprunglängen), Anfragebau für Kodis drei Diensttypen sowie eine einmalige Suche mit festem Zeitfenster, festen Zuständen und ohne Verbindung zu Funden; 51 neue xUnit-Tests (223 gesamt). Befund: Kodi 21.3 unter Windows veröffentlicht keinen mDNS-Dienst; Fremdgeräte-Antworten im Testnetz wurden fehlerfrei verarbeitet.
 
 - M3-WebSocket-Grundlage live gegen Kodi 21.3 verifiziert: Verbindungsaufbau, Empfang selbst ausgelöster Notifications (`Other.live`, `Application.OnVolumeChanged`), `System.OnQuit` vor dem Sitzungsende beim Herunterfahren. Formal unpassende Textnachrichten beenden die Sitzung nicht mehr, sondern werden verworfen (Kodi erzeugt über `JSONRPC.NotifyAll` freie Methodennamen); Binärframes, Übergröße und Transportfehler beenden sie weiterhin. Manueller Live-Harness `--live`/`--raw`/`--listen` ergänzt.

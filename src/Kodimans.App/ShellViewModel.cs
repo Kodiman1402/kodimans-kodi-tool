@@ -93,7 +93,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string SectionText => _page switch
     {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
-        "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Profile speichern Namen und Adresse lokal; Zugangsdaten gelten jeweils nur für die Anfrage. Keine Netzwerksuche. Eine passende Antwort belegt keine Identität.",
+        "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Die Netzwerksuche ist einmalig und rein lesend; gemeldete Dienste übernehmen Sie ausdrücklich als Adresse. Profile speichern Namen und Adresse lokal; Zugangsdaten gelten jeweils nur für die Anfrage. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft."
     };
