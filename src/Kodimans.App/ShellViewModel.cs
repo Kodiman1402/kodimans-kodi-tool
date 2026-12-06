@@ -3,7 +3,9 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Kodimans.Core.Addons;
 using Kodimans.Core.Diagnostics;
+using Kodimans.Core.Health;
 using Kodimans.LocalAccess;
 using Microsoft.Win32;
 
@@ -233,6 +235,34 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 foreach (var addon in result.Addons.Take(200))
                     lines.Add($"  {addon.Id} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
                 if (result.Addons.Count > 200) lines.Add("  Anzeige auf 200 Add-ons begrenzt.");
+                if (result.State != AddonInventoryState.Unavailable)
+                {
+                    lines.Add("  Abhängigkeiten nur im gelesenen Benutzerinventar verglichen: Kodi-System-Add-ons können vorhanden sein; Aktivierung und Versionen sind ungeprüft.");
+                    try
+                    {
+                        var graph = await Task.Run(() =>
+                        {
+                            cancellation.Token.ThrowIfCancellationRequested();
+                            if (result.Addons.Count > AddonDependencyGraph.MaximumNodes ||
+                                result.Addons.Sum(a => (long)a.Dependencies.Count) > AddonDependencyGraph.MaximumEdges)
+                                throw new ArgumentOutOfRangeException(nameof(result));
+                            var nodes = result.Addons.Select(a => new AddonGraphNode(a.Id,
+                                a.Dependencies.Select(d => new AddonGraphDependency(d.Id, d.Optional)).ToArray())).ToArray();
+                            return AddonDependencyGraph.Analyze(nodes, result.State != AddonInventoryState.Complete, cancellation.Token);
+                        }, cancellation.Token);
+                        if (graph.InventoryPartial) lines.Add("  Inventar unvollständig; auch die Abhängigkeitsübersicht ist unvollständig.");
+                        var unresolved = graph.Edges.Where(e => e.State != AddonReferenceState.PresentInInventory).ToArray();
+                        lines.Add($"  Nicht eindeutig zugeordnet: {unresolved.Length}; doppelte IDs: {graph.DuplicateIds.Count}; zyklische Gruppen: {graph.Cycles.Count} (einschließlich optionaler Kanten).");
+                        foreach (var edge in unresolved.Take(100))
+                            lines.Add($"    {edge.SourceId} → {edge.TargetId}: {(edge.Optional ? "optional" : "erforderlich")}, {(edge.State == AddonReferenceState.AmbiguousId ? "ID mehrfach im Inventar" : "nicht im Benutzerinventar")}");
+                        if (unresolved.Length > 100) lines.Add("    Anzeige nicht zugeordneter Abhängigkeiten auf 100 begrenzt.");
+                        foreach (var cycle in graph.Cycles.Take(20))
+                            lines.Add($"    Zyklische Gruppe: {string.Join(", ", cycle.Take(20))}{(cycle.Count > 20 ? " …" : "")}");
+                        if (graph.Cycles.Count > 20) lines.Add("    Anzeige zyklischer Gruppen auf 20 begrenzt.");
+                    }
+                    catch (ArgumentException)
+                    { lines.Add("  Abhängigkeitsübersicht nicht verfügbar: ungültige Einträge oder Analysegrenzen."); }
+                }
             }
             cancellation.Token.ThrowIfCancellationRequested();
             ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
@@ -264,7 +294,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ScanStatus = "Logübersicht wird gelesen …";
         try
         {
-            var lines = new List<string> { "Logübersicht: gezählte Schweregradmarker im Kodi-21-Format, maximal die ersten 1 MiB und 10.000 Zeilen je Datei. Andere Formate werden nicht erfasst. Keine Logzeilen und keine Diagnose; laufende Änderungen können das Ergebnis beeinflussen." };
+            var lines = new List<string> { "Logübersicht: gezählte Schweregradmarker im Kodi-21-Format, maximal die ersten 1 MiB und 10.000 Zeilen je Datei. Andere Formate werden nicht erfasst. Keine Logzeilen, Ursachen- oder Gesundheitsbeurteilung; laufende Änderungen können das Ergebnis beeinflussen." };
             var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var installation in _installations)
             {
@@ -282,7 +312,21 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                     var status = result.State switch { KodiLogState.Complete => "gelesen", KodiLogState.Partial => "teilweise gelesen", KodiLogState.Missing => "nicht vorhanden", _ => "nicht verfügbar" };
                     lines.Add($"  {fileName}: {status}.");
                     if (result.State is KodiLogState.Complete or KodiLogState.Partial)
+                    {
                         lines.Add($"    Zeilen: {result.LinesExamined}, Debug: {result.DebugCount}, Info: {result.InfoCount}, Warnung: {result.WarningCount}, Fehler: {result.ErrorCount}, Fatal: {result.FatalCount}.");
+                        var observation = new LogObservation(
+                            result.State == KodiLogState.Complete ? LogObservationState.Read : LogObservationState.PartiallyRead,
+                            result.LinesExamined, checked(result.DebugCount + result.InfoCount + result.WarningCount + result.ErrorCount + result.FatalCount),
+                            result.WarningCount, result.ErrorCount, result.FatalCount);
+                        var assessment = LogObservationRules.Evaluate(observation);
+                        if (assessment.Findings.Count == 0)
+                            lines.Add("    Keine Warnungs-, Fehler- oder Fatalmarker im untersuchten Ausschnitt erkannt; kein Gesundheitsurteil.");
+                        foreach (var finding in assessment.Findings)
+                        {
+                            var label = finding.Code switch { LogFindingCode.FatalMarkers => "Fatalmarker", LogFindingCode.ErrorMarkers => "Fehlermarker", LogFindingCode.WarningMarkers => "Warnungsmarker", _ => null };
+                            if (label is not null) lines.Add($"    Beobachtung: {label}: {finding.Count}.");
+                        }
+                    }
                 }
             }
             cancellation.Token.ThrowIfCancellationRequested();

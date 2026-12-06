@@ -186,6 +186,21 @@ tests.Add(("Scanabbruch protokolliert festen Abbruchstatus", async () => {
     vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("plugin.video.example") && vm.ScanResults.Contains("1.0"), "Inventar fehlt");
 }));
+tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", async () => {
+    var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Partial,
+        new[] {
+            new KodiAddonInfo("a", "1.0", new[] { new KodiAddonDependency("b", "1.0", false), new KodiAddonDependency("xbmc.python", "3.0", false), new KodiAddonDependency("c", null, true) }),
+            new KodiAddonInfo("b", "1.0", new[] { new KodiAddonDependency("a", null, true) })
+        }, 1, Array.Empty<string>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("xbmc.python: erforderlich, nicht im Benutzerinventar") &&
+          vm.ScanResults.Contains("c: optional, nicht im Benutzerinventar"), "Inventarlücken oder Option fehlt");
+    Check(vm.ScanResults.Contains("Zyklische Gruppe: a, b") && vm.ScanResults.Contains("Inventar unvollständig") &&
+          vm.ScanResults.Contains("Kodi-System-Add-ons können vorhanden sein"), "Zyklus oder Einschränkung fehlt");
+}));
 tests.Add(("Laufendes Add-on-Inventar abbrechen verwirft Ergebnisse", async () => {
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
@@ -318,10 +333,14 @@ tests.Add(("Logübersicht dedupliziert, begrenzt Ausgabe und ersetzt Ergebnisse"
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(paths.Count == 1 && paths[0] == @"C:\synthetic\Kodi\portable_data", "Datenstamm oder Deduplizierung falsch");
     Check(vm.ScanResults.Contains("Fehler: 4") && vm.ScanResults.Contains("kodi.old.log: nicht vorhanden"), "Logstatistik fehlt");
+    Check(vm.ScanResults.Contains("Beobachtung: Fehlermarker: 4") && vm.ScanResults.Contains("Beobachtung: Warnungsmarker: 3") && vm.ScanResults.Contains("Beobachtung: Fatalmarker: 5") && vm.ScanResults.Contains("Ursachen- oder Gesundheitsbeurteilung"), "Begrenzte Beobachtungen fehlen");
     Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.ScanResults.Contains("keine Logzuordnung"), "Fremddaten oder Unterprofilzuordnung ausgegeben");
     logs.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] { new KodiLogSummary("kodi.log", KodiLogState.Partial, 3, 0, 0, 0, 1, 0) });
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
-    Check(vm.ScanResults.Contains("teilweise gelesen") && !vm.ScanResults.Contains("Fehler: 4"), "Alte Statistik blieb sichtbar");
+    Check(vm.ScanResults.Contains("teilweise gelesen") && vm.ScanResults.Contains("Beobachtung: Fehlermarker: 1") && !vm.ScanResults.Contains("Fehler: 4"), "Teilbefund falsch oder alte Statistik blieb sichtbar");
+    logs.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] { new KodiLogSummary("kodi.log", KodiLogState.Complete, 3, 0, 3, 0, 0, 0), new KodiLogSummary("kodi.old.log", KodiLogState.Unavailable, 0, 0, 0, 0, 0, 0) });
+    vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("kein Gesundheitsurteil") && vm.ScanResults.Contains("kodi.old.log: nicht verfügbar") && !vm.ScanResults.Contains("Beobachtung: Fehlermarker"), "Nullbefund oder nicht verfügbare Datei falsch dargestellt");
 }));
 tests.Add(("Logübersicht ist für nicht nachgewiesene Datenstämme gesperrt", async () => {
     var sub = installation with { Kind = KodiInstallationKind.SubProfile, UserDataDirectory = @"C:\synthetic\userdata\profiles\Family" };

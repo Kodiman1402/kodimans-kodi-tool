@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Dateisystem-Provider für Quellenanalyse, Logbeobachtungen, Add-on-Abhängigkeitsgraph und reine Backup-Manifestvalidierung ergänzt.
+
 - Ereignispuffer für App-Start und lokale Scans, manuellen begrenzten JSON-RPC-Ping und erste reine Logbeobachtungsregeln ergänzt; Testausgaben isoliert.
 
 - Lesende, begrenzte Logübersicht mit Zählung erkannter Kodi-21-Schweregrade und ohne Ausgabe von Logzeilen ergänzt.

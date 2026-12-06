@@ -15,6 +15,10 @@ public sealed class KodiSourcesAnalyzer
 {
     private const int MaxBytes = 4 * 1024 * 1024;
     private static readonly string[] KnownCategories = ["video", "music", "pictures", "programs", "files"];
+    private readonly IKodiFileSystem fileSystem;
+
+    public KodiSourcesAnalyzer(IKodiFileSystem? fileSystem = null) =>
+        this.fileSystem = fileSystem ?? new KodiPhysicalFileSystem();
 
     public async Task<KodiSourcesAnalysis> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken = default)
     {
@@ -32,14 +36,13 @@ public sealed class KodiSourcesAnalyzer
             while (ancestors.TryPop(out var ancestor))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
+                if ((fileSystem.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
                     return Result(KodiSourcesAnalysisState.Unavailable, "Der Verzeichnispfad enthält einen Verweis; Prüfung ausgelassen.");
             }
-            if ((File.GetAttributes(filePath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            if ((fileSystem.GetAttributes(filePath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
                 return Result(KodiSourcesAnalysisState.Unavailable, "sources.xml ist kein regulärer, direkt lesbarer Eintrag.");
 
-            await using var file = new FileStream(filePath, FileMode.Open, FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete, 8192, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            await using var file = fileSystem.OpenRead(filePath);
             using var contents = new MemoryStream();
             var buffer = new byte[8192];
             while (true)

@@ -36,10 +36,15 @@ public sealed class KodiAddonInventoryAnalyzer
         try
         {
             var root = Path.GetFullPath(directory);
+            // Check ancestors from the root down before touching a descendant through a known link.
+            // The checks remain non-atomic if another process replaces a component concurrently.
+            var ancestors = new Stack<string>();
             for (var ancestor = new DirectoryInfo(root); ancestor is not null; ancestor = ancestor.Parent)
+                ancestors.Push(ancestor.FullName);
+            while (ancestors.TryPop(out var ancestor))
             {
                 token.ThrowIfCancellationRequested();
-                if ((File.GetAttributes(ancestor.FullName) & FileAttributes.ReparsePoint) != 0)
+                if ((File.GetAttributes(ancestor) & FileAttributes.ReparsePoint) != 0)
                     return Unavailable("Der Pfad enthält einen Verweis; das Inventar wurde nicht gelesen.");
             }
             var count = 0;

@@ -206,6 +206,29 @@ try
     });
 
     var sourcesAnalyzer = new KodiSourcesAnalyzer();
+    await Run("Quellen: injizierter Dateisystem-Provider meldet fehlende und gesperrte Datei", async () => {
+        var root = Path.Combine(testRoot, "provider-synthetic");
+        var missing = new SourcesFileSystemDouble(path =>
+            Path.GetFileName(path) == "sources.xml" ? throw new FileNotFoundException("secret-path") : FileAttributes.Directory);
+        var missingResult = await new KodiSourcesAnalyzer(missing).AnalyzeAsync(root);
+        Check(missingResult.State == KodiSourcesAnalysisState.Missing && missing.Opens == 0, "Fehlende Datei falsch bewertet oder geöffnet");
+        var denied = new SourcesFileSystemDouble(path =>
+            Path.GetFileName(path) == "sources.xml" ? FileAttributes.Normal : FileAttributes.Directory,
+            _ => throw new UnauthorizedAccessException("secret-denied"));
+        var deniedResult = await new KodiSourcesAnalyzer(denied).AnalyzeAsync(root);
+        Check(deniedResult.State == KodiSourcesAnalysisState.Unavailable && denied.Opens == 1, "Zugriffsfehler falsch bewertet");
+        Check(!System.Text.Json.JsonSerializer.Serialize(deniedResult).Contains("secret-denied"), "Fehlerinhalt ausgegeben");
+    });
+    await Run("Quellen: Provider prüft Vorfahren von Wurzel nach unten vor dem Öffnen", async () => {
+        var root = Path.Combine(testRoot, "synthetic-parent", "userdata");
+        var link = Path.GetDirectoryName(root)!;
+        var fake = new SourcesFileSystemDouble(path =>
+            string.Equals(path, link, StringComparison.OrdinalIgnoreCase) ? FileAttributes.Directory | FileAttributes.ReparsePoint : FileAttributes.Directory);
+        var result = await new KodiSourcesAnalyzer(fake).AnalyzeAsync(root);
+        Check(result.State == KodiSourcesAnalysisState.Unavailable && fake.Opens == 0, "Reparse-Vorfahre nicht verweigert");
+        Check(fake.AttributePaths.Count >= 2 && fake.AttributePaths.Last().Equals(link, StringComparison.OrdinalIgnoreCase), "Abbruch nicht beim Vorfahren");
+        Check(!fake.AttributePaths.Contains(root, StringComparer.OrdinalIgnoreCase), "Kind vor geprüftem Vorfahren angefasst");
+    });
     await Run("Quellen: Kategorien und direkte Einträge ohne Inhalte", async () => {
         var root = Dir("sources-valid");
         var path = Path.Combine(root, "sources.xml");
@@ -660,6 +683,14 @@ finally
 }
 Console.WriteLine(failed == 0 ? $"Alle ausgeführten Tests bestanden; {skipped} übersprungen." : $"{failed} Test(s) fehlgeschlagen; {skipped} übersprungen.");
 return failed == 0 ? 0 : 1;
+
+sealed class SourcesFileSystemDouble(Func<string, FileAttributes> attributes, Func<string, Stream>? open = null) : IKodiFileSystem
+{
+    public List<string> AttributePaths { get; } = new();
+    public int Opens { get; private set; }
+    public FileAttributes GetAttributes(string path) { AttributePaths.Add(path); return attributes(path); }
+    public Stream OpenRead(string path) { Opens++; return open?.Invoke(path) ?? new MemoryStream(); }
+}
 
 
 

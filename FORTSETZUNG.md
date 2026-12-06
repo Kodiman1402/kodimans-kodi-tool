@@ -1,5 +1,17 @@
 # Fortsetzung
 
+## Ergänzung: Dateisystem, Diagnose, Add-ons und Manifest (06.12.2026)
+
+M2: Ein austauschbarer lesender Dateisystem-Provider wird zunächst in der Quellenanalyse verwendet; andere Analysatoren verwenden weiter System.IO. Testdoubles simulieren fehlende Dateien, verweigerten Zugriff und Reparse-Vorfahren. Das Add-on-Inventar prüft Vorfahren nun ebenfalls von der Wurzel abwärts. Reparse-Prüfungen bleiben nicht atomar.
+
+M4: Die Logübersicht ordnet erkannte Warnungs-, Fehler- und Fatalmarker mit den typisierten Regeln ein. Ein Nullbefund ist kein Gesundheitsurteil; ungelesene Formate und Dateiteile bleiben Einschränkungen.
+
+M5: Ein begrenzter Abhängigkeitsgraph ist in das lokale Inventar eingebunden. Er unterscheidet optionale und erforderliche sowie nicht im Benutzerinventar zugeordnete und mehrdeutige Kanten und zeigt zyklische Gruppen. Das Benutzerinventar enthält nicht alle Kodi-System-Add-ons; Aktivierung, Versionen und vollständige Abhängigkeiten sind nicht geprüft. Keine Installationen oder Reparaturen.
+
+M6: Eine reine Manifestvalidierung prüft Versionsnummer, Begrenzungen, SHA-256-Format und restriktive Windows-Archivpfade einschließlich Traversal, ADS, Reservenamen, Duplikaten und Datei-/Verzeichniskollisionen. Leere Dateien sind erlaubt. Sie liest keine Archive und verifiziert weder Dateiinhalte, Prüfsummen, Authentizität noch Extraktionspfade; Backup und Restore bleiben nicht implementiert.
+
+Serieller isolierter Release-Build und acht Testprogramme bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests wurden übersprungen. Die neuen UI-Ergebnisse wurden automatisiert mit Testdoubles geprüft, nicht interaktiv gegen Kodi. Keine Kodi-Daten verändert. Alle M1–M8 bleiben unvollständig; kein Release.
+
 ## Ergänzung: M1-, M3- und M4-Grundlagen (06.12.2026)
 
 M1: Ein begrenzter Ereignispuffer protokolliert App-Start und den Ablauf lokaler Scans mit festen Codes, Schweregrad und Zeitstempel im Speicher. Er enthält keine Pfade, Freitexte, Ausnahmeinhalte oder Zugangsdaten und wird nicht gespeichert oder übertragen. Ein umfassender Fehlerpfad, persistentes redigiertes Logging und die vollständige M1-Abnahme fehlen.
