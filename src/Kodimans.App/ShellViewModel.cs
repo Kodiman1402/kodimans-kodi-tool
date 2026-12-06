@@ -15,6 +15,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiProfileAnalyzer _profileAnalyzer;
     private readonly ILocalKodiConfigurationAnalyzer _configurationAnalyzer;
     private readonly ILocalKodiAddonInventoryAnalyzer _addonAnalyzer;
+    private readonly ILocalKodiSourcesAnalyzer _sourcesAnalyzer;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -25,7 +26,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ObservableCollection<string> _selectedFolders = new();
     private string? _selectedFolder;
 
-    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null)
     {
         SelectedFolders = new ReadOnlyObservableCollection<string>(_selectedFolders);
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
@@ -33,6 +34,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _profileAnalyzer = profileAnalyzer ?? throw new ArgumentNullException(nameof(profileAnalyzer));
         _configurationAnalyzer = configurationAnalyzer ?? new LocalKodiConfigurationAnalyzer(new KodiConfigurationSyntaxAnalyzer());
         _addonAnalyzer = addonAnalyzer ?? new LocalKodiAddonInventoryAnalyzer(new KodiAddonInventoryAnalyzer());
+        _sourcesAnalyzer = sourcesAnalyzer ?? new LocalKodiSourcesAnalyzer(new KodiSourcesAnalyzer());
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowAboutCommand = new Command(() => SetPage("about"));
@@ -44,6 +46,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         AnalyzeSizesCommand = new Command(async () => await AnalyzeSizesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
         AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null && x.Kind != KodiInstallationKind.SubProfile));
         AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
+        AnalyzeSourcesCommand = new Command(async () => await AnalyzeSourcesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
         AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Any(x => x.AddonsDirectory is not null));
     }
 
@@ -64,6 +67,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand AnalyzeSizesCommand { get; }
     public ICommand AnalyzeProfilesCommand { get; }
     public ICommand AnalyzeConfigurationCommand { get; }
+    public ICommand AnalyzeSourcesCommand { get; }
     public ICommand AnalyzeAddonsCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
@@ -220,6 +224,55 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         { ScanStatus = "Add-on-Inventar abgebrochen; keine Ergebnisse übernommen."; }
         catch (Exception)
         { ScanStatus = "Add-on-Inventar fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
+    }
+
+    private async Task AnalyzeSourcesAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanResults = _scanBaseResults;
+        ScanStatus = "Quellenstruktur wird gelesen …";
+        try
+        {
+            var lines = new List<string> { "sources.xml: Anzahl direkter source-Elemente je bekannter Kategorie. Namen und Adressen werden nicht angezeigt; Gültigkeit und Erreichbarkeit sind nicht geprüft." };
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var installation in _installations)
+            {
+                if (installation.UserDataDirectory is null)
+                { lines.Add($"{InstallationLabel(installation)}: Benutzerprofil nicht nachgewiesen; Quellenübersicht nicht verfügbar."); continue; }
+                if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(installation.UserDataDirectory)))
+                { lines.Add($"{InstallationLabel(installation)}: Gleiches Benutzerprofil bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
+                var result = await _sourcesAnalyzer.AnalyzeAsync(installation.UserDataDirectory, cancellation.Token);
+                var status = result.State switch
+                {
+                    KodiSourcesAnalysisState.Available => "gelesen",
+                    KodiSourcesAnalysisState.Partial => "teilweise gelesen",
+                    KodiSourcesAnalysisState.Missing => "nicht vorhanden",
+                    KodiSourcesAnalysisState.Invalid => "ungültiges XML oder unerwartete Struktur",
+                    KodiSourcesAnalysisState.TooLarge => "Größenlimit überschritten",
+                    _ => "nicht verfügbar"
+                };
+                lines.Add($"{installation.UserDataDirectory}: {status}.");
+                if (result.State is KodiSourcesAnalysisState.Available or KodiSourcesAnalysisState.Partial)
+                {
+                    foreach (var category in result.Categories)
+                    {
+                        var name = category.Category switch { "video" => "Video", "music" => "Musik", "pictures" => "Bilder", "programs" => "Programme", "files" => "Dateien", _ => null };
+                        if (name is not null) lines.Add($"  {name}: {category.Count}");
+                    }
+                }
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanStatus = "Quellenstruktur abgeschlossen; Einzelstatus beachten.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "Quellenstruktur abgebrochen; keine Ergebnisse übernommen."; }
+        catch (Exception)
+        { ScanStatus = "Quellenstruktur fehlgeschlagen."; }
         finally { _scanCancellation = null; IsScanning = false; }
     }
 

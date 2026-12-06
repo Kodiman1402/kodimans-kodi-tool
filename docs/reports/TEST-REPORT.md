@@ -55,3 +55,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Mehrfachauswahl und Pfadprüfung
 
 06.12.2026: Serieller Solution-Release-Build und alle drei Test-Harnesses bestanden; 0 Build-Warnungen und -Fehler. Neue synthetische Tests prüfen mehrere ausgewählte Wurzeln, fehlende Pfade, Abbruch, Deduplizierung, Entfernen und Leeren sowie veraltete Ergebnisse. Fünf Reparse-Tests wurden übersprungen, weil symbolische Links in dieser Umgebung nicht erstellt werden konnten. Die neue Oberfläche wurde nicht interaktiv geprüft; die Reparse-Prüfung bleibt nicht atomar. Release weiterhin blockiert.
+
+## Ergänzung: Quellenstruktur
+
+06.12.2026: Serieller Solution-Release-Build und drei Test-Harnesses bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests konnten nicht ausgeführt werden. Synthetische Fälle decken direkte Kategorienzählung, unbekannte und doppelte Kategorien, sensible Inhalte, ungültiges XML, DTD, Größenlimit, fehlende Datei, Abbruch, Profil-Deduplizierung und Dienstfehler ab. Interaktiver Test am portablen Kodi-Testprofil: Quellenaktion meldet fehlende sources.xml korrekt; keine echte vorhandene Quelldatei interaktiv geprüft. Mehrfachauswahl wurde mit zwei Ordnern desselben Testprofils interaktiv geprüft. Release blockiert.

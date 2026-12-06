@@ -164,6 +164,45 @@ try
         catch (OperationCanceledException) { }
     });
 
+    var sourcesAnalyzer = new KodiSourcesAnalyzer();
+    await Run("Quellen: Kategorien und direkte Einträge ohne Inhalte", async () => {
+        var root = Dir("sources-valid");
+        var path = Path.Combine(root, "sources.xml");
+        FileAt(path, "<sources><video><default pathversion=\"1\">secret-default</default><source><name>secret-name</name><path>smb://user:secret-password@host/share</path><path>second-secret-path</path><other><source/></other></source><source/></video><music><source/></music><pictures/></sources>");
+        var before = SHA256.HashData(File.ReadAllBytes(path));
+        var result = await sourcesAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiSourcesAnalysisState.Available, "Gültige Struktur nicht erkannt");
+        Check(result.Categories.Single(x => x.Category == "video").Count == 2 && result.Categories.Single(x => x.Category == "music").Count == 1 && result.Categories.Single(x => x.Category == "pictures").Count == 0, "Direkte Quellen falsch gezählt");
+        Check(!System.Text.Json.JsonSerializer.Serialize(result).Contains("secret"), "Vertraulicher Quelleninhalt ausgegeben");
+        Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))), "sources.xml verändert");
+    });
+    await Run("Quellen: unbekannte und doppelte Kategorien unvollständig", async () => {
+        var root = Dir("sources-partial");
+        FileAt(Path.Combine(root, "sources.xml"), "<sources><video><source/></video><video><source/></video><secret-category><source/></secret-category><music><unexpected/></music></sources>");
+        var result = await sourcesAnalyzer.AnalyzeAsync(root);
+        Check(result.State == KodiSourcesAnalysisState.Partial && result.Categories.Single(x => x.Category == "video").Count == 2, "Abweichende Struktur falsch bewertet");
+        Check(!System.Text.Json.JsonSerializer.Serialize(result).Contains("secret-category"), "Unbekannter Name ausgegeben");
+    });
+    await Run("Quellen: fehlerhaftes XML und DTD ohne Inhaltsausgabe", async () => {
+        var root = Dir("sources-invalid");
+        var path = Path.Combine(root, "sources.xml");
+        foreach (var xml in new[] { "<sources><video><source>secret</video>", "<!DOCTYPE sources [<!ENTITY x SYSTEM 'file:///secret'>]><sources>&x;</sources>", "<wrong/>" })
+        {
+            FileAt(path, xml);
+            var result = await sourcesAnalyzer.AnalyzeAsync(root);
+            Check(result.State == KodiSourcesAnalysisState.Invalid && result.Categories.Count == 0 && !System.Text.Json.JsonSerializer.Serialize(result).Contains("secret"), "Unsicheres oder falsches XML akzeptiert");
+        }
+    });
+    await Run("Quellen: fehlend, Größenlimit und Abbruch", async () => {
+        var root = Dir("sources-limits");
+        Check((await sourcesAnalyzer.AnalyzeAsync(root)).State == KodiSourcesAnalysisState.Missing, "Fehlende Datei falsch bewertet");
+        FileAt(Path.Combine(root, "sources.xml"), "<sources>" + new string('x', 4 * 1024 * 1024) + "</sources>");
+        Check((await sourcesAnalyzer.AnalyzeAsync(root)).State == KodiSourcesAnalysisState.TooLarge, "Größenlimit nicht eingehalten");
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        try { await sourcesAnalyzer.AnalyzeAsync(root, cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
+
     var configAnalyzer = new KodiConfigurationSyntaxAnalyzer();
     await Run("Konfiguration: gültige und fehlende XML-Dateien", async () => {
         var root = Dir("config-valid");

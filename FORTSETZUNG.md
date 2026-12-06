@@ -1,12 +1,18 @@
 # Fortsetzung
 
+## Ergänzung: Quellenstruktur (06.12.2026)
+
+Der Explorer bietet eine explizite, abbrechbare, lesende Übersicht für `sources.xml`: direkte `source`-Elemente der bekannten Kategorien video, music, pictures, programs und files werden gezählt. Namen, Adressen und Zugangsdaten werden nicht ausgegeben. Unbekannte oder doppelte Kategorien und abweichende Strukturen kennzeichnet die Analyse als möglicherweise unvollständig; sie prüft weder Quelleninhalt noch Erreichbarkeit. Eingabe auf 4 MiB begrenzt, DTDs verboten, Reparse-Prüfung best effort und nicht atomar. Kodi-Dokumentation zum Format und möglichen Zugangsdaten: https://kodi.wiki/view/Sources.xml (abgerufen 06.12.2026).
+
+Serieller Solution-Release-Build und drei Test-Harnesses bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests wurden übersprungen, weil die Umgebung keine Links erstellen konnte. Synthetische Tests prüfen Zählung, abweichende Strukturen, Geheimnisschutz, Fehler, Größenlimit und Abbruch. In der Oberfläche wurde die Quellenaktion am portablen Testprofil geprüft; dort ist `sources.xml` nicht vorhanden und dieser Status wurde angezeigt. Die Anzeige vorhandener echter Quellen wurde nicht interaktiv geprüft. Keine Kodi-Daten verändert. M1/M2 sowie M3–M8 bleiben offen; kein Release.
+
 ## Ergänzung: Ordnerauswahl und Pfadprüfung (06.12.2026)
 
 Der Explorer sammelt mehrere ausdrücklich ausgewählte Ordner und prüft sie gemeinsam mit bekannten Standardorten. Einzelne Ordner oder die gesamte Auswahl lassen sich entfernen; Änderungen verwerfen frühere Ergebnisse. Während einer Prüfung ist die Auswahl gesperrt. Es findet keine automatische Laufwerks- oder Netzwerksuche statt. Die Auswahl wird nicht dauerhaft gespeichert.
 
 Profil-, XML- und Größenanalyse prüfen Pfadkomponenten nun von der Wurzel zum Ziel auf bekannte Reparse Points. Dies bleibt eine nicht atomare Best-Effort-Prüfung; gleichzeitig ausgetauschte Pfade können nicht sicher ausgeschlossen werden.
 
-Serieller Solution-Release-Build und alle drei Test-Harnesses bestanden, 0 Build-Warnungen und -Fehler. Neue Tests decken unter anderem mehrere Pfade, Duplikate, fehlende Pfade, Abbruch, Auswahländerungen und Ergebnisinvalidierung ab. Fünf Reparse-Tests wurden übersprungen, weil sich in der Umgebung keine symbolischen Links erstellen ließen. Die neue Mehrfachauswahl wurde noch nicht interaktiv geprüft. M1/M2 sowie M3–M8 bleiben offen; kein Release.
+Serieller Solution-Release-Build und alle drei Test-Harnesses bestanden, 0 Build-Warnungen und -Fehler. Neue Tests decken unter anderem mehrere Pfade, Duplikate, fehlende Pfade, Abbruch, Auswahländerungen und Ergebnisinvalidierung ab. Fünf Reparse-Tests wurden übersprungen, weil sich in der Umgebung keine symbolischen Links erstellen ließen. Am 06.12.2026 wurden in der Oberfläche zwei Ordner derselben portablen Testinstallation hinzugefügt, gemeinsam lesend geprüft und ein Eintrag entfernt; die Installation wurde einmal erkannt und alte Ergebnisse wurden gelöscht. Zwei tatsächlich getrennte Installationen wurden in der Oberfläche nicht geprüft. M1/M2 sowie M3–M8 bleiben offen; kein Release.
 
 Stand 05.12.2026: frühe Entwicklungsfassung, kein Release. M0, M1 und M2 sind noch nicht vollständig abgenommen. Die vom Benutzer eingerichtete portable Kodi-21.3-Testinstallation liegt unter `test-environment/Kodi` und ist von Git ausgeschlossen. Sie wurde nur lesend geprüft.
 

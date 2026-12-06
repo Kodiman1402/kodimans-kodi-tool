@@ -14,7 +14,8 @@ public partial class App : Application
         var profiles = new LocalKodiProfileAnalyzer(new KodiProfileAnalyzer());
         var config = new LocalKodiConfigurationAnalyzer(new KodiConfigurationSyntaxAnalyzer());
         var addons = new LocalKodiAddonInventoryAnalyzer(new KodiAddonInventoryAnalyzer());
-        var viewModel = new ShellViewModel(detector, sizes, profiles, config, addons);
+        var sources = new LocalKodiSourcesAnalyzer(new KodiSourcesAnalyzer());
+        var viewModel = new ShellViewModel(detector, sizes, profiles, config, addons, sources);
         var window = new MainWindow(viewModel, new ThemeSettings());
         MainWindow = window;
         window.Show();

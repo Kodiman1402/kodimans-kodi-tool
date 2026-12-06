@@ -23,7 +23,8 @@ var sizes = new SizeAnalyzer();
 var profiles = new ProfileAnalyzer();
 var configuration = new ConfigurationAnalyzer();
 var addons = new AddonAnalyzer();
-ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons);
+var sources = new SourcesAnalyzer();
+ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons, sources);
 
  tests.Add(("Mehrfachauswahl übergibt beide Pfade und dedupliziert", async () => {
     var vm = Fresh();
@@ -247,6 +248,34 @@ tests.Add(("Mehrfachanalysen deduplizieren nur identische Datenpfade", async () 
     vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(sizeInputs.Count == 3 && sizeInputs.Any(x => x.InstallationDirectory == second.InstallationDirectory) && sizeInputs.Any(x => x.InstallationDirectory == distinct.InstallationDirectory), "Unterschiedliche Größenpfade wurden zusammengefasst");
 }));
+tests.Add(("Quellenstruktur dedupliziert Profile und ersetzt alte Ergebnisse", async () => {
+    var other = installation with { InstallationDirectory = @"C:\synthetic\other", UserDataDirectory = installation.UserDataDirectory!.ToUpperInvariant() + "\\" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { installation, other }, Array.Empty<KodiDetectionIssue>()));
+    int calls = 0;
+    sources.Run = (_, _) => { calls++; return Task.FromResult(new KodiSourcesAnalysis(KodiSourcesAnalysisState.Available, new[] { new KodiSourceCategory("video", 4), new KodiSourceCategory("SYNTHETIC_SECRET", 1) }, "SYNTHETIC_SECRET")); };
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(calls == 1 && vm.ScanResults.Contains("Video: 4") && vm.ScanResults.Contains("Erreichbarkeit sind nicht geprüft"), "Struktur oder Deduplizierung falsch");
+    Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET"), "Nicht freigegebene Inhalte angezeigt");
+    sources.Run = (_, _) => Task.FromResult(new KodiSourcesAnalysis(KodiSourcesAnalysisState.Missing, Array.Empty<KodiSourceCategory>(), ""));
+    vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("nicht vorhanden") && !vm.ScanResults.Contains("Video: 4"), "Alte Ergebnisse oder Fehlstatus falsch");
+}));
+tests.Add(("Quellenstruktur verwirft Ergebnisse bei Abbruch und Fehler", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    sources.Run = (_, _) => Task.FromResult(new KodiSourcesAnalysis(KodiSourcesAnalysisState.Available, new[] { new KodiSourceCategory("video", 88) }, ""));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    sources.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); throw new InvalidOperationException(); };
+    vm.AnalyzeSourcesCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null) && !vm.AnalyzeSourcesCommand.CanExecute(null), "Abbruch oder Sperre fehlt");
+    vm.CancelScan(); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("Video: 88"), "Abbruch übernimmt alte Ergebnisse");
+    sources.Run = (_, _) => Task.FromException<KodiSourcesAnalysis>(new IOException("SYNTHETIC_SECRET"));
+    vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeSourcesCommand.CanExecute(null), "Fehlerbehandlung falsch");
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -280,5 +309,11 @@ sealed class AddonAnalyzer : ILocalKodiAddonInventoryAnalyzer
 {
     public Func<string, CancellationToken, Task<KodiAddonInventory>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
     public Task<KodiAddonInventory> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
+}
+
+sealed class SourcesAnalyzer : ILocalKodiSourcesAnalyzer
+{
+    public Func<string, CancellationToken, Task<KodiSourcesAnalysis>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
+    public Task<KodiSourcesAnalysis> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
 }
 
