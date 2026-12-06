@@ -26,24 +26,63 @@ public class AppLaunchTests
         app.Close();
     }
 
+    /// <summary>
+    /// Build-Ausgabeordner der Anwendung, relativ zum Projektverzeichnis und in
+    /// der Reihenfolge Debug, Release, isolierter Artefaktordner aus
+    /// <c>scripts/test.ps1</c>.
+    /// </summary>
+    private static readonly string[] AppBinarySearchPaths =
+    [
+        Path.Combine("src", "Kodimans.App", "bin", "Debug"),
+        Path.Combine("src", "Kodimans.App", "bin", "Release"),
+        Path.Combine("artifacts", "test-run", "bin", "Kodimans.App"),
+    ];
+
     private static string FindAppExecutable()
     {
-        var solutionRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var appBinDebug = Path.Combine(solutionRoot, "src", "Kodimans.App", "bin", "Debug");
+        var solutionRoot = FindSolutionRoot();
 
-        if (!Directory.Exists(appBinDebug))
+        var existingSearchRoots = AppBinarySearchPaths
+            .Select(relativePath => Path.Combine(solutionRoot, relativePath))
+            .Where(Directory.Exists)
+            .ToArray();
+
+        if (existingSearchRoots.Length == 0)
         {
-            throw new DirectoryNotFoundException($"Build-Verzeichnis nicht gefunden: {appBinDebug}. Bitte zuerst die Solution bauen.");
+            var searchedPaths = string.Join(", ", AppBinarySearchPaths.Select(relativePath => Path.Combine(solutionRoot, relativePath)));
+
+            throw new DirectoryNotFoundException(
+                $"Build-Verzeichnis nicht gefunden. Gesucht wurde in: {searchedPaths}. Bitte zuerst die Solution bauen.");
         }
 
-        var exeFiles = Directory.GetFiles(appBinDebug, "Kodimans.App.exe", SearchOption.AllDirectories);
-        var exePath = exeFiles.FirstOrDefault();
+        var exePath = existingSearchRoots
+            .SelectMany(searchRoot => Directory.GetFiles(searchRoot, "Kodimans.App.exe", SearchOption.AllDirectories))
+            .FirstOrDefault();
 
         if (string.IsNullOrEmpty(exePath))
         {
-            throw new FileNotFoundException($"Kodimans.App.exe wurde in '{appBinDebug}' nicht gefunden.");
+            throw new FileNotFoundException(
+                $"Kodimans.App.exe wurde in keinem dieser Verzeichnisse gefunden: {string.Join(", ", existingSearchRoots)}.");
         }
 
         return exePath;
+    }
+
+    private static string FindSolutionRoot()
+    {
+        var candidate = new DirectoryInfo(AppContext.BaseDirectory);
+
+        while (candidate is not null)
+        {
+            if (File.Exists(Path.Combine(candidate.FullName, "KodimansAllInOne.sln")))
+            {
+                return candidate.FullName;
+            }
+
+            candidate = candidate.Parent;
+        }
+
+        throw new DirectoryNotFoundException(
+            $"Das Projektverzeichnis mit 'KodimansAllInOne.sln' wurde oberhalb von '{AppContext.BaseDirectory}' nicht gefunden.");
     }
 }
