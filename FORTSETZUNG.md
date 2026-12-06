@@ -1,5 +1,54 @@
 # Fortsetzung
 
+## Repository- und Buildzustand nach Commit `afd5f20`
+
+**Messstand:** 2026-12-06, im Arbeitsbaum nach Commit `afd5f20`. Alle Zahlen sind an diesem Stand erhoben und nicht fortgeschrieben; die jeweils zugrunde liegende Erhebung ist genannt.
+
+### Commit
+
+- `afd5f209fba8181c0141e1d43aefd751a948a003` (Kurzform `afd5f20`) – Betreff: `Arbeitsstand mit echten Quellen versionieren und Build-Test-Gruen sichern`
+- Commit-Zeitpunkt: 2026-12-06 14:24:23 +0100
+- Eltern-Commit: `811a53d5c1e14ddfce630f2c8112cd5fb50ecfb3` – Betreff: `Geräteprofile und Wiedergabestatus ergänzen`, 2026-12-06 10:15:03
+- Diffstat: `31 files changed, 1160 insertions(+), 11 deletions(-)`
+- `git status --porcelain` im Messstand: **1 Zeile** – ` M FORTSETZUNG.md`, weil diese Überarbeitung zu diesem Zeitpunkt noch nicht committet war. Über den Zustand unmittelbar nach Commit `afd5f20` sagt das nichts aus; ein damals sauberer Arbeitsbaum ist nicht belegt und wird hier nicht behauptet.
+
+### Versionierter Bestand
+
+- Getrackte Dateien gesamt: 102 – davon 16 im Wurzelverzeichnis und 86 in Unterverzeichnissen (16 + 86 = 102; Ermittlung: `git ls-tree -r --name-only HEAD`)
+- C#-Quellen: 48 getrackte `.cs`-Dateien, davon **11** unter `tests/` – zehn `Program.cs` der Testprogramme und `Kodimans.UITests/AppLaunchTests.cs`
+- Unter `tests/` sind 28 getrackte Einträge versioniert (Ermittlung: `git ls-tree -r --name-only HEAD`)
+- Zwei Projektmappendateien sind versioniert, beide mit LF im Blob und CRLF im Arbeitsbaum:
+  - `KodimansAllInOne.slnx` – 121 Byte (Blob) / 126 Byte (Arbeitsbaum), 5 Zeilen; enthält ausschließlich `src/Kodimans.Core/Kodimans.Core.csproj`
+  - `KodimansAllInOne.sln` – 16 818 Byte (Blob) / 17 039 Byte (Arbeitsbaum), 221 Zeilen; enthält 13 Projekte (3 unter `src/`, 10 unter `tests/`) in zwei Ordnern
+
+### Arbeitsverzeichnis (nicht versioniert)
+
+- Wurzel: 79 Dateien, 14 Verzeichnisse (inklusive `.git`; ohne das versteckte `.git` sind es 13)
+- Verzeichnisse im Wurzelverzeichnis: `.dotnet-local`, `.git`, `.inventory`, `.vscode`, `artifacts`, `assets`, `builds`, `docs`, `scripts`, `src`, `test-environment`, `testdata`, `tests`, `tool`
+- `artifacts/`: 2 Einträge auf oberster Ebene, 374 Dateien insgesamt
+- Nicht vorhanden im Wurzelverzeichnis: `build/`, `dist/`, `bin/`, `obj/`. Ein Verzeichnis `builds/` existiert und ist davon zu unterscheiden.
+- `git status --ignored --porcelain`: 109 ignorierte Einträge im Messstand (frühere Erhebung derselben Sitzung: 107). Die Zahl ist flüchtig, weil jeder Build `bin/`- und `obj/`-Verzeichnisse erzeugt; inhaltlich überwiegen Reste früherer Sitzungen (`_*.txt`, `state*.txt`, `*.log`) sowie Build-Ausgaben (`src/**/obj/`, `src/**/bin/`, `tests/**/obj/`, `tests/**/bin/`)
+- `.gitignore`: 47 Zeilen, davon 44 aktive Muster (drei Leer- oder Kommentarzeilen)
+
+### Dokumentationsdatei `FORTSETZUNG.md`
+
+- Fassung von Commit `afd5f20` (`git show afd5f20:FORTSETZUNG.md`): 25 516 Byte, 133 Zeilen, 1 H1, 16 H2, 0 H3, 43 Treffer auf `Kodi`
+- Arbeitsbaum nach dieser Überarbeitung: reine LF-Zeilenenden, kein BOM, genau 1 H1. Größen- und Abschnittszahlen des Arbeitsbaums werden hier bewusst nicht genannt, weil sie sich mit jeder weiteren Textänderung verschieben; die oben genannten Zahlen der Fassung von `afd5f20` sind über den genannten `git show`-Aufruf reproduzierbar.
+- Das Wort `Commit` kam in der versionierten Fassung nicht vor (0 Treffer); dieser Abschnitt führt es – zusammen mit dem Kurz-Hash `afd5f20` – erstmals ein
+
+### Build- und Prüfnachweis
+
+- `dotnet build KodimansAllInOne.sln -c Release` (SDK 10.0.404): Exit 0, 0 Warnungen, 0 Fehler über alle 13 Projekte.
+- `dotnet test` über `KodimansAllInOne.sln` oder `KodimansAllInOne.slnx` führt **keine** Tests aus: Die zehn unter `tests/` eingetragenen Projekte sind Konsolenprogramme (`OutputType=Exe`, ohne `Microsoft.NET.Test.Sdk`) mit je einer `Program.cs`. `dotnet test` baut sie nur und endet mit Exit 0, ohne ein Testergebnis zu melden – Exit 0 ist hier **kein** Testnachweis.
+- Echte Testausführung: `dotnet test tests/Kodimans.UITests` (xunit) meldet `Bestanden! : Fehler: 0, erfolgreich: 1, übersprungen: 0, gesamt: 1`. Die xunit-Projekte `Kodimans.UnitTests`, `Kodimans.IntegrationTests` und `Kodimans.SecurityTests` enthalten keine Testquelldateien; dort findet `dotnet test` keinen Test. Keines der vier xunit-Projekte ist in einer der beiden Projektmappendateien eingetragen.
+- `dotnet format KodimansAllInOne.slnx --verify-no-changes`: Exit 2 mit 45 WHITESPACE-Befunden in vier Dateien – `src/Kodimans.Core/Networking/KodiJsonRpcProbe.cs`, `src/Kodimans.Core/RemoteControl/KodiNavigationHttpTransport.cs`, `src/Kodimans.Core/RemoteControl/KodiPlaybackControlClient.cs`, `src/Kodimans.Core/RemoteControl/KodiPlaybackStatusClient.cs`. Die Formatierung ist damit nicht konform.
+
+### Grenzen dieser Messung
+
+- Erhoben wurden Bestands-, Git-, Build-, Test- und Formatdaten. Ein Release wurde nicht erzeugt; eine Release-Abnahme fand nicht statt.
+- Im Arbeitsablauf traten zwei Auffälligkeiten auf: eine Löschung vor der Bestandsaufnahme und eine `--stdin`-Anomalie. Beide sind hier als Abweichung dokumentiert und **nicht** behoben.
+- Mit diesem Abschnitt ist keine Aussage über Release-Reife verbunden.
+
 ## Ergänzung: Geräteprofile, Wiedergabestatus und Restore-Vorschau (06.12.2026)
 
 Die Netzwerkseite kann Geräteprofile ausdrücklich speichern, laden, übernehmen und entfernen. Gespeichert werden ID, Name und validierte HTTP(S)-Adresse, keine gesonderten Zugangsdaten. Ein Profilwechsel leert das Passwortfeld und verwirft Verbindungs- und Fähigkeitsnachweise; es erfolgt keine automatische Verbindung. Der Speicher ist begrenzt und verwendet eine temporäre Datei; Reparse-Prüfungen sind nicht atomar, mehrere parallel schreibende Instanzen nicht koordiniert.
