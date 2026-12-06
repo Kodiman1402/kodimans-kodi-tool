@@ -59,3 +59,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Quellenstruktur
 
 06.12.2026: Serieller Solution-Release-Build und drei Test-Harnesses bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests konnten nicht ausgeführt werden. Synthetische Fälle decken direkte Kategorienzählung, unbekannte und doppelte Kategorien, sensible Inhalte, ungültiges XML, DTD, Größenlimit, fehlende Datei, Abbruch, Profil-Deduplizierung und Dienstfehler ab. Interaktiver Test am portablen Kodi-Testprofil: Quellenaktion meldet fehlende sources.xml korrekt; keine echte vorhandene Quelldatei interaktiv geprüft. Mehrfachauswahl wurde mit zwei Ordnern desselben Testprofils interaktiv geprüft. Release blockiert.
+
+## Ergänzung: Logübersicht
+
+06.12.2026: Serieller Solution-Release-Build und drei Test-Harnesses bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests konnten nicht ausgeführt werden. Synthetische Tests prüfen beide festen Logdateien, Kodi-21-Präfixe, sensible Inhalte, Lesegrenzen, fehlende Dateien, Abbruch, Deduplizierung und Dienstfehler. Interaktiver Test am portablen Kodi-Testprofil: kodi.log ausgewertet, kodi.old.log als fehlend gemeldet; nur Zählwerte ausgegeben. Andere Formate und Dateiteile über den Grenzen bleiben unberücksichtigt; gleichzeitige Änderungen sind nicht vollständig erkennbar. Release blockiert.

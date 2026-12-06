@@ -46,6 +46,47 @@ try
     var absent = Path.Combine(testRoot, "absent");
     var hashBefore = SHA256.HashData(File.ReadAllBytes(settings));
 
+    var logAnalyzer = new KodiLogAnalyzer();
+    await Run("Logs: beide Dateien und nur eindeutige Präfixe zählen", async () => {
+        var root = Dir("logs-count");
+        var current = Path.Combine(root, "kodi.log");
+        var old = Path.Combine(root, "kodi.old.log");
+        FileAt(current, "2026-12-06 12:34:56.123 T:123    error <general>: secret-log-password\n" +
+            "2026-12-06 12:34:57.123 T:123 warning <general>: smb://user:password@host/test\n" +
+            "2026-12-06 12:34:58.123 T:3 INFO <general>: test\n" +
+            "Fortsetzung mit error <general>: darf nicht zählen\n" +
+            "2026-12-06 12:34:59.123 T:3 debug <general>: error <general>: nur debug\n");
+        FileAt(old, "2026-12-05 12:00:00.001 T:999 fatal <general>: value\n");
+        var before = SHA256.HashData(File.ReadAllBytes(current));
+        var result = await logAnalyzer.AnalyzeAsync(root);
+        Check(result.Count == 2 && result[0].FileName == "kodi.log" && result[1].FileName == "kodi.old.log", "Feste Logdateien fehlen");
+        Check(result[0].State == KodiLogState.Complete && result[0].LinesExamined == 5 && result[0].ErrorCount == 1 && result[0].WarningCount == 1 && result[0].InfoCount == 1 && result[0].DebugCount == 1, "Präfixzählung falsch");
+        Check(result[1].State == KodiLogState.Complete && result[1].FatalCount == 1, "Altes Log fehlt");
+        var text = System.Text.Json.JsonSerializer.Serialize(result);
+        Check(!text.Contains("secret-log-password") && !text.Contains("smb:") && !text.Contains("user:password"), "Loginhalt ausgegeben");
+        Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(current))), "Logdatei verändert");
+    });
+    await Run("Logs: fehlende Dateien und ungültiger Datenstamm", async () => {
+        var root = Dir("logs-missing");
+        var result = await logAnalyzer.AnalyzeAsync(root);
+        Check(result.All(x => x.State == KodiLogState.Missing), "Fehlende Logs nicht gemeldet");
+        var invalid = await logAnalyzer.AnalyzeAsync("");
+        Check(invalid.All(x => x.State == KodiLogState.Unavailable), "Fehlender Datenstamm nicht gemeldet");
+    });
+    await Run("Logs: Byte- und Zeilenlimit kennzeichnen unvollständiges Ergebnis", async () => {
+        var root = Dir("logs-limits");
+        FileAt(Path.Combine(root, "kodi.log"), string.Concat(Enumerable.Repeat("2026-12-06 12:00:00.000 T:1 error <general>: x\n", 10001)));
+        FileAt(Path.Combine(root, "kodi.old.log"), new string('x', 1024 * 1024 + 1));
+        var result = await logAnalyzer.AnalyzeAsync(root);
+        Check(result[0].State == KodiLogState.Partial && result[0].LinesExamined == 10000 && result[0].ErrorCount == 10000, "Zeilenlimit falsch");
+        Check(result[1].State == KodiLogState.Partial && result[1].LinesExamined == 0, "Byte-Limit oder abgeschnittene Zeile falsch");
+    });
+    await Run("Logs: Abbruch vor Start", async () => {
+        using var cts = new CancellationTokenSource(); cts.Cancel();
+        try { await logAnalyzer.AnalyzeAsync(Dir("logs-cancel"), cts.Token); throw new InvalidOperationException("Abbruch ignoriert"); }
+        catch (OperationCanceledException) { }
+    });
+
     var addonAnalyzer = new KodiAddonInventoryAnalyzer();
     await Run("Add-ons: Pflicht- und optionale Abhängigkeiten", async () => {
         var root = Dir("addon-valid");

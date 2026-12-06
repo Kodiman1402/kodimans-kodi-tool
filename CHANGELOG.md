@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Lesende, begrenzte Logübersicht mit Zählung erkannter Kodi-21-Schweregrade und ohne Ausgabe von Logzeilen ergänzt.
+
 - Lesende, datensparsame Strukturübersicht für sources.xml mit begrenzter XML-Verarbeitung und Tests ergänzt.
 
 - Mehrere explizite Explorer-Ordner auswählbar; alte Ergebnisse bei Auswahländerungen verwerfen und Pfadkomponenten der Folgeanalysen von der Wurzel aus prüfen.

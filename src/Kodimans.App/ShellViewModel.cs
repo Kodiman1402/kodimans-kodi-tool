@@ -16,6 +16,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiConfigurationAnalyzer _configurationAnalyzer;
     private readonly ILocalKodiAddonInventoryAnalyzer _addonAnalyzer;
     private readonly ILocalKodiSourcesAnalyzer _sourcesAnalyzer;
+    private readonly ILocalKodiLogAnalyzer _logAnalyzer;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -26,7 +27,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ObservableCollection<string> _selectedFolders = new();
     private string? _selectedFolder;
 
-    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null)
     {
         SelectedFolders = new ReadOnlyObservableCollection<string>(_selectedFolders);
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
@@ -35,6 +36,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _configurationAnalyzer = configurationAnalyzer ?? new LocalKodiConfigurationAnalyzer(new KodiConfigurationSyntaxAnalyzer());
         _addonAnalyzer = addonAnalyzer ?? new LocalKodiAddonInventoryAnalyzer(new KodiAddonInventoryAnalyzer());
         _sourcesAnalyzer = sourcesAnalyzer ?? new LocalKodiSourcesAnalyzer(new KodiSourcesAnalyzer());
+        _logAnalyzer = logAnalyzer ?? new LocalKodiLogAnalyzer(new KodiLogAnalyzer());
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowAboutCommand = new Command(() => SetPage("about"));
@@ -47,6 +49,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         AnalyzeProfilesCommand = new Command(async () => await AnalyzeProfilesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null && x.Kind != KodiInstallationKind.SubProfile));
         AnalyzeConfigurationCommand = new Command(async () => await AnalyzeConfigurationAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
         AnalyzeSourcesCommand = new Command(async () => await AnalyzeSourcesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
+        AnalyzeLogsCommand = new Command(async () => await AnalyzeLogsAsync(), () => !IsScanning && _installations.Any(x => GetLogDataDirectory(x) is not null));
         AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Any(x => x.AddonsDirectory is not null));
     }
 
@@ -68,6 +71,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand AnalyzeProfilesCommand { get; }
     public ICommand AnalyzeConfigurationCommand { get; }
     public ICommand AnalyzeSourcesCommand { get; }
+    public ICommand AnalyzeLogsCommand { get; }
     public ICommand AnalyzeAddonsCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
@@ -224,6 +228,57 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         { ScanStatus = "Add-on-Inventar abgebrochen; keine Ergebnisse übernommen."; }
         catch (Exception)
         { ScanStatus = "Add-on-Inventar fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
+    }
+
+    private static string? GetLogDataDirectory(KodiInstallation installation)
+    {
+        if (installation.Kind is KodiInstallationKind.SubProfile or KodiInstallationKind.InstallationOnly ||
+            string.IsNullOrWhiteSpace(installation.UserDataDirectory)) return null;
+        var userdata = Path.TrimEndingDirectorySeparator(installation.UserDataDirectory);
+        if (!string.Equals(Path.GetFileName(userdata), "userdata", StringComparison.OrdinalIgnoreCase)) return null;
+        return Path.GetDirectoryName(userdata);
+    }
+
+    private async Task AnalyzeLogsAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanResults = _scanBaseResults;
+        ScanStatus = "Logübersicht wird gelesen …";
+        try
+        {
+            var lines = new List<string> { "Logübersicht: gezählte Schweregradmarker im Kodi-21-Format, maximal die ersten 1 MiB und 10.000 Zeilen je Datei. Andere Formate werden nicht erfasst. Keine Logzeilen und keine Diagnose; laufende Änderungen können das Ergebnis beeinflussen." };
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var installation in _installations)
+            {
+                var dataDirectory = GetLogDataDirectory(installation);
+                if (dataDirectory is null)
+                { lines.Add($"{InstallationLabel(installation)}: Log-Datenstamm nicht nachgewiesen; keine Logzuordnung."); continue; }
+                if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(dataDirectory)))
+                { lines.Add($"{InstallationLabel(installation)}: Gleicher Log-Datenstamm bereits einmal geprüft; Zuordnung bleibt unbestätigt."); continue; }
+                var results = await _logAnalyzer.AnalyzeAsync(dataDirectory, cancellation.Token);
+                lines.Add($"{dataDirectory}:");
+                foreach (var fileName in new[] { "kodi.log", "kodi.old.log" })
+                {
+                    var result = results.FirstOrDefault(x => string.Equals(x.FileName, fileName, StringComparison.Ordinal));
+                    if (result is null) { lines.Add($"  {fileName}: kein Ergebnis."); continue; }
+                    var status = result.State switch { KodiLogState.Complete => "gelesen", KodiLogState.Partial => "teilweise gelesen", KodiLogState.Missing => "nicht vorhanden", _ => "nicht verfügbar" };
+                    lines.Add($"  {fileName}: {status}.");
+                    if (result.State is KodiLogState.Complete or KodiLogState.Partial)
+                        lines.Add($"    Zeilen: {result.LinesExamined}, Debug: {result.DebugCount}, Info: {result.InfoCount}, Warnung: {result.WarningCount}, Fehler: {result.ErrorCount}, Fatal: {result.FatalCount}.");
+                }
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanStatus = "Logübersicht abgeschlossen; Einzelstatus beachten.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "Logübersicht abgebrochen; keine Ergebnisse übernommen."; }
+        catch (Exception)
+        { ScanStatus = "Logübersicht fehlgeschlagen."; }
         finally { _scanCancellation = null; IsScanning = false; }
     }
 

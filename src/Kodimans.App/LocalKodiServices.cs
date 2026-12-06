@@ -29,6 +29,17 @@ public interface ILocalKodiSourcesAnalyzer
     Task<KodiSourcesAnalysis> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken);
 }
 
+public interface ILocalKodiLogAnalyzer
+{
+    Task<IReadOnlyList<KodiLogSummary>> AnalyzeAsync(string dataDirectory, CancellationToken cancellationToken);
+}
+
+internal sealed class LocalKodiLogAnalyzer(KodiLogAnalyzer analyzer) : ILocalKodiLogAnalyzer
+{
+    public Task<IReadOnlyList<KodiLogSummary>> AnalyzeAsync(string dataDirectory, CancellationToken cancellationToken) =>
+        Task.Run(() => analyzer.AnalyzeAsync(dataDirectory, cancellationToken), cancellationToken);
+}
+
 internal sealed class LocalKodiSourcesAnalyzer(KodiSourcesAnalyzer analyzer) : ILocalKodiSourcesAnalyzer
 {
     public Task<KodiSourcesAnalysis> AnalyzeAsync(string userDataDirectory, CancellationToken cancellationToken) =>

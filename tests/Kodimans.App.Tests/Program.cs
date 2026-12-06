@@ -24,7 +24,8 @@ var profiles = new ProfileAnalyzer();
 var configuration = new ConfigurationAnalyzer();
 var addons = new AddonAnalyzer();
 var sources = new SourcesAnalyzer();
-ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons, sources);
+var logs = new LogAnalyzer();
+ShellViewModel Fresh() => new(detector, sizes, profiles, configuration, addons, sources, logs);
 
  tests.Add(("Mehrfachauswahl übergibt beide Pfade und dedupliziert", async () => {
     var vm = Fresh();
@@ -276,6 +277,47 @@ tests.Add(("Quellenstruktur verwirft Ergebnisse bei Abbruch und Fehler", async (
     vm.AnalyzeSourcesCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeSourcesCommand.CanExecute(null), "Fehlerbehandlung falsch");
 }));
+tests.Add(("Logübersicht dedupliziert, begrenzt Ausgabe und ersetzt Ergebnisse", async () => {
+    var same = installation with { UserDataDirectory = installation.UserDataDirectory!.ToUpperInvariant() + "\\", InstallationDirectory = @"C:\synthetic\other" };
+    var sub = installation with { Kind = KodiInstallationKind.SubProfile, UserDataDirectory = @"C:\synthetic\userdata\profiles\Family" };
+    var noProfile = installation with { Kind = KodiInstallationKind.InstallationOnly, UserDataDirectory = null };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { installation, same, sub, noProfile }, Array.Empty<KodiDetectionIssue>()));
+    var paths = new List<string>();
+    logs.Run = (path, _) => { paths.Add(path); return Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] {
+        new KodiLogSummary("kodi.log", KodiLogState.Complete, 20, 1, 2, 3, 4, 5),
+        new KodiLogSummary("SYNTHETIC_SECRET", KodiLogState.Complete, 1, 0, 0, 0, 0, 0),
+        new KodiLogSummary("kodi.old.log", KodiLogState.Missing, 0, 0, 0, 0, 0, 0) }); };
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(paths.Count == 1 && paths[0] == @"C:\synthetic\Kodi\portable_data", "Datenstamm oder Deduplizierung falsch");
+    Check(vm.ScanResults.Contains("Fehler: 4") && vm.ScanResults.Contains("kodi.old.log: nicht vorhanden"), "Logstatistik fehlt");
+    Check(!vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.ScanResults.Contains("keine Logzuordnung"), "Fremddaten oder Unterprofilzuordnung ausgegeben");
+    logs.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] { new KodiLogSummary("kodi.log", KodiLogState.Partial, 3, 0, 0, 0, 1, 0) });
+    vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("teilweise gelesen") && !vm.ScanResults.Contains("Fehler: 4"), "Alte Statistik blieb sichtbar");
+}));
+tests.Add(("Logübersicht ist für nicht nachgewiesene Datenstämme gesperrt", async () => {
+    var sub = installation with { Kind = KodiInstallationKind.SubProfile, UserDataDirectory = @"C:\synthetic\userdata\profiles\Family" };
+    var invalid = installation with { UserDataDirectory = @"C:\synthetic\other" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { sub, invalid }, Array.Empty<KodiDetectionIssue>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(!vm.AnalyzeLogsCommand.CanExecute(null), "Nicht zugeordnete Logs wurden freigegeben");
+}));
+tests.Add(("Logübersicht verwirft Ergebnisse bei Abbruch und Dienstfehler", async () => {
+    detector.Run = (_, _) => Task.FromResult(Success());
+    logs.Run = (_, _) => Task.FromResult<IReadOnlyList<KodiLogSummary>>(new[] { new KodiLogSummary("kodi.log", KodiLogState.Complete, 88, 0, 0, 0, 88, 0) });
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    logs.Run = async (_, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); throw new InvalidOperationException(); };
+    vm.AnalyzeLogsCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null) && !vm.AnalyzeLogsCommand.CanExecute(null), "Abbruch oder Sperre fehlt");
+    vm.CancelScan(); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("Fehler: 88"), "Alte Ergebnisse bei Abbruch übernommen");
+    logs.Run = (_, _) => Task.FromException<IReadOnlyList<KodiLogSummary>>(new IOException("SYNTHETIC_SECRET"));
+    vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeLogsCommand.CanExecute(null), "Fehlerbehandlung falsch");
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -315,5 +357,11 @@ sealed class SourcesAnalyzer : ILocalKodiSourcesAnalyzer
 {
     public Func<string, CancellationToken, Task<KodiSourcesAnalysis>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
     public Task<KodiSourcesAnalysis> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
+}
+
+sealed class LogAnalyzer : ILocalKodiLogAnalyzer
+{
+    public Func<string, CancellationToken, Task<IReadOnlyList<KodiLogSummary>>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
+    public Task<IReadOnlyList<KodiLogSummary>> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
 }
 

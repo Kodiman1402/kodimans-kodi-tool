@@ -1,5 +1,11 @@
 # Fortsetzung
 
+## Ergänzung: Logübersicht (06.12.2026)
+
+Der Explorer bietet eine explizit gestartete, abbrechbare, lesende Übersicht für `kodi.log` und `kodi.old.log` im erkannten Kodi-Datenstamm. Sie zählt ausschließlich erkannte Schweregradpräfixe im Kodi-21-Format, gibt keine Logzeilen aus und stellt keine Diagnose. Pro Datei werden höchstens die ersten 1 MiB und 10.000 Zeilen gelesen; bei Überschreitung oder erkennbarer Dateiänderung wird der Status als teilweise gelesen angezeigt. Andere Logformate werden nicht erfasst. Eine gleichzeitige Rotation oder Änderung ist nicht in allen Fällen erkennbar. Unterprofile ohne nachgewiesenen Datenstamm bleiben unzugeordnet. Die Best-Effort-Reparse-Prüfung ist nicht atomar. Ein Beispiel für das unterstützte Format: https://github.com/xbmc/xbmc/issues/26791 (abgerufen 06.12.2026).
+
+Serieller Solution-Release-Build und drei Test-Harnesses bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests wurden übersprungen, weil die Umgebung keine Links erstellen konnte. Synthetische Tests prüfen beide Dateien, Präfixe, sensible Inhalte, Grenzwerte, fehlende Dateien, Abbruch, Deduplizierung und Dienstfehler. Interaktiver Test am portablen Kodi-Testprofil: kodi.log ausgewertet und fehlende kodi.old.log gemeldet, ohne Logzeilen anzuzeigen. Keine Kodi-Daten verändert. M1/M2 sowie M3–M8 bleiben offen; kein Release.
+
 ## Ergänzung: Quellenstruktur (06.12.2026)
 
 Der Explorer bietet eine explizite, abbrechbare, lesende Übersicht für `sources.xml`: direkte `source`-Elemente der bekannten Kategorien video, music, pictures, programs und files werden gezählt. Namen, Adressen und Zugangsdaten werden nicht ausgegeben. Unbekannte oder doppelte Kategorien und abweichende Strukturen kennzeichnet die Analyse als möglicherweise unvollständig; sie prüft weder Quelleninhalt noch Erreichbarkeit. Eingabe auf 4 MiB begrenzt, DTDs verboten, Reparse-Prüfung best effort und nicht atomar. Kodi-Dokumentation zum Format und möglichen Zugangsdaten: https://kodi.wiki/view/Sources.xml (abgerufen 06.12.2026).
