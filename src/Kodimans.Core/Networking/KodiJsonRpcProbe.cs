@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Security.Cryptography;
 
 namespace Kodimans.Core.Networking;
 
@@ -12,7 +13,8 @@ public sealed record KodiProbeResult(KodiProbeState State);
 
 /// <summary>
 /// Explicit opt-in JSONRPC.Ping only. A matching response establishes protocol compatibility,
-/// not identity or authenticity. No credentials, retry, discovery or automatic connection.
+/// not identity or authenticity. Optional Basic credentials are used for one request only.
+/// No credential persistence, retry, discovery or automatic connection.
 /// </summary>
 public sealed class KodiJsonRpcProbe : IDisposable
 {
@@ -35,7 +37,10 @@ public sealed class KodiJsonRpcProbe : IDisposable
         }, disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
     }
 
-    public async Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, CancellationToken cancellationToken = default)
+    public Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, CancellationToken cancellationToken = default) =>
+        ProbeAsync(endpoint, null, cancellationToken);
+
+    public async Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         cancellationToken.ThrowIfCancellationRequested();
@@ -43,6 +48,12 @@ public sealed class KodiJsonRpcProbe : IDisposable
         limit.CancelAfter(timeout);
         var id = Interlocked.Increment(ref nextId);
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.JsonRpcUri);
+        if (credentials is not null)
+        {
+            var bytes = Encoding.UTF8.GetBytes(credentials.UserName + ":" + credentials.Password);
+            try { request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(bytes)); }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
         var payload = JsonSerializer.Serialize(new { jsonrpc = "2.0", method = "JSONRPC.Ping", id });
         request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));

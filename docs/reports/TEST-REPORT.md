@@ -71,3 +71,7 @@ Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weit
 ## Ergänzung: Dateisystem-Provider, Add-on-Graph und Manifest
 
 06.12.2026: Isolierter serieller Release-Build und acht Testprogramme bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests wurden übersprungen. Neue synthetische Tests decken Provider-Zugriffsfehler, Reparse-Vorfahren, Logbeobachtungen, begrenzte Abhängigkeitsgraphen inklusive optionaler Kanten und Zyklen sowie restriktive Manifestpfade, Größen und SHA-256-Format ab. Graph- und Logansicht wurden per App-Diensttests, nicht interaktiv gegen Kodi überprüft. Die Manifestprüfung öffnet keine Archive und beweist weder Hashinhalt noch Authentizität oder sichere Extraktion. Release blockiert.
+
+## Ergänzung: Authentifizierung und lokaler Kodi-Test
+
+06.12.2026: Isolierter Release-Build und acht Testprogramme bestanden; 0 Warnungen/Fehler, fünf symbolische Linktests übersprungen. Neue Tests decken einmalige HTTP-Basic-Anmeldung, Passwortfeld, Mindestversions-Teilmengen und eingeschränkte addon.xml-Sicherung inklusive SHA-256 und Überschreibschutz ab. Echter Test mit temporär konfigurierter portabler Kodi-21.3-Installation über 127.0.0.1: Zugriff ohne bzw. mit falschen Testdaten verweigert, mit temporären Testdaten Pong. Kodi beendet, ursprüngliche guisettings.xml wiederhergestellt und deaktivierter Webserver überprüft. Beschränkte Security-Quellprüfung (Scan 652a3933-d710-4281-98ef-f82709f0e944) ist keine vollständige Sicherheits- oder Releaseabnahme; Backup-Writer benötigt vor Einbindung eine sichere Pfadgrenze.

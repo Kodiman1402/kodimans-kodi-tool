@@ -201,6 +201,33 @@ tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", a
     Check(vm.ScanResults.Contains("Zyklische Gruppe: a, b") && vm.ScanResults.Contains("Inventar unvollständig") &&
           vm.ScanResults.Contains("Kodi-System-Add-ons können vorhanden sein"), "Zyklus oder Einschränkung fehlt");
 }));
+tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbehauptung", async () => {
+    var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
+    detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
+    addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Partial,
+        new[] {
+            new KodiAddonInfo("a", "1.0", new[] {
+                new KodiAddonDependency("b", "1.0.0", false),
+                new KodiAddonDependency("c", "2.0", true),
+                new KodiAddonDependency("d", "1.0~beta", false),
+                new KodiAddonDependency("e", "1.0", false),
+                new KodiAddonDependency("absent", "1.0", false) }),
+            new KodiAddonInfo("b", "1.0", Array.Empty<KodiAddonDependency>()),
+            new KodiAddonInfo("c", "2.1", Array.Empty<KodiAddonDependency>()),
+            new KodiAddonInfo("d", "1.0", Array.Empty<KodiAddonDependency>()),
+            new KodiAddonInfo("e", "1.0", Array.Empty<KodiAddonDependency>()),
+            new KodiAddonInfo("e", "2.0", Array.Empty<KodiAddonDependency>())
+        }, 1, Array.Empty<string>()));
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("a → b: erforderlich, unter Mindestversion") &&
+          vm.ScanResults.Contains("a → c: optional, Mindestversion numerisch erreicht") &&
+          vm.ScanResults.Contains("a → d: erforderlich, Mindestversion unbekannt"), "Versionsstände falsch");
+    Check(!vm.ScanResults.Contains("a → e: erforderlich, Mindestversion numerisch") &&
+          vm.ScanResults.Contains("a → e: erforderlich, ID mehrfach im Inventar") &&
+          vm.ScanResults.Contains("a → absent: erforderlich, nicht im Benutzerinventar") &&
+          vm.ScanResults.Contains("Keine Aussage über Aktivierung oder Kompatibilität"), "Mehrdeutigkeit oder Grenze fehlt");
+}));
 tests.Add(("Laufendes Add-on-Inventar abbrechen verwirft Ergebnisse", async () => {
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
@@ -380,6 +407,30 @@ tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebni
     vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
     Check(vm.Status.Contains("Authentifizierung erforderlich oder Zugriff verweigert"), "Authentifizierungsstatus fehlt");
 }));
+tests.Add(("Anmeldung übernimmt Passwort nur für Anfrage und leert Eingabefeld", () => {
+    Exception? failure = null;
+    var thread = new Thread(() => {
+        try
+        {
+            var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.AuthenticationRequired)) };
+            var vm = new NetworkViewModel(probe) { Address = "https://example.test", UserName = "user", UseAuthentication = true };
+            var password = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            vm.TestCommand.Execute(password);
+            Check(password.Password.Length == 0, "Passwortfeld nicht geleert");
+            Check(probe.LastCredentials?.UserName == "user", "Zugangsdaten fehlen");
+            Check(!vm.Status.Contains("SYNTHETIC_SECRET"), "Passwort in Status");
+            vm.UseAuthentication = false;
+            vm.TestCommand.Execute(password);
+            Check(probe.LastCredentials is null, "Zugangsdaten versehentlich wiederverwendet");
+        }
+        catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}));
 tests.Add(("Manueller Verbindungstest behandelt Abbruch und Dienstfehler", async () => {
     var probe = new ConnectionProbe();
     var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -454,6 +505,7 @@ sealed class LogAnalyzer : ILocalKodiLogAnalyzer
 sealed class ConnectionProbe : IKodiConnectionProbe
 {
     public Func<KodiHttpEndpoint, CancellationToken, Task<KodiProbeResult>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
-    public Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, CancellationToken token) => Run(endpoint, token);
+    public KodiBasicCredentials? LastCredentials { get; private set; }
+    public Task<KodiProbeResult> ProbeAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token) { LastCredentials = credentials; return Run(endpoint, token); }
 }
 

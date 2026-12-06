@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Einmalige HTTP-Basic-Anmeldung für manuellen Ping, konservativen Mindestversionsvergleich und eingeschränkten Add-on-Manifest-Backup-Writer ergänzt; echte lokale Kodi-Verbindung getestet.
+
 - Dateisystem-Provider für Quellenanalyse, Logbeobachtungen, Add-on-Abhängigkeitsgraph und reine Backup-Manifestvalidierung ergänzt.
 
 - Ereignispuffer für App-Start und lokale Scans, manuellen begrenzten JSON-RPC-Ping und erste reine Logbeobachtungsregeln ergänzt; Testausgaben isoliert.

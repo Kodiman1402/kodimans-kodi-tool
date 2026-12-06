@@ -1,4 +1,7 @@
 using Kodimans.Core.Backup;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 
 var failures = 0;
 void Test(string name, Action test)
@@ -35,6 +38,46 @@ Test("Größen und Prüfsummenformat begrenzt", () => {
     Check(Validate(Entry("a", 1, new string('F', 64))).IsValid);
     var entries = Enumerable.Range(0, 11).Select(i => Entry($"f{i}", BackupManifestValidator.MaximumEntryBytes)).ToArray();
     Check(Validate(entries).Error == ManifestValidationError.TotalSizeExceeded);
+});
+Test("Ausgewähltes Manifest wird unverändert mit SHA-256 gesichert", () => {
+    var root = Path.Combine(Path.GetTempPath(), "kodiman-backup-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try {
+        var source = Path.Combine(root, "addon.xml");
+        var contents = Encoding.UTF8.GetBytes("<addon id=\"synthetic\"/>");
+        File.WriteAllBytes(source, contents);
+        var destination = Path.Combine(root, "test.zip");
+        var manifest = new AddonManifestBackupWriter().CreateAsync(destination,
+            new[] { new AddonManifestBackupFile(source, "plugin.test/addon.xml") }).GetAwaiter().GetResult();
+        Check(manifest.Entries.Count == 1 && manifest.Entries[0].SizeBytes == contents.Length);
+        Check(manifest.Entries[0].Sha256 == Convert.ToHexString(SHA256.HashData(contents)).ToLowerInvariant());
+        using var zip = ZipFile.OpenRead(destination);
+        Check(zip.GetEntry("manifest.json") is not null);
+        using var archived = zip.GetEntry("files/plugin.test/addon.xml")!.Open();
+        using var copy = new MemoryStream(); archived.CopyTo(copy);
+        Check(copy.ToArray().SequenceEqual(contents) && File.ReadAllBytes(source).SequenceEqual(contents));
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+Test("Backup überschreibt nicht, lehnt unsichere Auswahl ab und räumt Fehler auf", () => {
+    var root = Path.Combine(Path.GetTempPath(), "kodiman-backup-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try {
+        var source = Path.Combine(root, "addon.xml"); File.WriteAllText(source, "synthetic");
+        var target = Path.Combine(root, "existing.zip"); File.WriteAllText(target, "existing");
+        var writer = new AddonManifestBackupWriter();
+        try { writer.CreateAsync(target, new[] { new AddonManifestBackupFile(source, "id/addon.xml") }).GetAwaiter().GetResult(); throw new Exception("Überschreiben wurde zugelassen."); }
+        catch (IOException) { }
+        Check(File.ReadAllText(target) == "existing");
+        try { writer.CreateAsync(Path.Combine(root, "unsafe.zip"), new[] { new AddonManifestBackupFile(source, "../addon.xml") }).GetAwaiter().GetResult(); throw new Exception("Traversal wurde zugelassen."); }
+        catch (ArgumentException) { }
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        try { writer.CreateAsync(Path.Combine(root, "cancelled.zip"), new[] { new AddonManifestBackupFile(source, "id/addon.xml") }, cancelled.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch wurde ignoriert."); }
+        catch (OperationCanceledException) { }
+        Check(!File.Exists(Path.Combine(root, "unsafe.zip")) && !File.Exists(Path.Combine(root, "cancelled.zip")));
+        Check(!Directory.EnumerateFiles(root, ".kodiman-backup-*.tmp").Any());
+    }
+    finally { Directory.Delete(root, recursive: true); }
 });
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;

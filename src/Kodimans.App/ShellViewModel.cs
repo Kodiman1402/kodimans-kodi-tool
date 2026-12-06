@@ -92,7 +92,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
-        "network" => "Nur ein ausdrücklich gestarteter Ping an die eingegebene Adresse. Keine Anmeldung, Netzwerksuche oder Speicherung. Eine passende Antwort belegt keine Identität.",
+        "network" => "Nur ein ausdrücklich gestarteter Ping an die eingegebene Adresse. Optionale Anmeldung gilt nur für diese Anfrage; keine Netzwerksuche oder Speicherung. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft." };
     public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
@@ -237,10 +237,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 if (result.Addons.Count > 200) lines.Add("  Anzeige auf 200 Add-ons begrenzt.");
                 if (result.State != AddonInventoryState.Unavailable)
                 {
-                    lines.Add("  Abhängigkeiten nur im gelesenen Benutzerinventar verglichen: Kodi-System-Add-ons können vorhanden sein; Aktivierung und Versionen sind ungeprüft.");
+                    lines.Add("  Abhängigkeiten nur im gelesenen Benutzerinventar verglichen: Kodi-System-Add-ons können vorhanden sein; Aktivierung und vollständige Kompatibilität sind ungeprüft.");
                     try
                     {
-                        var graph = await Task.Run(() =>
+                        var analysis = await Task.Run(() =>
                         {
                             cancellation.Token.ThrowIfCancellationRequested();
                             if (result.Addons.Count > AddonDependencyGraph.MaximumNodes ||
@@ -248,8 +248,25 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                                 throw new ArgumentOutOfRangeException(nameof(result));
                             var nodes = result.Addons.Select(a => new AddonGraphNode(a.Id,
                                 a.Dependencies.Select(d => new AddonGraphDependency(d.Id, d.Optional)).ToArray())).ToArray();
-                            return AddonDependencyGraph.Analyze(nodes, result.State != AddonInventoryState.Complete, cancellation.Token);
+                            var graph = AddonDependencyGraph.Analyze(nodes, result.State != AddonInventoryState.Complete, cancellation.Token);
+                            var unique = result.Addons.GroupBy(a => a.Id, StringComparer.Ordinal)
+                                .Where(group => group.Count() == 1)
+                                .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
+                            var versions = new List<(string Source, string Target, bool Optional, AddonMinimumVersionState State)>();
+                            foreach (var source in unique.Values)
+                            {
+                                cancellation.Token.ThrowIfCancellationRequested();
+                                foreach (var dependency in source.Dependencies)
+                                {
+                                    cancellation.Token.ThrowIfCancellationRequested();
+                                    if (unique.TryGetValue(dependency.Id, out var target))
+                                        versions.Add((source.Id, dependency.Id, dependency.Optional,
+                                            AddonMinimumVersion.Compare(target.Version, dependency.MinimumVersion)));
+                                }
+                            }
+                            return (Graph: graph, Versions: versions);
                         }, cancellation.Token);
+                        var graph = analysis.Graph;
                         if (graph.InventoryPartial) lines.Add("  Inventar unvollständig; auch die Abhängigkeitsübersicht ist unvollständig.");
                         var unresolved = graph.Edges.Where(e => e.State != AddonReferenceState.PresentInInventory).ToArray();
                         lines.Add($"  Nicht eindeutig zugeordnet: {unresolved.Length}; doppelte IDs: {graph.DuplicateIds.Count}; zyklische Gruppen: {graph.Cycles.Count} (einschließlich optionaler Kanten).");
@@ -259,6 +276,18 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                         foreach (var cycle in graph.Cycles.Take(20))
                             lines.Add($"    Zyklische Gruppe: {string.Join(", ", cycle.Take(20))}{(cycle.Count > 20 ? " …" : "")}");
                         if (graph.Cycles.Count > 20) lines.Add("    Anzeige zyklischer Gruppen auf 20 begrenzt.");
+                        lines.Add("  Mindestversionsvergleich nur für eindeutige IDs und einfache numerische Punktversionen; Varianten und fehlende Werte bleiben unbekannt. Keine Aussage über Aktivierung oder Kompatibilität.");
+                        foreach (var version in analysis.Versions.Take(100))
+                        {
+                            var verdict = version.State switch
+                            {
+                                AddonMinimumVersionState.AtLeastMinimum => "Mindestversion numerisch erreicht",
+                                AddonMinimumVersionState.BelowMinimum => "unter Mindestversion",
+                                _ => "Mindestversion unbekannt"
+                            };
+                            lines.Add($"    {version.Source} → {version.Target}: {(version.Optional ? "optional" : "erforderlich")}, {verdict}.");
+                        }
+                        if (analysis.Versions.Count > 100) lines.Add("    Anzeige der Mindestversionsvergleiche auf 100 begrenzt.");
                     }
                     catch (ArgumentException)
                     { lines.Add("  Abhängigkeitsübersicht nicht verfügbar: ungültige Einträge oder Analysegrenzen."); }

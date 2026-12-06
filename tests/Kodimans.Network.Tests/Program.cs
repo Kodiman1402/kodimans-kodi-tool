@@ -42,6 +42,31 @@ await Test("Ping sendet nur feste Methode und prüft Antwort-ID", async () =>
     Check((await probe.ProbeAsync(Endpoint("http://example.test:8080"))).State == KodiProbeState.Pong);
 });
 
+await Test("Basic-Zugangsdaten gelten nur für die ausdrücklich angeforderte Anfrage", async () =>
+{
+    var calls = 0;
+    using var probe = new KodiJsonRpcProbe(handler: new FakeHandler(async (request, _) =>
+    {
+        calls++;
+        var header = request.Headers.Authorization;
+        if (calls == 1)
+        {
+            Check(header?.Scheme == "Basic");
+            Check(Encoding.UTF8.GetString(Convert.FromBase64String(header!.Parameter!)) == "benutzer:geheim");
+        }
+        else Check(header is null);
+        using var requestJson = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+        var id = requestJson.RootElement.GetProperty("id").GetInt64();
+        return Json($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":\"pong\"}}");
+    }));
+    var credentials = new KodiBasicCredentials("benutzer", "geheim");
+    Check(!credentials.ToString().Contains("geheim") && !credentials.ToString().Contains("benutzer"));
+    Check((await probe.ProbeAsync(Endpoint("https://example.test"), credentials)).State == KodiProbeState.Pong);
+    Check((await probe.ProbeAsync(Endpoint("https://example.test"))).State == KodiProbeState.Pong);
+    try { _ = new KodiBasicCredentials("user:other", "geheim"); throw new Exception("Doppelpunkt akzeptiert"); }
+    catch (ArgumentException) { }
+});
+
 await Test("Fremder HTTP-Dienst und falsche Antwort-ID werden abgelehnt", async () =>
 {
     using var wrong = new KodiJsonRpcProbe(handler: new FakeHandler((_, _) => Task.FromResult(Json("{\"jsonrpc\":\"2.0\",\"id\":123,\"result\":\"pong\"}"))));

@@ -53,5 +53,24 @@ Test("Abbruch wird respektiert", () =>
     try { AddonDependencyGraph.Analyze([Node("a")], false, cancellation.Token); throw new Exception("Abbruch ignoriert."); } catch (OperationCanceledException) { }
 });
 
+Test("Kodi Mindestversionen: numerisch und unterschiedliche Komponentenlänge", () =>
+{
+    Check(AddonMinimumVersion.Compare("2.2.10", "2.2.9") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("2.2.9", "2.3.0") == AddonMinimumVersionState.BelowMinimum);
+    Check(AddonMinimumVersion.Compare("1.01", "1.1") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("1.0", "1.0.0") == AddonMinimumVersionState.BelowMinimum);
+    Check(AddonMinimumVersion.Compare("1.0.0", "1.0") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("0.0", "0.00") == AddonMinimumVersionState.AtLeastMinimum);
+});
+
+Test("Nicht unterstützte Kodi-Versionsvarianten bleiben unbekannt", () =>
+{
+    foreach (var version in new string?[] { null, "", " 1.2", "1..2", ".1", "1.", "1.2~beta", "1:1.2", "1.0-1", "+1", "١.٢", "1234567890", string.Join('.', Enumerable.Repeat("1", 17)) })
+    {
+        Check(AddonMinimumVersion.Compare(version, "1.2") == AddonMinimumVersionState.Unknown);
+        Check(AddonMinimumVersion.Compare("1.2", version) == AddonMinimumVersionState.Unknown);
+    }
+});
+
 Console.WriteLine(failures == 0 ? "Alle Add-on-Graph-Tests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;

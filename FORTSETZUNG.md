@@ -1,5 +1,15 @@
 # Fortsetzung
 
+## Ergänzung: Authentifizierung, Kodi-Livetest und Sicherheitsprüfung (06.12.2026)
+
+Die manuelle Verbindung unterstützt optional HTTP Basic für eine einzelne Ping-Anfrage. Zugangsdaten werden nicht dauerhaft gespeichert, das Passwortfeld beim Testaufruf geleert; während der Anfrage liegen verwaltete Strings und Header temporär im Prozessspeicher. Die Oberfläche warnt, dass HTTP Zugangsdaten unverschlüsselt überträgt. Keine Discovery, dauerhaften Geräteprofile oder WebSocket-Integration.
+
+Echter lokaler Integrationstest mit der ausdrücklich freigegebenen portablen Kodi-21.3-Testinstallation: kurzzeitig Webserver mit zufälligen Testzugangsdaten auf 127.0.0.1 angesprochen; ohne Anmeldung und mit falschem Passwort Zugriff verweigert, mit Testdaten JSON-RPC-Pong erhalten. Kodi beendet, ursprüngliche guisettings.xml wiederhergestellt und deaktivierter Webserver überprüft. Andere Testdaten können durch den Kodi-Start geändert worden sein; produktive Kodi-Daten wurden nicht verändert.
+
+M5 vergleicht numerische Punkt-Mindestversionen bei eindeutigen IDs konservativ; andere Kodi-Versionsvarianten bleiben unbekannt. M6 enthält zusätzlich einen nicht in die Oberfläche integrierten Writer für ausdrücklich gewählte addon.xml-Dateien außerhalb userdata. Er sichert keine vollständige Installation, prüft Inhalte nicht auf Geheimnisse und garantiert keine atomare Reparse-Grenze. Backup/Restore bleiben für die Abnahme unvollständig.
+
+Serieller isolierter Release-Build und acht Testprogramme bestanden, 0 Warnungen/Fehler; fünf symbolische Linktests wurden übersprungen. Eine begrenzte Security-Quellprüfung untersuchte insbesondere Netzwerk/Anmeldung und Backup, fand dort keinen aktuell erreichbaren bestätigten Befund; die nicht atomare Backup-Pfadprüfung bleibt vor Einbindung offen. Der Scan umfasst nicht vollständig alle Module und ist keine Sicherheits- oder Releaseabnahme. Scan-ID 652a3933-d710-4281-98ef-f82709f0e944. M1/M2 sowie vollständige Diagnose, Add-on-Prüfung, Backup/Restore, Fernsteuerung und Release bleiben offen.
+
 ## Ergänzung: Dateisystem, Diagnose, Add-ons und Manifest (06.12.2026)
 
 M2: Ein austauschbarer lesender Dateisystem-Provider wird zunächst in der Quellenanalyse verwendet; andere Analysatoren verwenden weiter System.IO. Testdoubles simulieren fehlende Dateien, verweigerten Zugriff und Reparse-Vorfahren. Das Add-on-Inventar prüft Vorfahren nun ebenfalls von der Wurzel abwärts. Reparse-Prüfungen bleiben nicht atomar.
