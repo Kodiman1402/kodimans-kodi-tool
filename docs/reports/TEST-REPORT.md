@@ -96,3 +96,13 @@ Befund und offener Fehlerfall: Die modale Ordnerauswahl (`OpenFolderDialog`) blo
 
 Nicht geprüft: Auslösen einer echten unbehandelten UI-Ausnahme im laufenden Prozess (nur durch Unit-Tests belegt), Screenreader-/Barrierefreiheitsprüfung, Journalausfall im laufenden Prozess. Die Kodi-Testinstallation `test-environment/Kodi` wurde in diesem Arbeitspaket nicht geöffnet; es wurden keine Kodi-Daten gelesen oder verändert. Release-Bewertung bleibt blockiert.
 
+## Ergänzung: WebSocket-Notifications als M3-Grundlage (06.12.2026)
+
+06.12.2026: Ein begrenzter Lesesaustausch für JSON-RPC-Notifications wurde ergänzt (`KodiWebSocketEndpoint`, `KodiNotificationParser`, `KodiNotification`, `KodiWebSocketNotificationClient`); es gibt weiterhin keine Discovery, keinen Verbindungsaufbau aus der Oberfläche und keine Geräteverwaltung im Betrieb. Gemessene Prüfungen: `dotnet build KodimansAllInOne.slnx -c Release` → 0 Warnungen, 0 Fehler; `dotnet test tests\Kodimans.UnitTests -c Release` → 171 Tests, 171 erfolgreich, 0 fehlgeschlagen (71 neue Tests); `dotnet test KodimansAllInOne.slnx -c Release` → 171 Unit- und 1 UI-Test erfolgreich; `scripts\test.ps1` → Exit 0, 184 PASS, 0 FAIL; `dotnet format KodimansAllInOne.slnx --verify-no-changes` → ohne Befund.
+
+Nachweisart: Alle neuen Tests laufen gegen echte TCP- und WebSocket-Sitzungen auf `127.0.0.1`. Der Helfer `LoopbackWebSocketServer` führt den HTTP-Upgrade-Handshake mit eigener `Sec-WebSocket-Accept`-Berechnung und stellt die serverseitige Sitzung über `WebSocket.CreateFromStream` bereit; damit werden Fragmentierung, mehrere Nachrichten, Binärframes, Größenüberschreitung, Schließen durch den Server, Basic-Kopfzeile, fehlende Kopfzeile, 401-Handshake, verweigerter Port und Zeitlimit geprüft. Es wurde kein echtes Kodi-Gerät kontaktiert.
+
+Befund: `System.Text.Json` beendet die Verarbeitung ungültiger UTF-8-Folgen in Feldnamen mit `InvalidOperationException` (`DecoderFallbackException`) statt mit `JsonException`; der erste Testlauf schlug dadurch fehl. Der Parser behandelt nun beide Fälle als Ablehnung, ohne Ausnahme nach außen. Zweiter Fehlgriff im Test selbst: ein als „nicht ASCII“ gedachter Methodenname enthielt nur ASCII-Zeichen; der Fall nutzt jetzt „Spieler.Ändern“.
+
+Nicht geprüft: Verhalten von Kodi 21.3 bei echten Notifications, Verhalten gegenüber Add-ons mit `params: null`, zusätzlichen Feldern oder Nicht-ASCII-Methodennamen, Wiederaufbau nach Verbindungsabbruch, Gleichzeitigkeit mehrerer Sitzungen. Die Kodi-Testinstallation wurde nicht geöffnet; es wurden keine Kodi-Daten berührt. M3 bleibt offen, Release-Bewertung bleibt blockiert.
+
