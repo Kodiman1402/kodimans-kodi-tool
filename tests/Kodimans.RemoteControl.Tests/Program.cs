@@ -147,6 +147,51 @@ await Test("Zugangsdaten gelten nur für den jeweils übergebenen Aufruf", async
     Check(fake.AuthorizationFlags.Count == 3 && fake.AuthorizationFlags.All(x => !x));
 });
 
+await Test("Playback: kein aktiver Player ist kein Verbindungsfehler", async () => {
+    KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
+    var fake = new PlaybackHandler((method, _, _) => method == "Player.GetActivePlayers" ? "[]" : throw new Exception("Unerwartete Methode"));
+    using var client = new KodiPlaybackStatusClient(endpoint!, handler: fake);
+    var result = await client.ReadAsync();
+    Check(result.State == KodiPlaybackState.NoActivePlayers && result.Players.Count == 0 && fake.Calls == 1);
+});
+
+await Test("Playback: mehrere aktive Player mit typisierten Zeitwerten", async () => {
+    KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
+    var fake = new PlaybackHandler((method, root, _) => method switch {
+        "Player.GetActivePlayers" => "[{\"playerid\":0,\"type\":\"audio\"},{\"playerid\":1,\"type\":\"video\"}]",
+        "Player.GetProperties" => root.GetProperty("params").GetProperty("playerid").GetInt32() switch {
+            0 => "{\"speed\":1,\"percentage\":25.5,\"time\":{\"hours\":0,\"minutes\":1,\"seconds\":2,\"milliseconds\":3},\"totaltime\":{\"hours\":0,\"minutes\":4,\"seconds\":0,\"milliseconds\":0},\"url\":\"secret\"}",
+            1 => "{\"speed\":0,\"percentage\":50,\"time\":{\"hours\":0,\"minutes\":3,\"seconds\":0,\"milliseconds\":0},\"totaltime\":{\"hours\":0,\"minutes\":6,\"seconds\":0,\"milliseconds\":0}}",
+            _ => throw new Exception("Nicht angeforderter Player") },
+        _ => throw new Exception("Unerwartete Methode") });
+    using var client = new KodiPlaybackStatusClient(endpoint!, handler: fake);
+    var result = await client.ReadAsync();
+    Check(result.State == KodiPlaybackState.Available && result.Players.Count == 2 && fake.Calls == 3);
+    Check(result.Players[0].Kind == KodiPlaybackKind.Audio && result.Players[0].Position == TimeSpan.FromMilliseconds(62003));
+    Check(result.Players[1].Kind == KodiPlaybackKind.Video && result.Players[1].Speed == 0);
+    Check(!result.ToString()!.Contains("secret", StringComparison.Ordinal));
+});
+
+await Test("Playback: fehlerhafte Detailwerte und Fehler bleiben unvollständig", async () => {
+    KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
+    var fake = new PlaybackHandler((method, _, _) => method == "Player.GetActivePlayers" ? "[{\"playerid\":0,\"type\":\"video\"}]" :
+        "{\"speed\":999,\"percentage\":101,\"time\":{\"hours\":0,\"minutes\":99,\"seconds\":0,\"milliseconds\":0}}" );
+    using var client = new KodiPlaybackStatusClient(endpoint!, handler: fake);
+    var result = await client.ReadAsync();
+    Check(result.State == KodiPlaybackState.Partial && result.Players.Single().Speed is null && result.Players.Single().Position is null);
+});
+
+await Test("Playback: fehlerhafte ID, Authentifizierung und Abbruch bleiben getrennt", async () => {
+    KodiHttpEndpoint.TryCreate("http://localhost", out var endpoint);
+    using var wrong = new KodiPlaybackStatusClient(endpoint!, handler: new PlaybackHandler((_, _, _) => "[]") { WrongId = true });
+    Check((await wrong.ReadAsync()).State == KodiPlaybackState.Unavailable);
+    using var auth = new KodiPlaybackStatusClient(endpoint!, handler: new PlaybackHandler((_, _, _) => "[]") { Unauthorized = true });
+    Check((await auth.ReadAsync()).State == KodiPlaybackState.AuthenticationRequired);
+    using var cts = new CancellationTokenSource(); cts.Cancel();
+    try { await auth.ReadAsync(cancellationToken: cts.Token); throw new Exception("Abbruch ignoriert"); }
+    catch (OperationCanceledException) { }
+});
+
 Console.WriteLine(failures == 0 ? "Alle Fernbedienungskern-Tests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 
@@ -186,5 +231,23 @@ sealed class RpcHandler : HttpMessageHandler
         else if (method == "Input.Up") { Actions++; result = BadActionResult ? "null" : "\"OK\""; }
         else throw new Exception("Nicht erlaubte Methode.");
         return new(HttpStatusCode.OK) { Content = new StringContent($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{result}}}", Encoding.UTF8, "application/json") };
+    }
+}
+
+sealed class PlaybackHandler(Func<string, JsonElement, CancellationToken, string> result) : HttpMessageHandler
+{
+    public int Calls { get; private set; }
+    public bool WrongId { get; init; }
+    public bool Unauthorized { get; init; }
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        Calls++;
+        if (Unauthorized) return new(HttpStatusCode.Unauthorized);
+        using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+        var root = doc.RootElement;
+        var id = root.GetProperty("id").GetInt64() + (WrongId ? 1 : 0);
+        var method = root.GetProperty("method").GetString()!;
+        var json = result(method, root, token);
+        return new(HttpStatusCode.OK) { Content = new StringContent($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{json}}}", Encoding.UTF8, "application/json") };
     }
 }

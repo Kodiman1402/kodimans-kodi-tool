@@ -518,6 +518,127 @@ tests.Add(("Navigation fordert Passwort für jeden Aufruf erneut an", () => {
     if (failure is not null) throw failure;
     return Task.CompletedTask;
 }));
+tests.Add(("Geräteprofile speichern, laden und entfernen nur explizit", async () => {
+    var storage = new ProfileStorage();
+    var vm = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage) { Address = "http://localhost:8080", ProfileName = "Testgerät", UserName = "SYNTHETIC_USER", UseAuthentication = true };
+    Check(storage.Loads == 0 && storage.Saves == 0, "Profilzugriff beim Start");
+    vm.SaveProfileCommand.Execute(null); await Until(() => vm.CanEdit);
+    Check(storage.Saves == 1 && storage.Items.Count == 1 && storage.Items[0].Name == "Testgerät" && !storage.Items[0].Endpoint.Contains("SYNTHETIC_USER"), "Profil falsch gespeichert");
+    var restarted = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage);
+    Check(restarted.Profiles.Count == 0 && !restarted.DiscoverCommand.CanExecute(null), "Profil oder Verbindung automatisch geladen");
+    restarted.LoadProfilesCommand.Execute(null); await Until(() => restarted.CanEdit);
+    Check(restarted.Profiles.Count == 1 && restarted.Address == "", "Laden verband oder übernahm automatisch");
+    restarted.SelectedProfile = restarted.Profiles[0];
+    restarted.UseProfileCommand.Execute(null);
+    Check(restarted.Address == "http://localhost:8080/jsonrpc" && !restarted.DiscoverCommand.CanExecute(null), "Profilwahl führte zur Verbindung");
+    restarted.DeleteProfileCommand.Execute(null); await Until(() => restarted.CanEdit);
+    Check(storage.Items.Count == 0 && storage.Saves == 2, "Profilentfernung fehlgeschlagen");
+}));
+tests.Add(("Gerätewechsel verwirft Fähigkeiten und Zugangsdaten", () => {
+    Exception? failure = null;
+    var thread = new Thread(() => {
+        try {
+            var storage = new ProfileStorage();
+            storage.Items.Add(new KodiDeviceProfile(Guid.NewGuid(), "Anderes Gerät", "http://localhost:8081/jsonrpc"));
+            var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+            var vm = new NetworkViewModel(probe, new NavigationService(), storage) { Address = "http://localhost:8080" };
+            vm.TestCommand.Execute(null); vm.DiscoverCommand.Execute(null);
+            Check(vm.UpCommand.CanExecute(null), "Testfähigkeit fehlt");
+            vm.LoadProfilesCommand.Execute(null); vm.SelectedProfile = vm.Profiles[0];
+            vm.UserName = "SYNTHETIC_USER"; vm.UseAuthentication = true;
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            vm.UseProfileCommand.Execute(box);
+            Check(box.Password == "" && vm.UserName == "" && !vm.UseAuthentication && !vm.UpCommand.CanExecute(null) && !vm.DiscoverCommand.CanExecute(null), "Gerätewechsel behielt Freigaben oder Zugangsdaten");
+        } catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}));
+tests.Add(("Ungültiges Profil und Speicherfehler geben keine Geheimnisse aus", async () => {
+    var storage = new ProfileStorage();
+    var vm = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage) { Address = "http://user:secret@localhost/", ProfileName = "Test" };
+    vm.SaveProfileCommand.Execute(null); await Until(() => vm.CanEdit);
+    Check(storage.Saves == 0 && !vm.Status.Contains("secret"), "Ungültiger Endpunkt gespeichert");
+    storage.Fail = true;
+    vm.LoadProfilesCommand.Execute(null); await Until(() => vm.CanEdit);
+    Check(vm.Status.Contains("nicht geladen") && !vm.Status.Contains("SYNTHETIC_SECRET"), "Speicherfehler zeigt Details");
+}));
+tests.Add(("Wiedergabeabfrage benötigt Ping und verwirft den Status beim Gerätewechsel", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var playback = new PlaybackService { Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available,
+        [new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 0, 25.5, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(40))])) };
+    var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
+    Check(!vm.PlaybackCommand.CanExecute(null) && playback.Calls == 0, "Wiedergabe vor Ping freigegeben");
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackCommand.CanExecute(null) && playback.Calls == 0, "Automatische Wiedergabeabfrage");
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackStatus.Contains("Video") && vm.PlaybackStatus.Contains("pausiert") && playback.Calls == 1, "Wiedergabestatus fehlt");
+    vm.Address = "http://localhost:8081";
+    Check(!vm.PlaybackCommand.CanExecute(null) && !vm.PlaybackStatus.Contains("Video"), "Veralteter Wiedergabestatus");
+}));
+tests.Add(("Wiedergabeabfrage unterscheidet leere, teilweise und fehlgeschlagene Ergebnisse", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var playback = new PlaybackService();
+    var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    playback.Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackStatus.Contains("Kein aktiver Player"), "Leere Playerliste falsch behandelt");
+    playback.Run = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Partial, [new KodiPlaybackPlayer(0, KodiPlaybackKind.Audio, null, null, null, null)]));
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackStatus.Contains("teilweise") && vm.PlaybackStatus.Contains("unbekannt"), "Teilstatus fehlt");
+    playback.Run = (_, _, _) => Task.FromException<KodiPlaybackStatus>(new IOException("SYNTHETIC_SECRET"));
+    vm.PlaybackCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackStatus.Contains("fehlgeschlagen") && !vm.PlaybackStatus.Contains("SYNTHETIC_SECRET"), "Fehlerinhalt ausgegeben");
+}));
+tests.Add(("Wiedergabeabbruch und verspätete Antwort übernehmen keinen alten Status", async () => {
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var playback = new PlaybackService();
+    var pending = new TaskCompletionSource<KodiPlaybackStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+    playback.Run = (_, _, _) => pending.Task;
+    var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.PlaybackCommand.Execute(null); vm.Address = "http://localhost:8081";
+    pending.SetResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
+    await Until(() => !vm.IsTesting);
+    Check(!vm.PlaybackStatus.Contains("Kein aktiver Player") && !vm.PlaybackCommand.CanExecute(null), "Alte Antwort übernommen");
+}));
+tests.Add(("Wiedergabe nutzt einmalige Zugangsdaten und leert das Passwortfeld", () => {
+    Exception? failure = null;
+    var thread = new Thread(() => {
+        try {
+            var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+            var playback = new PlaybackService { Run = (_, credentials, _) => {
+                Check(credentials?.UserName == "user", "Zugangsdaten fehlen");
+                return Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
+            } };
+            var vm = new NetworkViewModel(probe, playback: playback) { Address = "https://example.test", UserName = "user", UseAuthentication = true };
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            vm.TestCommand.Execute(box);
+            box.Password = "SYNTHETIC_SECRET";
+            vm.PlaybackCommand.Execute(box);
+            Check(box.Password == "" && playback.Calls == 1 && !vm.PlaybackStatus.Contains("SYNTHETIC_SECRET"), "Passwort falsch behandelt");
+        } catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}));
+tests.Add(("Wiedergabeabfrage kann abgebrochen werden", async () => {
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+    var playback = new PlaybackService { Run = async (_, _, token) => {
+        started.SetResult(); await Task.Delay(Timeout.Infinite, token);
+        throw new InvalidOperationException();
+    } };
+    var vm = new NetworkViewModel(probe, playback: playback) { Address = "http://localhost:8080" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    vm.PlaybackCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.CancelCommand.CanExecute(null) && !vm.PlaybackCommand.CanExecute(null), "Abbruch oder Sperre fehlt");
+    vm.CancelCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.PlaybackStatus.Contains("abgebrochen"), "Abbruch nicht angezeigt");
+}));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -526,6 +647,27 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine(failed == 0 ? "Alle App-Diensttests bestanden." : $"{failed} App-Diensttest(s) fehlgeschlagen.");
 return failed == 0 ? 0 : 1;
+
+sealed class ProfileStorage : IKodiProfileStorage
+{
+    public List<KodiDeviceProfile> Items { get; set; } = new();
+    public int Loads { get; private set; }
+    public int Saves { get; private set; }
+    public bool Fail { get; set; }
+    public Task<IReadOnlyList<KodiDeviceProfile>> LoadAsync(CancellationToken token)
+    {
+        Loads++;
+        if (Fail) throw new IOException("SYNTHETIC_SECRET");
+        return Task.FromResult<IReadOnlyList<KodiDeviceProfile>>(Items.ToArray());
+    }
+    public Task SaveAsync(IReadOnlyList<KodiDeviceProfile> profiles, CancellationToken token)
+    {
+        Saves++;
+        if (Fail) throw new IOException("SYNTHETIC_SECRET");
+        Items = profiles.ToList();
+        return Task.CompletedTask;
+    }
+}
 
 sealed class Detector : ILocalKodiDetector
 {
@@ -590,5 +732,13 @@ sealed class NavigationService : IKodiNavigationService
     public Task<KodiNavigationState> NavigateAsync(KodiHttpEndpoint endpoint, KodiNavigationCapabilities capabilities,
         KodiNavigationAction action, KodiBasicCredentials? credentials, CancellationToken token)
     { Sends++; ActionHadCredentials = credentials is not null; return Task.FromResult(Result); }
+}
+
+sealed class PlaybackService : IKodiPlaybackService
+{
+    public int Calls { get; private set; }
+    public Func<KodiHttpEndpoint, KodiBasicCredentials?, CancellationToken, Task<KodiPlaybackStatus>> Run { get; set; } = (_, _, _) => throw new InvalidOperationException();
+    public Task<KodiPlaybackStatus> ReadAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token)
+    { Calls++; return Run(endpoint, credentials, token); }
 }
 

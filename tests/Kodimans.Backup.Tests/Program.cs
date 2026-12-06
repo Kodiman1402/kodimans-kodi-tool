@@ -116,6 +116,32 @@ Test("Archivprüfung begrenzt Manifest, weist mehrdeutiges JSON ab und respektie
     try { verifier.VerifyAsync(ambiguous, cancellation.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
     catch (OperationCanceledException) { }
 });
+Test("Restore-Vorschau aggregiert nur übergebene Kategorien und Beobachtungen", () => {
+    var preview = RestorePreview.Create(new[] {
+        new RestorePreviewItem(RestorePreviewCategory.Profile, 7, RestoreCollisionObservation.CollisionObserved),
+        new RestorePreviewItem(RestorePreviewCategory.Profile, 0, RestoreCollisionObservation.Unknown),
+        new RestorePreviewItem(RestorePreviewCategory.AddonFiles, 4, RestoreCollisionObservation.NoCollisionObserved)
+    }, RestoreCompatibilityObservation.IncompatibleObserved, RestoreIntegrityObservation.HashMismatchObserved);
+    Check(preview.EntryCount == 3 && preview.TotalBytes == 11);
+    Check(preview.Compatibility == RestoreCompatibilityObservation.IncompatibleObserved && preview.Integrity == RestoreIntegrityObservation.HashMismatchObserved);
+    var profile = preview.Categories.Single(x => x.Category == RestorePreviewCategory.Profile);
+    Check(profile.EntryCount == 2 && profile.TotalBytes == 7 && profile.CollisionsObserved == 1 && profile.CollisionsUnknown == 1);
+    Check(preview.Categories.Single(x => x.Category == RestorePreviewCategory.AddonFiles).NoCollisionsObserved == 1);
+});
+Test("Restore-Vorschau bleibt bei fehlender Evidenz unbekannt", () => {
+    var preview = RestorePreview.Create(new[] { new RestorePreviewItem(RestorePreviewCategory.Unknown, 0, RestoreCollisionObservation.Unknown) });
+    Check(preview.Compatibility == RestoreCompatibilityObservation.Unknown && preview.Integrity == RestoreIntegrityObservation.Unknown);
+    Check(preview.Categories.Single().CollisionsUnknown == 1);
+});
+Test("Restore-Vorschau lehnt ungültige und übergroße Angaben ab", () => {
+    void Reject(Action action) { try { action(); throw new InvalidOperationException("Eingabe nicht abgelehnt."); } catch (ArgumentException) { } }
+    Reject(() => RestorePreview.Create(Array.Empty<RestorePreviewItem>()));
+    Reject(() => RestorePreview.Create(new[] { new RestorePreviewItem((RestorePreviewCategory)99, 1, RestoreCollisionObservation.Unknown) }));
+    Reject(() => RestorePreview.Create(new[] { new RestorePreviewItem(RestorePreviewCategory.Profile, -1, RestoreCollisionObservation.Unknown) }));
+    Reject(() => RestorePreview.Create(new[] { new RestorePreviewItem(RestorePreviewCategory.Profile, 1, (RestoreCollisionObservation)99) }));
+    Reject(() => RestorePreview.Create(new[] { new RestorePreviewItem(RestorePreviewCategory.Profile, 1, RestoreCollisionObservation.Unknown) }, (RestoreCompatibilityObservation)99));
+    Reject(() => RestorePreview.Create(Enumerable.Range(0, 11).Select(_ => new RestorePreviewItem(RestorePreviewCategory.Profile, RestorePreview.MaximumEntryBytes, RestoreCollisionObservation.Unknown)).ToArray()));
+});
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 

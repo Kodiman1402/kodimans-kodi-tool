@@ -2,6 +2,8 @@
 
 ## Unveröffentlicht
 
+- Lokale Geräteprofile, explizite lesende Wiedergabestatus-Abfrage und rein informative Restore-Vorschau ergänzt; Kodi-Test ohne aktiven Player durchgeführt.
+
 - Eingeschränkte Backup-Archive lesend verifizieren, lokale Fehlerausgaben bereinigen und festen Kodi-Navigationstransport mit Berechtigungsprüfung ergänzen; Input.Up gegen Kodi 21.3 getestet.
 
 - Einmalige HTTP-Basic-Anmeldung für manuellen Ping, konservativen Mindestversionsvergleich und eingeschränkten Add-on-Manifest-Backup-Writer ergänzt; echte lokale Kodi-Verbindung getestet.

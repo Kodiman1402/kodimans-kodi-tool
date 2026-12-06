@@ -5,7 +5,7 @@ $solution = Join-Path $PSScriptRoot '..\KodimansAllInOne.sln'
 $testArtifacts = Join-Path $PSScriptRoot '..\artifacts\test-run'
 dotnet build $solution --configuration Release --artifacts-path $testArtifacts -m:1
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-foreach ($testProject in @('Kodimans.LocalAccess.Tests', 'Kodimans.Theme.Tests', 'Kodimans.App.Tests', 'Kodimans.Diagnostics.Tests', 'Kodimans.Network.Tests', 'Kodimans.Health.Tests', 'Kodimans.Addons.Tests', 'Kodimans.Backup.Tests', 'Kodimans.RemoteControl.Tests')) {
+foreach ($testProject in @('Kodimans.LocalAccess.Tests', 'Kodimans.Theme.Tests', 'Kodimans.App.Tests', 'Kodimans.Diagnostics.Tests', 'Kodimans.Network.Tests', 'Kodimans.Health.Tests', 'Kodimans.Addons.Tests', 'Kodimans.Backup.Tests', 'Kodimans.RemoteControl.Tests', 'Kodimans.DeviceProfiles.Tests')) {
     $project = Join-Path $PSScriptRoot "..\tests\$testProject\$testProject.csproj"
     dotnet run --project $project --configuration Release --artifacts-path $testArtifacts --no-build
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

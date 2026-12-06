@@ -1,5 +1,15 @@
 # Fortsetzung
 
+## Ergänzung: Geräteprofile, Wiedergabestatus und Restore-Vorschau (06.12.2026)
+
+Die Netzwerkseite kann Geräteprofile ausdrücklich speichern, laden, übernehmen und entfernen. Gespeichert werden ID, Name und validierte HTTP(S)-Adresse, keine gesonderten Zugangsdaten. Ein Profilwechsel leert das Passwortfeld und verwirft Verbindungs- und Fähigkeitsnachweise; es erfolgt keine automatische Verbindung. Der Speicher ist begrenzt und verwendet eine temporäre Datei; Reparse-Prüfungen sind nicht atomar, mehrere parallel schreibende Instanzen nicht koordiniert.
+
+Die Wiedergabeabfrage ist explizit und lesend; sie unterscheidet keine aktiven Player von Fehlern und zeigt nur begrenzte Typ-, Zeit- und Fortschrittswerte, keine Titel oder Pfade. Kein Polling oder Playback-Steuerung. Ein echter Kodi-21.3-Test bestätigte den Zustand ohne aktiven Player; ein aktiver Player und die UI Ende zu Ende mit Kodi wurden noch nicht geprüft. Kodi beendet, ursprüngliche Testeinstellungen wiederhergestellt und Webserver deaktiviert.
+
+Die Restore-Vorschau aggregiert ausschließlich übergebene Metadaten ohne Dateizugriff. Sie ist nicht an Archiv-Snapshot oder Ziel gebunden, prüft keine Authentizität und autorisiert keine Wiederherstellung. Für Restore fehlen insbesondere gegen Verzeichnisaustausch abgesicherte handlegebundene Zugriffe, sichere Snapshot-Bindung, Konsistenzprüfung laufender Datenbanken, Staging, Rollback/Crash-Recovery und Sicherheitsabnahme.
+
+Der erste vollständige Build scheiterte an einem Compilerfehler in einem neuen Geräteprofiltest; nach Korrektur bestanden isolierter Release-Build und zehn Testprogramme mit 0 Warnungen/Fehlern. Fünf symbolische Linktests wurden übersprungen. Die Geräte- und Statusseite wurde im Ausgangszustand visuell geprüft; Speicherung und Statusablauf wurden automatisiert mit Testdoubles, nicht interaktiv gegen Kodi geprüft. Alle M1–M8 bleiben unvollständig; kein Release.
+
 ## Ergänzung: Archivprüfung und Navigation (06.12.2026)
 
 Der eingeschränkte Add-on-Backup-Prüfer liest explizit geöffnete Archive ohne Extraktion, begrenzt Eingabe und Erweiterung und prüft Manifest, Dateinamen, Duplikate, zusätzliche Einträge, Größen und SHA-256 der Inhalte. Er belegt weder Authentizität noch eine sichere Wiederherstellung; der Aufrufer muss einen sicher geöffneten, stabilen Stream bereitstellen. Vollständiges Backup/Restore fehlt.

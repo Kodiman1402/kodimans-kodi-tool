@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Collections.ObjectModel;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Controls;
@@ -6,6 +8,29 @@ using Kodimans.Core.Networking;
 using Kodimans.Core.RemoteControl;
 
 namespace Kodimans.App;
+
+public interface IKodiProfileStorage
+{
+    Task<IReadOnlyList<KodiDeviceProfile>> LoadAsync(CancellationToken token);
+    Task SaveAsync(IReadOnlyList<KodiDeviceProfile> profiles, CancellationToken token);
+}
+
+internal sealed class KodiProfileStorage : IKodiProfileStorage
+{
+    private readonly string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kodimans All In One Tool");
+    public async Task<IReadOnlyList<KodiDeviceProfile>> LoadAsync(CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (!Directory.Exists(directory)) return Array.Empty<KodiDeviceProfile>();
+        return await new KodiDeviceProfileStore(Path.Combine(directory, "devices.json")).LoadAsync(token);
+    }
+    public async Task SaveAsync(IReadOnlyList<KodiDeviceProfile> profiles, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(directory);
+        await new KodiDeviceProfileStore(Path.Combine(directory, "devices.json")).SaveAsync(profiles, token);
+    }
+}
 
 public interface IKodiConnectionProbe
 {
@@ -43,14 +68,35 @@ internal sealed class KodiNavigationService : IKodiNavigationService
     }
 }
 
+public interface IKodiPlaybackService
+{
+    Task<KodiPlaybackStatus> ReadAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token);
+}
+
+internal sealed class KodiPlaybackService : IKodiPlaybackService
+{
+    public async Task<KodiPlaybackStatus> ReadAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token)
+    {
+        using var client = new KodiPlaybackStatusClient(endpoint);
+        return await client.ReadAsync(credentials, token);
+    }
+}
+
 /// <summary>Manual, ephemeral connection test; credentials are not persisted.</summary>
 public sealed class NetworkViewModel : INotifyPropertyChanged
 {
     private readonly IKodiConnectionProbe _probe;
     private readonly IKodiNavigationService _navigation;
+    private readonly IKodiPlaybackService _playback;
+    private readonly IKodiProfileStorage _profileStorage;
+    private readonly ObservableCollection<KodiDeviceProfile> _profiles = new();
+    private KodiDeviceProfile? _selectedProfile;
+    private string _profileName = "";
+    private bool _profileBusy;
     private CancellationTokenSource? _cancellation;
     private string _address = "";
     private string _status = "Noch nicht geprüft.";
+    private string _playbackStatus = "Wiedergabe noch nicht abgefragt.";
     private string _userName = "";
     private bool _useAuthentication;
     private bool _isTesting;
@@ -59,13 +105,21 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private KodiNavigationDiscovery? _discovery;
     private int _revision;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
-        TestCommand = new Command(async parameter => await TestAsync(parameter), () => !IsTesting);
+        _playback = playback ?? new KodiPlaybackService();
+        _profileStorage = profileStorage ?? new KodiProfileStorage();
+        Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
+        LoadProfilesCommand = new Command(async _ => await LoadProfilesAsync(), () => CanEdit);
+        SaveProfileCommand = new Command(async _ => await SaveProfileAsync(), () => CanEdit);
+        UseProfileCommand = new Command(UseProfile, () => CanEdit && SelectedProfile is not null);
+        DeleteProfileCommand = new Command(async _ => await DeleteProfileAsync(), () => CanEdit && SelectedProfile is not null);
+        TestCommand = new Command(async parameter => await TestAsync(parameter), () => CanEdit);
         CancelCommand = new Command(_ => Cancel(), () => IsTesting && _cancellation is { IsCancellationRequested: false });
-        DiscoverCommand = new Command(async parameter => await DiscoverAsync(parameter), () => !IsTesting && _connected);
+        DiscoverCommand = new Command(async parameter => await DiscoverAsync(parameter), () => CanEdit && _connected);
+        PlaybackCommand = new Command(async parameter => await ReadPlaybackAsync(parameter), () => CanEdit && _connected);
         UpCommand = NavigationCommand(KodiNavigationAction.Up);
         DownCommand = NavigationCommand(KodiNavigationAction.Down);
         LeftCommand = NavigationCommand(KodiNavigationAction.Left);
@@ -78,8 +132,16 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
     public ICommand TestCommand { get; }
+    public ICommand LoadProfilesCommand { get; }
+    public ICommand SaveProfileCommand { get; }
+    public ICommand UseProfileCommand { get; }
+    public ICommand DeleteProfileCommand { get; }
+    public ReadOnlyObservableCollection<KodiDeviceProfile> Profiles { get; }
+    public KodiDeviceProfile? SelectedProfile { get => _selectedProfile; set { _selectedProfile = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
+    public string ProfileName { get => _profileName; set { _profileName = value ?? ""; Changed(); } }
     public ICommand CancelCommand { get; }
     public ICommand DiscoverCommand { get; }
+    public ICommand PlaybackCommand { get; }
     public ICommand UpCommand { get; }
     public ICommand DownCommand { get; }
     public ICommand LeftCommand { get; }
@@ -101,15 +163,89 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         }
     }
     public string Status { get => _status; private set { _status = value; Changed(); } }
+    public string PlaybackStatus { get => _playbackStatus; private set { _playbackStatus = value; Changed(); } }
     public bool UseAuthentication { get => _useAuthentication; set { if (_useAuthentication == value) return; _useAuthentication = value; InvalidateConnection("Anmeldung geändert. Bitte Verbindungstest starten."); Changed(); } }
     public string UserName { get => _userName; set { value ??= ""; if (_userName == value) return; _userName = value; InvalidateConnection("Anmeldung geändert. Bitte Verbindungstest starten."); Changed(); } }
     public bool IsTesting { get => _isTesting; private set { _isTesting = value; Changed(); Changed(nameof(CanEdit)); CommandManager.InvalidateRequerySuggested(); } }
-    public bool CanEdit => !IsTesting;
+    public bool CanEdit => !IsTesting && !_profileBusy;
+
+    private void SetProfileBusy(bool busy)
+    {
+        _profileBusy = busy;
+        Changed(nameof(CanEdit));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void ReplaceProfiles(IReadOnlyList<KodiDeviceProfile> profiles)
+    {
+        _profiles.Clear();
+        foreach (var profile in profiles) _profiles.Add(profile);
+        SelectedProfile = null;
+    }
+
+    private async Task LoadProfilesAsync()
+    {
+        if (!CanEdit) return;
+        SetProfileBusy(true);
+        try { var profiles = await _profileStorage.LoadAsync(CancellationToken.None); ReplaceProfiles(profiles); Status = $"Geräteprofile geladen: {profiles.Count}."; }
+        catch (Exception) { Status = "Geräteprofile konnten nicht geladen werden. Datei oder Zugriff prüfen."; }
+        finally { SetProfileBusy(false); }
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (!CanEdit) return;
+        if (string.IsNullOrWhiteSpace(ProfileName) || ProfileName.Length > 128 || ProfileName.Any(char.IsControl) ||
+            !KodiHttpEndpoint.TryCreate(Address, out var endpoint) || endpoint is null)
+        { Status = "Profil benötigt einen gültigen Namen und eine HTTP(S)-Adresse ohne Zugangsdaten."; return; }
+        SetProfileBusy(true);
+        try
+        {
+            var profiles = (await _profileStorage.LoadAsync(CancellationToken.None)).ToList();
+            profiles.Add(new KodiDeviceProfile(Guid.NewGuid(), ProfileName, endpoint.JsonRpcUri.AbsoluteUri));
+            await _profileStorage.SaveAsync(profiles, CancellationToken.None);
+            ReplaceProfiles(profiles);
+            Status = "Geräteprofil gespeichert; Zugangsdaten werden nicht gespeichert.";
+        }
+        catch (Exception) { Status = "Geräteprofil konnte nicht gespeichert werden. Datei oder Zugriff prüfen."; }
+        finally { SetProfileBusy(false); }
+    }
+
+    private async Task DeleteProfileAsync()
+    {
+        if (!CanEdit || SelectedProfile is null) return;
+        var id = SelectedProfile.Id;
+        SetProfileBusy(true);
+        try
+        {
+            var profiles = (await _profileStorage.LoadAsync(CancellationToken.None)).ToList();
+            if (profiles.RemoveAll(p => p.Id == id) == 0) { ReplaceProfiles(profiles); Status = "Geräteprofil wurde nicht gefunden."; return; }
+            await _profileStorage.SaveAsync(profiles, CancellationToken.None);
+            ReplaceProfiles(profiles);
+            Status = "Geräteprofil entfernt. Kodi-Daten wurden nicht verändert.";
+        }
+        catch (Exception) { Status = "Geräteprofil konnte nicht entfernt werden. Datei oder Zugriff prüfen."; }
+        finally { SetProfileBusy(false); }
+    }
+
+    private void UseProfile(object? parameter)
+    {
+        if (!CanEdit || SelectedProfile is null) return;
+        (parameter as PasswordBox)?.Clear();
+        var profile = SelectedProfile;
+        InvalidateConnection("Geräteprofil gewählt. Bitte Verbindungstest starten.");
+        Address = profile.Endpoint;
+        UserName = "";
+        UseAuthentication = false;
+        ProfileName = profile.Name;
+        Status = "Geräteprofil gewählt. Bitte Verbindungstest starten.";
+    }
 
     private async Task TestAsync(object? parameter)
     {
         if (IsTesting) return;
         _connected = false; _discovery = null; CommandManager.InvalidateRequerySuggested();
+        PlaybackStatus = "Wiedergabe noch nicht abgefragt.";
         if (!TryRequest(parameter, out var endpoint, out var credentials)) return;
         using var cancellation = new CancellationTokenSource();
         _cancellation = cancellation;
@@ -143,7 +279,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private Command NavigationCommand(KodiNavigationAction action) =>
         new(async parameter => await NavigateAsync(action, parameter), () => CanNavigate(action));
 
-    private bool CanNavigate(KodiNavigationAction action) => !IsTesting && _connected &&
+    private bool CanNavigate(KodiNavigationAction action) => CanEdit && _connected &&
         _discovery is { Permission: KodiNavigationPermission.Granted } discovery &&
         discovery.Methods.TryGetValue(action, out var state) && state == KodiNavigationMethodState.Described;
 
@@ -152,6 +288,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _revision++;
         _connected = false;
         _discovery = null;
+        PlaybackStatus = "Wiedergabe noch nicht abgefragt.";
         _cancellation?.Cancel();
         Status = _navigationInProgress ? status + " Das Ergebnis des laufenden Navigationsbefehls ist ungewiss." : status;
         CommandManager.InvalidateRequerySuggested();
@@ -190,6 +327,45 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { if (revision == _revision) Status = "Fähigkeitsprüfung abgebrochen."; }
         catch (Exception) { if (revision == _revision) Status = "Fähigkeitsprüfung fehlgeschlagen."; }
+        finally { _cancellation = null; IsTesting = false; }
+    }
+
+    private async Task ReadPlaybackAsync(object? parameter)
+    {
+        if (!CanEdit || !_connected) return;
+        PlaybackStatus = "Wiedergabe wird abgefragt …";
+        if (!TryRequest(parameter, out var endpoint, out var credentials))
+        { PlaybackStatus = "Wiedergabe konnte nicht abgefragt werden."; return; }
+        using var cancellation = new CancellationTokenSource(); _cancellation = cancellation;
+        int revision = _revision; IsTesting = true;
+        try
+        {
+            var result = await _playback.ReadAsync(endpoint!, credentials, cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (revision != _revision) return;
+            if (result.State == KodiPlaybackState.NoActivePlayers)
+                PlaybackStatus = "Kein aktiver Player zum Zeitpunkt der Abfrage.";
+            else if (result.State is KodiPlaybackState.Available or KodiPlaybackState.Partial)
+            {
+                var lines = new List<string> { result.State == KodiPlaybackState.Partial
+                    ? "Wiedergabe teilweise abgefragt; Angaben können fehlen." : "Wiedergabe zum Zeitpunkt der Abfrage:" };
+                foreach (var player in result.Players.Take(KodiPlaybackStatusClient.MaximumPlayers))
+                {
+                    var kind = player.Kind switch { KodiPlaybackKind.Audio => "Audio", KodiPlaybackKind.Video => "Video", KodiPlaybackKind.Picture => "Bilder", _ => "Unbekannt" };
+                    var speed = player.Speed is null ? "unbekannt" : player.Speed == 0 ? "pausiert" : $"Geschwindigkeit {player.Speed}";
+                    var progress = player.Percentage is null ? "unbekannt" : $"{player.Percentage.Value:0.##} %";
+                    lines.Add($"Player {player.Id} ({kind}): {speed}; Fortschritt {progress}; Zeit {player.Position?.ToString("c") ?? "unbekannt"} / {player.Duration?.ToString("c") ?? "unbekannt"}.");
+                }
+                PlaybackStatus = string.Join("\n", lines);
+            }
+            else PlaybackStatus = result.State == KodiPlaybackState.AuthenticationRequired
+                ? "Wiedergabe nicht verfügbar: Anmeldung erforderlich oder Zugriff verweigert."
+                : "Wiedergabe nicht verfügbar; Verbindung oder Antwort prüfen.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { if (revision == _revision) PlaybackStatus = "Wiedergabeabfrage abgebrochen."; }
+        catch (Exception)
+        { if (revision == _revision) PlaybackStatus = "Wiedergabeabfrage fehlgeschlagen."; }
         finally { _cancellation = null; IsTesting = false; }
     }
 

@@ -69,6 +69,17 @@
                 <TextBlock Text="{Binding PageTitle}" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding PageSubtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="15" Margin="0,8,0,25" TextWrapping="Wrap"/>
                 <StackPanel Visibility="{Binding IsNetwork, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="Geräteprofile" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Profile speichern Namen und Adresse lokal, keine Zugangsdaten. Ein Profil auswählen und ausdrücklich übernehmen; es wird nicht automatisch verbunden." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <ListBox ItemsSource="{Binding Network.Profiles}" SelectedItem="{Binding Network.SelectedProfile, Mode=TwoWay}" DisplayMemberPath="Name" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Gespeicherte Geräteprofile" MinHeight="54" MaxHeight="110" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
+                    <TextBlock Text="Profilname" Margin="0,6,0,4"/>
+                    <TextBox Text="{Binding Network.ProfileName, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Profilname" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
+                    <WrapPanel Margin="0,6,0,8">
+                        <Button Content="Profile laden" Command="{Binding Network.LoadProfilesCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Profil speichern" Command="{Binding Network.SaveProfileCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Profil übernehmen" Command="{Binding Network.UseProfileCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" Margin="0,0,6,6"/>
+                        <Button Content="Profil entfernen" Command="{Binding Network.DeleteProfileCommand}" Margin="0,0,6,6"/>
+                    </WrapPanel>
                     <TextBlock Text="HTTP(S)-Adresse" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <TextBlock Text="Zum Beispiel http://192.0.2.20:8080 – Zugangsdaten nicht in die Adresse eingeben. Der Test sendet einen JSON-RPC-Ping an genau diese Adresse." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
                     <TextBox Text="{Binding Network.Address, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.CanEdit}" AutomationProperties.Name="Kodi HTTP-Adresse" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
@@ -84,6 +95,8 @@
                     </WrapPanel>
                     <TextBlock Text="{Binding Network.Status}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.Status}" Margin="0,12,0,0" TextWrapping="Wrap"/>
                     <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Netzwerkaktion läuft" Visibility="{Binding Network.IsTesting, Converter={StaticResource BoolVisibility}}"/>
+                    <Button Content="Wiedergabe abfragen" Command="{Binding Network.PlaybackCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+                    <TextBlock Text="{Binding Network.PlaybackStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.PlaybackStatus}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                     <Button Content="Navigationsfähigkeiten prüfen" Command="{Binding Network.DiscoverCommand}" CommandParameter="{Binding ElementName=NetworkPassword}" HorizontalAlignment="Left" Margin="0,12,0,0"/>
                     <TextBlock Text="Navigation: Eine Methodenbeschreibung und Berechtigung belegen keinen sichtbaren Aktionserfolg. Vor jedem Befehl wird erneut geprüft." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,4"/>
                     <WrapPanel>
