@@ -424,3 +424,18 @@ Grenzen: Die Übernahme ist nicht atomar, meldet keinen Fehler und protokolliert
 
 Nächste Schritte: akustische Prüfung der Live-Region mit einer echten Sprachausgabe, interaktive Abnahme mit einem mDNS-fähigen Kodi, Anbindung von Treffern an `DeviceStore` und Geräteprofile sowie die verbleibenden M3-Punkte.
 
+
+## Veröffentlichung auf GitHub (07.12.2026)
+
+Ziel: Den Arbeitsstand in einem eigenen, privaten GitHub-Repository sichern. Bisher gab es kein Remote; das Projekt war ausschließlich lokal versioniert (36 Commits, `HEAD` = `7843f48`).
+
+Vorgehen: GitHub CLI 2.106.1 über `winget install --id GitHub.cli` installiert, Anmeldung per OAuth-Device-Flow über `gh auth login --web --clipboard` als Konto `Kodiman1402`. Das Token liegt im Windows-Anmeldeinformationsspeicher (keyring), Git-Protokoll `https`; Scopes `repo`, `read:org`, `gist`. Vor dem Upload `git gc --prune=now` ausgeführt: Der Objektspeicher enthielt verwaiste Blobs aus nie committeten `git add`-Läufen (45,2 MB, 4,6 MB, 4,0 MB), die in keiner der 36 Commits erreichbar waren. `size-pack` fiel dadurch von 58,88 MiB auf **705,06 KiB** (909 Objekte, 0 Garbage); die Historie und alle Commit-Hashes blieben unverändert.
+
+Ergebnis: `gh repo create kodimans-kodi-tool --private --source . --remote origin --push` legte `https://github.com/Kodiman1402/kodimans-kodi-tool` an, setzte `origin` (https) und lud `master` hoch; `branch 'master' set up to track 'origin/master'`.
+
+Beleg: `git ls-remote origin` → `7843f4847454baac3e5bb1b778ad99f25dc398e1 refs/heads/master` (= lokaler `HEAD`); lokal 36 Commits, auf `origin/master` 36; `git status -sb` → `## master...origin/master` ohne Abweichung; `gh repo view` meldet `visibility: PRIVATE`, `isEmpty: false`, Default-Branch `master`, `pushedAt: 2026-12-07T04:34:08Z`.
+
+Offener Befund: `gh api repos/Kodiman1402/kodimans-kodi-tool/commits/master` liefert `gh_author: null` bei `commit_email: 29462188+Kodiman1402@users.noreply.github.com` und `commit_name: Kodiman_Himself`. Die Commits sind also **keinem** GitHub-Konto zugeordnet, weil die lokale Commit-Adresse nicht mit dem Konto `Kodiman1402` verknüpft ist — auffällig ist außerdem die doppelte Top-Level-Domain `.de.de`. Nicht eigenmächtig geändert: eine Korrektur der Adresse allein ändert nur künftige Commits, eine nachträgliche Zuordnung der 36 vorhandenen Commits erfordert entweder das Hinzufügen der Adresse im GitHub-Konto oder ein Umschreiben der Historie (neue Hashes, Force-Push) — beides ist eine Entscheidung des Eigentümers.
+
+Grenzen: Das Repository ist privat und damit nicht öffentlich auffindbar; eine Lizenz ist im Projekt bisher nicht festgelegt und auf GitHub nicht hinterlegt. Eine CI-Prüfung (GitHub Actions) ist nicht eingerichtet; Build und Tests laufen weiterhin ausschließlich lokal. Die Sichtbarkeit lässt sich später mit `gh repo edit --visibility` ändern.
+
