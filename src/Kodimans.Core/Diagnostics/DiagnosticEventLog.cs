@@ -23,7 +23,11 @@ public enum DiagnosticEventCode
     NetworkSessionReconnectSucceeded,
     NetworkSessionReconnectFailed,
     NetworkSessionPingAnswered,
-    NetworkSessionPingEnded
+    NetworkSessionPingEnded,
+    KodiLogDiagnosticsStarted,
+    KodiLogDiagnosticsCompleted,
+    KodiLogDiagnosticsPartial,
+    KodiLogDiagnosticsFailed
 }
 
 public enum DiagnosticSeverity { Information, Warning, Error }
@@ -74,11 +78,14 @@ public sealed class DiagnosticEventLog
         DiagnosticEventCode.LocalScanCancelled or DiagnosticEventCode.NetworkSessionConnected or
         DiagnosticEventCode.NetworkSessionDisconnected or
         DiagnosticEventCode.NetworkSessionReconnectSucceeded or
-        DiagnosticEventCode.NetworkSessionPingAnswered => DiagnosticSeverity.Information,
+        DiagnosticEventCode.NetworkSessionPingAnswered or
+        DiagnosticEventCode.KodiLogDiagnosticsStarted or
+        DiagnosticEventCode.KodiLogDiagnosticsCompleted => DiagnosticSeverity.Information,
         DiagnosticEventCode.SettingsLoadFailed or DiagnosticEventCode.SettingsSaveFailed or
         DiagnosticEventCode.DiagnosticJournalFailed or DiagnosticEventCode.NetworkSessionConnectFailed or
         DiagnosticEventCode.NetworkSessionEnded or DiagnosticEventCode.NetworkSessionReconnectFailed or
-        DiagnosticEventCode.NetworkSessionPingEnded => DiagnosticSeverity.Warning,
+        DiagnosticEventCode.NetworkSessionPingEnded or DiagnosticEventCode.KodiLogDiagnosticsPartial or
+        DiagnosticEventCode.KodiLogDiagnosticsFailed => DiagnosticSeverity.Warning,
         DiagnosticEventCode.LocalScanFailed or DiagnosticEventCode.UnhandledUiException or
         DiagnosticEventCode.UnhandledTaskException or DiagnosticEventCode.UnhandledBackgroundException or
         DiagnosticEventCode.NetworkSessionProtocolFailure => DiagnosticSeverity.Error,

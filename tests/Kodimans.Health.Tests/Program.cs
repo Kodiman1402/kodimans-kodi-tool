@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Health;
 
 var failures = 0;
@@ -88,6 +91,183 @@ Test("Add-on-Graphbeobachtung bewahrt Teilstatus und Inventargrenzen", () =>
     Throws<ArgumentOutOfRangeException>(() => LocalObservationRules.AssessAddonGraph(new(LocalObservationCoverage.Complete, LocalObservationRules.MaximumGraphReferences, 1, 0, 0)));
     Throws<ArgumentOutOfRangeException>(() => LocalObservationRules.AssessAddonGraph(new(LocalObservationCoverage.Complete, 0, 0, 0, LocalObservationRules.MaximumGraphGroups + 1)));
 });
+
+var temporaryFiles = new List<string>();
+
+string LogLine(string level, string text = "Meldung") =>
+    $"2026-12-07 04:08:01.843 T:1234   {level} <general>: {text}\n";
+
+string WriteLogBytes(byte[] content)
+{
+    var path = Path.Combine(Path.GetTempPath(), $"kodimans-m4-{Guid.NewGuid():N}.log");
+    File.WriteAllBytes(path, content);
+    temporaryFiles.Add(path);
+    return path;
+}
+
+string WriteLog(string content) => WriteLogBytes(new UTF8Encoding(false).GetBytes(content));
+
+string Sha256Of(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+
+static bool ContainsNoText(Type type, int depth = 0)
+{
+    if (depth > 5) return true;
+    foreach (var property in type.GetProperties())
+    {
+        var propertyType = property.PropertyType;
+        if (propertyType == typeof(string) || propertyType == typeof(char[]) || propertyType == typeof(byte[]))
+            return false;
+        if (propertyType.IsGenericType)
+        {
+            foreach (var argument in propertyType.GetGenericArguments())
+                if (!ContainsNoText(argument, depth + 1)) return false;
+        }
+        else if (propertyType.IsClass && propertyType != typeof(object) && !ContainsNoText(propertyType, depth + 1))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+Test("Diagnose liest die Logdatei nur und lässt sie bytegenau unverändert", () =>
+{
+    var path = WriteLog(LogLine("info") + LogLine("error"));
+    var hashBefore = Sha256Of(path);
+    var stampBefore = File.GetLastWriteTimeUtc(path);
+
+    var result = KodiLogDiagnosticsReader.Read(path);
+
+    Check(result.Assessment.State == LogObservationState.Read);
+    Check(result.Assessment.LinesExamined == 2 && result.Assessment.RecognizedMarkers == 2);
+    Check(result.SkippedLines == 0 && !result.LimitReached && result.BytesExamined > 0);
+    Check(result.Assessment.Findings.Single() == new LogFinding(LogFindingCode.ErrorMarkers, 1));
+    Check(hashBefore == Sha256Of(path) && stampBefore == File.GetLastWriteTimeUtc(path));
+});
+
+Test("Nur Kodi-Prefixe werden erkannt, Fremdformat ergibt keinen Befund", () =>
+{
+    var path = WriteLog("ERROR something\n" +
+        "  at StackTrace\n" +
+        LogLine("warning", "Warnung") +
+        "2026-12-07 04:08:01.843 T:1234   verbose <general>: y\n" +
+        LogLine("debug"));
+
+    var result = KodiLogDiagnosticsReader.Read(path);
+
+    Check(result.Assessment.State == LogObservationState.Read);
+    Check(result.Assessment.LinesExamined == 5 && result.Assessment.RecognizedMarkers == 2);
+    Check(result.SkippedLines == 0);
+    Check(result.Assessment.Findings.Single() == new LogFinding(LogFindingCode.WarningMarkers, 1));
+});
+
+Test("Ungültiges UTF-8 und Binärinhalt ergeben einen Teilbefund ohne Ausnahme", () =>
+{
+    var content = new List<byte>();
+    content.AddRange(new UTF8Encoding(false).GetBytes(LogLine("info")));
+    content.AddRange(new byte[] { 0xFF, 0xFE, (byte)'\n' });
+    content.AddRange(new UTF8Encoding(false).GetBytes("abc\0def\n"));
+    var path = WriteLogBytes(content.ToArray());
+
+    var result = KodiLogDiagnosticsReader.Read(path);
+
+    Check(result.Assessment.State == LogObservationState.PartiallyRead);
+    Check(result.SkippedLines == 2 && result.Assessment.LinesExamined == 3);
+    Check(result.Assessment.RecognizedMarkers == 1);
+});
+
+Test("Überlange Zeilen und ein Zeilenlimit ergeben einen Teilbefund", () =>
+{
+    var overlong = new string('x', 200) + "\n";
+    var overlongPath = WriteLog(overlong + LogLine("fatal"));
+    var overlongResult = KodiLogDiagnosticsReader.Read(overlongPath,
+        new KodiLogDiagnosticsOptions(1_048_576, 100, 96));
+    Check(overlongResult.Assessment.State == LogObservationState.PartiallyRead);
+    Check(overlongResult.SkippedLines == 1 && overlongResult.Assessment.LinesExamined == 2);
+    Check(overlongResult.Assessment.Findings.Single() == new LogFinding(LogFindingCode.FatalMarkers, 1));
+
+    var limitedPath = WriteLog(LogLine("info") + LogLine("info") + LogLine("info"));
+    var limitedResult = KodiLogDiagnosticsReader.Read(limitedPath,
+        new KodiLogDiagnosticsOptions(1_048_576, 2, 8_192));
+    Check(limitedResult.Assessment.State == LogObservationState.PartiallyRead);
+    Check(limitedResult.LimitReached && limitedResult.Assessment.LinesExamined == 2);
+});
+
+Test("Fehlende Datei ist Missing, leerer Pfad und ungültige Grenzen werden abgelehnt", () =>
+{
+    var missing = KodiLogDiagnosticsReader.Read(
+        Path.Combine(Path.GetTempPath(), $"kodimans-missing-{Guid.NewGuid():N}.log"));
+    Check(missing.Assessment.State == LogObservationState.Missing);
+    Check(missing.Assessment.LinesExamined == 0 && missing.Assessment.Findings.Count == 0);
+    Check(missing.SkippedLines == 0 && !missing.LimitReached && missing.BytesExamined == 0);
+
+    var path = WriteLog(LogLine("info"));
+    Throws<ArgumentException>(() => KodiLogDiagnosticsReader.Read(" "));
+    Throws<ArgumentNullException>(() => KodiLogDiagnosticsReader.Read(path, null!));
+    Throws<ArgumentOutOfRangeException>(() => KodiLogDiagnosticsReader.Read(path, new KodiLogDiagnosticsOptions(0, 1, 1)));
+    Throws<ArgumentOutOfRangeException>(() => KodiLogDiagnosticsReader.Read(path, new KodiLogDiagnosticsOptions(1, 0, 1)));
+    Throws<ArgumentOutOfRangeException>(() => KodiLogDiagnosticsReader.Read(path, new KodiLogDiagnosticsOptions(1, 1, 0)));
+    Throws<ArgumentOutOfRangeException>(() => KodiLogDiagnosticsReader.Read(path,
+        new KodiLogDiagnosticsOptions(KodiLogDiagnosticsOptions.HardMaximumBytes + 1, 1, 1)));
+    Throws<ArgumentOutOfRangeException>(() => KodiLogDiagnosticsReader.Read(path,
+        new KodiLogDiagnosticsOptions(1, KodiLogDiagnosticsOptions.HardMaximumLines + 1, 1)));
+    Throws<ArgumentOutOfRangeException>(() => KodiLogDiagnosticsReader.Read(path,
+        new KodiLogDiagnosticsOptions(1, 1, KodiLogDiagnosticsOptions.HardMaximumLineLength + 1)));
+});
+
+Test("Leere Datei ergibt einen gelesenen Lauf ohne Befund", () =>
+{
+    var result = KodiLogDiagnosticsReader.Read(WriteLog(string.Empty));
+    Check(result.Assessment.State == LogObservationState.Read);
+    Check(result.Assessment.LinesExamined == 0 && result.Assessment.Findings.Count == 0);
+    Check(result.BytesExamined == 0 && result.SkippedLines == 0);
+});
+
+Test("Abbruch ergibt Cancelled und keine Ausnahme", () =>
+{
+    var path = WriteLog(LogLine("error"));
+    using var cancelled = new CancellationTokenSource();
+    cancelled.Cancel();
+
+    var result = KodiLogDiagnosticsReader.Read(path, cancelled.Token);
+
+    Check(result.Assessment.State == LogObservationState.Cancelled);
+    Check(result.Assessment.Findings.Count == 0 && result.BytesExamined == 0);
+
+    var partial = LogObservationRules.Evaluate(new(LogObservationState.Cancelled, 3, 1, 0, 0, 1));
+    Check(partial.State == LogObservationState.Cancelled && partial.Findings.Single().Count == 1);
+});
+
+Test("Diagnoseergebnis führt keine Zeichenketten und damit keine Logtexte", () =>
+{
+    Check(ContainsNoText(typeof(KodiLogDiagnosticsResult)));
+    Check(ContainsNoText(typeof(LogAssessment)));
+    Check(ContainsNoText(typeof(LogFinding)));
+    Check(ContainsNoText(typeof(KodiLogDiagnosticsOptions)));
+
+    var path = WriteLog(LogLine("error", "SEKRET_MARKER C:\\Benutzer\\jemand\\passwort"));
+    var result = KodiLogDiagnosticsReader.Read(path);
+    Check(result.GetType().GetProperties().All(property => property.PropertyType != typeof(string)));
+});
+
+Test("Journalcodes der Log-Diagnose haben feste Schweregrade", () =>
+{
+    var log = new DiagnosticEventLog();
+    log.Record(DiagnosticEventCode.KodiLogDiagnosticsStarted);
+    log.Record(DiagnosticEventCode.KodiLogDiagnosticsCompleted);
+    log.Record(DiagnosticEventCode.KodiLogDiagnosticsPartial);
+    log.Record(DiagnosticEventCode.KodiLogDiagnosticsFailed);
+
+    var severities = log.Snapshot().Select(entry => entry.Severity).ToArray();
+    Check(severities.Length == 4);
+    Check(severities[0] == DiagnosticSeverity.Information && severities[1] == DiagnosticSeverity.Information);
+    Check(severities[2] == DiagnosticSeverity.Warning && severities[3] == DiagnosticSeverity.Warning);
+});
+
+foreach (var path in temporaryFiles)
+{
+    try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+}
 
 Console.WriteLine(failures == 0 ? "Alle Health-Regeltests bestanden." : $"{failures} Health-Regeltest(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;

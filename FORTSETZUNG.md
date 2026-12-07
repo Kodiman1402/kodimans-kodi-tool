@@ -557,3 +557,14 @@ Zwei Punkte sind keine Testlücken, sondern Entscheidungen. Sie stehen mit Umgeb
 
 Nicht geprüft: Es wurde in diesem Schritt kein Meilenstein begonnen und kein Live-Lauf wiederholt; geändert wurden ausschließlich Dokumente. Build, Tests und Format sind deshalb unverändert zum vorigen Messstand (0 Warnungen, 273 Unit-Tests, 1 UI-Starttest, 79 App-Diensttests, `scripts/test.ps1` 236 `PASS`/0 `FAIL`). Nächster Schritt: M4 (Diagnose) umsetzen, mit den Kriterien M4-1 bis M4-8 als Abnahmemaßstab; die beiden Entscheidungen aus `OFFENE-ENTSCHEIDUNGEN.md` sind vorher oder parallel zu treffen.
 
+
+## M4 erstes Inkrement: lesender Diagnose-Kern (07.12.2026)
+
+Neu: `src/Kodimans.Core/Health/KodiLogDiagnosticsReader.cs` mit `KodiLogDiagnosticsOptions` und `KodiLogDiagnosticsResult`. Der Leser öffnet genau eine ausdrücklich übergebene Datei mit `FileMode.Open`/`FileAccess.Read`/`FileShare.ReadWrite`, dekodiert zeilenweise strikt als UTF-8 und erkennt ausschließlich das Kodi-Präfix `yyyy-MM-dd HH:mm:ss.fff T:thread level` mit `debug`, `info`, `notice`, `warning`, `error`, `fatal`. Fremdformat, Stacktraces, unbekannte Level und Leerzeilen zählen als Zeile, aber nicht als erkannt. Ungültiges UTF-8, NUL-Bytes, überlange Zeilen, erreichte Byte-/Zeilengrenze und eine mitten in der Zeile endende Datei ergeben `PartiallyRead`; ein Abbruch `Cancelled`. Grenzen sind injizierbar (Standard 64 MiB/500 000 Zeilen/8 192 Zeichen, hart 512 MiB/5 000 000/65 536) und werden vor dem Öffnen geprüft. Das Ergebnis enthält nur Enums und Zahlen. `LogObservationState` hat den Wert `Cancelled` erhalten; die Regelprüfung blieb unverändert, weil sie nur `NotChecked`/`Missing`/`Unavailable` auf Zähler prüft. Neue Journalcodes `KodiLogDiagnosticsStarted`/`Completed` (`Information`), `KodiLogDiagnosticsPartial`/`Failed` (`Warning`) — noch ohne Aktion.
+
+Tests: `tests/Kodimans.Health.Tests` hat jetzt 15 Prüfungen (vorher 8), alle `PASS`: Unveränderlichkeit über SHA-256 und Schreibzeitpunkt, Präfixerkennung mit Gegenbeispielen, ungültiges UTF-8/Binärinhalt, Überlänge und Zeilenlimit, Missing/leerer Pfad/`null`/sechs ungültige Grenzen, leere Datei, Abbruch, Reflexionstest auf Inhaltsfreiheit, feste Journal-Schweregrade.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx` → 273 Unit-Tests und 1 UI-Starttest, 0 Fehler; `scripts/test.ps1` → 245 `PASS`, 0 `FAIL`; `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht erledigt und ausdrücklich offen: M4-5 (Oberfläche: Auswahl der Logdatei, Anzeige der Befunde, Live-Region, Sperren während des Laufs), der Anschluss der vier Journalcodes an eine Aktion, M4-8 (Live-Lauf gegen eine echte `kodi.log`). Damit ist M4 **nicht** abgenommen. Stand je Kriterium in `docs/meilensteine/M4-Diagnose.md`.
+

@@ -25,3 +25,18 @@ Ausgangslage im Code: `Kodimans.Core.Diagnostics` enthält `DiagnosticEventLog` 
 ## Nicht Teil dieses Meilensteins
 
 Automatische Ursachenanalyse, automatische Reparatur, Änderung von Kodi-Einstellungen, Übertragung oder Upload von Befunden, Telemetrie, Auswertung von `kodi.old.log` über die ausdrücklich gewählte Datei hinaus, Netzwerkdiagnose (gehört zu M3/M7).
+
+## Umsetzungsstand (07.12.2026)
+
+| Kriterium | Stand | Nachweis |
+| --- | --- | --- |
+| M4-1 Logquelle | umgesetzt für den Leser (Datei wird ausdrücklich übergeben) | SHA-256- und Schreibzeitpunktvergleich in `Kodimans.Health.Tests` |
+| M4-2 Grenzen | umgesetzt (64 MiB / 500 000 Zeilen / 8 192 Zeichen, harte Obergrenzen, injizierbar) | Tests „Überlange Zeilen und ein Zeilenlimit“ und „ungültige Grenzen“ |
+| M4-3 Unvertrauenswürdige Eingabe | umgesetzt für UTF-8, Binärinhalt, Überlänge, Limit, abgeschnittene letzte Zeile, leere Datei | vier Tests in `Kodimans.Health.Tests` |
+| M4-4 Regelausgabe | umgesetzt (nur Enum und Zahl, Reflexionstest auf Inhaltsfreiheit) | Test „Diagnoseergebnis führt keine Zeichenketten“ |
+| M4-5 Oberfläche | **offen** — keine Aktion, keine Anzeige, keine Live-Region | – |
+| M4-6 Journal | Codes vorhanden und mit festen Schweregraden geprüft, **nicht** an eine Aktion angeschlossen | Test „Journalcodes der Log-Diagnose haben feste Schweregrade“ |
+| M4-7 Tests | teilweise erfüllt: Treffer/Nichttreffer, Grenzfälle, Abbruch, fehlende Datei; Oberflächen- und Journalfälle fehlen | `scripts/test.ps1` 245 `PASS`/0 `FAIL` |
+| M4-8 Live-Nachweis | **offen** — in diesem Inkrement kein Lauf gegen eine echte `kodi.log` | – |
+
+M4 ist damit **nicht** abgenommen. Es fehlen M4-5, der Anschluss von M4-6 an eine Aktion und M4-8.

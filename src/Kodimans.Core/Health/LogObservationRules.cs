@@ -1,7 +1,7 @@
 namespace Kodimans.Core.Health;
 
 /// <summary>Describes reading coverage, not whether Kodi or the entire log is healthy.</summary>
-public enum LogObservationState { NotChecked, Missing, Unavailable, Read, PartiallyRead }
+public enum LogObservationState { NotChecked, Missing, Unavailable, Read, PartiallyRead, Cancelled }
 public enum LogFindingCode { FatalMarkers, ErrorMarkers, WarningMarkers }
 
 /// <summary>

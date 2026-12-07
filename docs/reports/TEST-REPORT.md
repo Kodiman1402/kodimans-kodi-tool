@@ -173,3 +173,25 @@ Messstand: Release-Build mit 0 Warnungen und 0 Fehlern; `dotnet test` → 273 Un
 Nicht geprüft: andere Plattformen (Linux/macOS mit Avahi/Bonjour), eine zweite gleichzeitige Sitzung je Fenster (bewusst ausgeschlossen, nicht nur ungetestet), Wiederaufbau nach einem Neustart des Rechners, Protokollrotation über Prozessgrenzen hinweg sowie M4–M8, deren Akzeptanzkriterien im Repository nicht vorliegen. Der zweite Build lief auf derselben Windows-Installation und ist kein Plattformnachweis. Das Journal belegt nur Übergänge im ViewModel, nicht den Erfolg am Gerät. Kein Release.
 
 
+
+## M4 Diagnose — Analyse-Kern (07.12.2026)
+
+Umfang: M4-1 bis M4-4 sowie M4-6 (Journalcodes) und der auf den Kern bezogene Teil von M4-7. **Nicht** enthalten: Oberflächenanbindung (M4-5) und Live-Lauf (M4-8) — beide bleiben offen und werden hier nicht als erledigt geführt.
+
+Neu im Produktionscode: `Kodimans.Core.Health.KodiLogDiagnosticsReader` liest genau eine ausdrücklich genannte Datei mit `FileMode.Open`, `FileAccess.Read` und `FileShare.ReadWrite` (eine laufende Kodi-Instanz wird also nicht blockiert), dekodiert zeilenweise strikt als UTF-8 und erkennt ausschließlich das dokumentierte Kodi-Präfix `yyyy-MM-dd HH:mm:ss.fff T:thread level`. Grenzen sind als `KodiLogDiagnosticsOptions` injizierbar: Standard 64 MiB, 500 000 Zeilen, 8 192 Zeichen je Zeile, harte Obergrenzen 512 MiB, 5 000 000 Zeilen, 65 536 Zeichen. `LogObservationState` hat den zusätzlichen Wert `Cancelled` erhalten; die bestehenden Regeln bleiben unverändert gültig, weil nur `NotChecked`, `Missing` und `Unavailable` Zähler ausschließen. Neu sind die Journalcodes `KodiLogDiagnosticsStarted`/`KodiLogDiagnosticsCompleted` (`Information`) und `KodiLogDiagnosticsPartial`/`KodiLogDiagnosticsFailed` (`Warning`).
+
+Synthetisch (`tests/Kodimans.Health.Tests`, jetzt 15 Prüfungen statt 8, alle `PASS`):
+
+- Unveränderlichkeit: SHA-256 und Schreibzeitpunkt der Logdatei sind vor und nach dem Lauf identisch; Zähler und Befund exakt.
+- Nur Kodi-Prefixe zählen: `ERROR something`, Stacktrace-Zeilen und ein unbekanntes Level `verbose` ergeben keinen Befund, `warning` und `debug` werden gezählt (5 Zeilen, 2 erkannt, 1 Warnbefund).
+- Ungültiges UTF-8 (`0xFF 0xFE`) und Binärinhalt (NUL) ergeben `PartiallyRead` mit zwei übersprungenen Zeilen und **keine** Ausnahme.
+- Eine Zeile über der Längengrenze wird gezählt, aber nicht ausgewertet (`PartiallyRead`); ein Zeilenlimit von 2 beendet den Lauf mit `LimitReached` und 2 untersuchten Zeilen.
+- Fehlende Datei → `Missing` ohne Zähler; leerer Pfad → `ArgumentException`; `null`-Optionen → `ArgumentNullException`; sechs ungültige Grenzwerte (0 sowie je ein Wert über dem harten Maximum) → `ArgumentOutOfRangeException`.
+- Leere Datei → `Read` ohne Befund. Abgebrochenes Token → `Cancelled` mit 0 Bytes, keine Ausnahme; `Cancelled` mit Zählern wird von den Regeln akzeptiert.
+- Strukturprüfung auf Inhaltsfreiheit: Alle Eigenschaften von Ergebnis, Bewertung, Befund und Grenzen sind reflexionsbasiert ohne `string`, `char[]` und `byte[]`; eine Logzeile mit `SEKRET_MARKER` und Pfad ändert daran nichts.
+- Journalcodes: vier neue Codes mit den festen Schweregraden `Information`, `Information`, `Warning`, `Warning`.
+
+Messstand nach diesem Inkrement: Release-Build 0 Warnungen/0 Fehler; `dotnet test` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → **245 `PASS`, 0 `FAIL`** (vorher 236); `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht geprüft: Verhalten gegen eine echte `kodi.log` (kein Live-Lauf in diesem Inkrement), Oberflächen- und Journal-Anbindung im laufenden Programm, Rotation und Teilreads einer gleichzeitig von Kodi beschriebenen Datei über längere Zeit, Plattformen außerhalb Windows.
+
