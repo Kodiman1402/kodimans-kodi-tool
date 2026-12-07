@@ -4,7 +4,7 @@
   <!--
     Installer fuer Kodimans Kodi Tool (Version wird per -d ProductVersion uebergeben).
     Self-contained Publish (win-x64), damit keine separate .NET-Installation noetig ist.
-    per-machine-Installation nach "Program Files"; Start-Menue-Verknuepfung wird fuer den installierenden Benutzer angelegt.
+    per-machine-Installation nach "Program Files"; Start-Menue-Verknuepfung im Startmenue des installierenden Benutzers.
   -->
   <Package
       Name="Kodimans Kodi Tool"
@@ -15,9 +15,10 @@
       Scope="perMachine"
       Compressed="yes">
 
-    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von Kodimans Kodi Tool ist bereits installiert." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Eine neuere Version von Kodimans Kodi Tool ist bereits installiert." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- Per-machine-Installation nach "Program Files". -->
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Kodimans Kodi Tool" />
     </StandardDirectory>
@@ -44,9 +45,10 @@
         <Exclude Files="$(var.PublishDir)\Kodimans.App.exe" />
       </Files>
 
-      <!-- Start-Menue-Verknuepfung als eigener per-user-Bestandteil:
-           KeyPath = HKCU-Registrywert (ICE43/ICE57-konform), RemoveFolder fuer saubere Deinstallation. -->
-      <Component Id="StartMenuShortcut" Guid="*">
+      <!-- Start-Menue-Verknuepfung. Die Komponente liegt SELBST im Startmenue-Ordner,
+           damit Windows Installer den Ordner anlegt und die Verknuepfung erstellt.
+           KeyPath = HKCU-Registrywert (ICE43-konform fuer nicht-advertisierte Shortcuts). -->
+      <Component Id="StartMenuShortcut" Guid="*" Directory="AppMenuFolder">
         <Shortcut Id="ShortcutKodimansKodiTool"
                   Directory="AppMenuFolder"
                   Name="Kodimans Kodi Tool"
