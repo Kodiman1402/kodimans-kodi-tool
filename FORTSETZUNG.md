@@ -820,3 +820,11 @@ Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn St
 
 **Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 273 Unit + 29 Security + 1 UI = 303 bestanden, 0 Fehler; `scripts/test.ps1` **288 `PASS`/0 `FAIL`/5 `SKIP`** (vorher 286; +2 neue Tests „Explorer-Öffnen prüft bekannte Standardorte automatisch“ und „Explorer-Auto-Scan läuft nur einmal und überschreibt keine Auswahl“); `dotnet format --verify-no-changes` ohne Befund.
 
+## Diagnose „Endpunkt nicht erreichbar“ im Verbindungstest (07.12.2026)
+
+**Befund:** Auf Meldung eines Verbindungstests mit „Endpunkt nicht erreichbar.“ wurde die Ursache belegt. Die Meldung stammt aus `NetworkViewModel.TestAsync` und entspricht exakt `KodiProbeState.Unreachable` (Transportfehler: `HttpRequestException`/`IOException`, also kein erreichbarer HTTP-Dienst). Sie ist technisch korrekt, war aber nicht handlungsleitend. Ursache im konkreten Fall: Die Netzwerksuche meldet zwei Dienste desselben Hosts – `_xbmc-jsonrpc._tcp` auf Port 9090 (Kodis roher TCP-/WebSocket-JSON-RPC, kein HTTP) und `_xbmc-jsonrpc-h._tcp` auf Port 8080 (HTTP-Webserver mit Basic-Anmeldung, in der Trefferliste mit „· Diensttyp kennzeichnet Anmeldung“ markiert). Der HTTP-Verbindungstest kann nur den HTTP-Dienst (8080) erreichen; ein HTTP-POST an Port 9090 scheitert und meldet „nicht erreichbar“.
+
+**Fix (minimal):** Der Fallback-Text des HTTP-Verbindungstests für `Unreachable` nennt jetzt die nächsten Schritte und den Portunterschied: „Endpunkt nicht erreichbar. Adresse und Port prüfen: Der HTTP-Verbindungstest spricht nur den Kodi-Webserver an (meist Port 8080), nicht den JSON-RPC-/WebSocket-Port 9090.“ Verhalten, `CanExecute`-Logik und die getrennte WebSocket-Meldung („Sitzung nicht aufgebaut: …“) bleiben unverändert.
+
+**Messstand:** Release-Build 0 Warnungen/0 Fehler; neuer App-Diensttest „Unerreichbarer Endpunkt im Verbindungstest wird benannt und eingeordnet“ (prüft Meldung, Port-Hinweis 8080/9090 und gesperrte Verbindung); `dotnet test` 273 Unit + 29 Security + 1 UI = 303 bestanden, 0 Fehler; `scripts/test.ps1` **289 `PASS`/0 `FAIL`/5 `SKIP`** (vorher 288, +1); `dotnet format --verify-no-changes` ohne Befund.
+

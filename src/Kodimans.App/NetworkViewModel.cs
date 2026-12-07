@@ -650,7 +650,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 KodiProbeState.InvalidResponse => "Keine passende JSON-RPC-Ping-Antwort.",
                 KodiProbeState.ResponseTooLarge => "Antwort überschreitet das Größenlimit.",
                 KodiProbeState.Timeout => "Zeitüberschreitung beim Verbindungstest.",
-                _ => "Endpunkt nicht erreichbar."
+                _ => "Endpunkt nicht erreichbar. Adresse und Port prüfen: Der HTTP-Verbindungstest spricht nur den Kodi-Webserver an (meist Port 8080), nicht den JSON-RPC-/WebSocket-Port 9090."
             };
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

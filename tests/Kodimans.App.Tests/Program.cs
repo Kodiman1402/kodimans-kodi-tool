@@ -687,6 +687,16 @@ tests.Add(("Manueller Verbindungstest behandelt Abbruch und Dienstfehler", async
     Check(vm.Status.Contains("fehlgeschlagen") && !vm.Status.Contains("SYNTHETIC_SECRET"), "Dienstfehler unsicher behandelt");
 }
 ));
+tests.Add(("Unerreichbarer Endpunkt im Verbindungstest wird benannt und eingeordnet", async () =>
+{
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Unreachable)) };
+    var vm = new NetworkViewModel(probe) { Address = "http://127.0.0.1:8081" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(vm.Status.Contains("Endpunkt nicht erreichbar"), "Unerreichbarer Endpunkt nicht benannt: " + vm.Status);
+    Check(vm.Status.Contains("8080") && vm.Status.Contains("9090"), "Port-Hinweis (Webserver 8080 vs JSON-RPC 9090) fehlt: " + vm.Status);
+    Check(!vm.DiscoverCommand.CanExecute(null), "Verbindung trotz unerreichbarem Endpunkt freigegeben.");
+}
+));
 tests.Add(("Adressänderung verwirft verzögertes Verbindungsergebnis", async () =>
 {
     var probe = new ConnectionProbe();
