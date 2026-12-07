@@ -27,6 +27,8 @@ Der **Live-Control-Kern** liegt vor: `KodiLiveControl` (Fassade), `KodiVolumeArg
 
 **Weiterhin offen.** Die Steuerknöpfe wurden automatisiert über das ViewModel, nicht interaktiv in der laufenden Anwendung geprüft. Ein Wiederaufbau belegt weiterhin keine Geräteidentität.
 
+**Unabhängige Reproduktion (07.12.2026).** Der Stand von Commit `4fb6460` wurde ohne Codeänderung erneut geprüft: Release-Build 0 Warnungen/0 Fehler, `dotnet test` 273 Unit-Tests und 1 UI-Starttest grün, `scripts/test.ps1` Exit 0 (5 `SKIP` Reparse-Links, 0 `FAIL`), `dotnet format` ohne Befund. Der Live-Nachweis `--live-control` lief erneut mit `EXIT=0` und denselben 16 festen Ergebnissen; `guisettings.xml` wurde bytegenau wiederhergestellt. Die Umsetzung trägt damit reproduzierbar; unverändert offen sind die interaktive Knopf-Abnahme, die Geräteidentität nach Wiederaufbau und die förmliche Abnahme.
+
 ## Kriterien
 
 **M7-1 Freigegebene Methoden.** Ausschließlich diese Methoden sind erreichbar: `Input.Left`, `Input.Right`, `Input.Up`, `Input.Down`, `Input.Select`, `Input.Back`, `Input.Home`, `Input.ContextMenu`, `Player.PlayPause`, `Player.Stop`, `Application.SetVolume`, `Application.GetVolume`, `Player.GetActivePlayers`. Jede andere Anfrage ist nicht baubar; ein Test prüft, dass kein frei wählbarer Methodenname und kein Parameterobjekt aus der Oberfläche in eine Anfrage gelangt.

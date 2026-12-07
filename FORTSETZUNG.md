@@ -745,3 +745,18 @@ Aufgabe: M7 abschließen — die dreizehn Kommandos tatsächlich senden, an die 
 - Wiedergabequelle im Live-Lauf stammte aus `Player.Open` der Testvorbereitung (nicht Teil der Fassade); die Steuerknöpfe sind automatisiert über das ViewModel, nicht interaktiv in der laufenden Anwendung geprüft.
 - Ein Wiederaufbau belegt weiterhin keine Geräteidentität; M8 bleibt blockiert, bis M1–M7 abgenommen sind.
 
+
+## M7 Live Control: unabhängige Reproduktion des Arbeitspakets (07.12.2026)
+
+Der Stand von Commit `4fb6460` wurde erneut vollständig geprüft, **ohne Codeänderung**. Damit ist belegt, dass HTTP-Transport, Sitzungsbindung, Steuerleiste und Live-Nachweis reproduzierbar tragen.
+
+Messstand (07.12.2026, erneut ausgeführt):
+- `dotnet build KodimansAllInOne.slnx -c Release` → 0 Warnungen, 0 Fehler.
+- `dotnet test KodimansAllInOne.sln -c Release` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler.
+- `scripts/test.ps1` → Exit 0, alle `PASS`, 5 `SKIP` (Reparse-Links mangels Recht), 0 `FAIL`; die M7-/M7-8-Prüfungen des Fernbedienungskerns laufen mit und bestehen.
+- `dotnet format KodimansAllInOne.slnx --verify-no-changes` → Exit 0.
+
+Live-Nachweis M7-8 erneut ausgeführt (`dotnet run --project tests\Kodimans.App.Tests -c Debug -- --live-control`, Kodi 21.3 portabel): Kodi nach 2,1 s bereit, Sitzungsadresse `ws://127.0.0.1:9090/jsonrpc`, Live-Steuerung an die Sitzung gebunden; acht Navigationskommandos „Aktion bestätigt.“, `Player.GetActivePlayers` „Antwort erhalten.“, `Player.PlayPause` (Pause und Weiter) und `Player.Stop` bestätigt, danach meldet die Testinstallation keinen aktiven Player mehr; `Application.SetVolume` 50 sowie `increment`/`decrement` bestätigt, Wirkung der 50 über `Application.GetProperties` gegengeprüft; Eingabe 101 ohne Anfrage abgewiesen; nach dem Trennen „Sitzung beendet. Live-Steuerung gesperrt.“; 16 Kommandos, `guisettings.xml` bytegenau wiederhergestellt, `EXIT=0`. Kein `kodi.exe` blieb aktiv, Ports 8080/9090 danach frei.
+
+Offen bleibt unverändert: die interaktive Abnahme der Steuerknöpfe in der laufenden Anwendung (bisher automatisiert über das ViewModel geprüft), der Nachweis einer Geräteidentität nach einem Wiederaufbau sowie die förmliche M7-Abnahme. M1–M8 bleiben unvollständig; kein Release.
+

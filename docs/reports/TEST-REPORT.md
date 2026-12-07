@@ -329,4 +329,10 @@ Verifikation: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0
 
 Grenze und offene Punkte: Kodi 21.3 hat `Application.GetVolume` entfernt (`-32601`, nicht in `JSONRPC.Introspect`), daher meldet die Abfrage „keine Antwort.“ ohne Servertext — ein Lautstärkewert wird nie angezeigt. Die Steuerknöpfe wurden automatisiert über das ViewModel, nicht interaktiv in der laufenden Anwendung geprüft; M7 ist **umgesetzt, aber nicht förmlich abgenommen**.
 
+## M7 Live Control – unabhängige Reproduktion (07.12.2026)
+
+Der Stand von Commit `4fb6460` wurde ohne Codeänderung erneut geprüft. `dotnet build KodimansAllInOne.slnx -c Release` → 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.sln -c Release` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → Exit 0, alle `PASS`, 5 `SKIP` (Reparse-Links), 0 `FAIL`; `dotnet format --verify-no-changes` → Exit 0.
+
+Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneut ausgeführt: `EXIT=0`, 16 Kommandos, exakt dieselben festen Anzeigetexte wie im vorigen Lauf (acht Navigationen „Aktion bestätigt.“, `GetActivePlayers` „Antwort erhalten.“, Play/Pause/Stop bestätigt mit keinem aktiven Player danach, `SetVolume` 50/`increment`/`decrement` bestätigt und Wirkung gegengeprüft, Eingabe 101 ohne Anfrage abgewiesen, nach Trennen gesperrt), `guisettings.xml` bytegenau wiederhergestellt. Kein `kodi.exe` blieb aktiv, Ports 8080/9090 frei. Die Reproduzierbarkeit des Arbeitspakets ist damit belegt; offen bleiben die interaktive Knopf-Abnahme in der laufenden Anwendung, die Geräteidentität nach einem Wiederaufbau und die förmliche M7-Abnahme.
+
 
