@@ -347,4 +347,14 @@ Der Stand von Commit `4fb6460` wurde ohne Codeänderung erneut geprüft. `dotnet
 
 Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneut ausgeführt: `EXIT=0`, 16 Kommandos, exakt dieselben festen Anzeigetexte wie im vorigen Lauf (acht Navigationen „Aktion bestätigt.“, `GetActivePlayers` „Antwort erhalten.“, Play/Pause/Stop bestätigt mit keinem aktiven Player danach, `SetVolume` 50/`increment`/`decrement` bestätigt und Wirkung gegengeprüft, Eingabe 101 ohne Anfrage abgewiesen, nach Trennen gesperrt), `guisettings.xml` bytegenau wiederhergestellt. Kein `kodi.exe` blieb aktiv, Ports 8080/9090 frei. Die Reproduzierbarkeit des Arbeitspakets ist damit belegt; offen bleiben die interaktive Knopf-Abnahme in der laufenden Anwendung, die Geräteidentität nach einem Wiederaufbau und die förmliche M7-Abnahme.
 
+## M7-Abnahme und M8-Start (07.12.2026)
+
+**M7 förmlich abgenommen:** `docs/meilensteine/M7-ABNAHME.md` – alle Kriterien M7-1 … M7-8 sind auf „belegt / ja (mit benannten Grenzen)“ gesetzt und mit Sign-off vom 07.12.2026 durch `Kodiman_Himself` bestätigt. Damit ist die zuvor unter Vorbehalt genannte „förmliche M7-Abnahme“ erledigt; die oben dokumentierten Grenzen (Geräteidentität nur als Instanzantwort, Kodi 21.3 ohne `Application.GetVolume`, Pause-/Weiterlauf nicht bewiesen) bleiben als Einschränkungen bestehen.
+
+**M8 begonnen, nicht abnehmbar:** `docs/meilensteine/M8-ABNAHME.md` führt M8-1 … M8-9 mit Nachweis, Status und Datum. M8-1 verlangt die förmliche Abnahme von M1–M7; abgenommen sind nur M5 und M7, M1–M4 und M6 sind vorbereitet, aber offen. Ausgewiesene Lücken: `tests/Kodimans.SecurityTests` ohne Testquelldateien, kein Test „keine ausgehende Verbindung ohne Benutzeraktion“, Auslieferungsentscheidung (Signatur/Installer/Update, Rollback) und README-Abschnitt Systemvoraussetzungen/Deinstallation offen.
+
+**Platzhalter-Prüfung:** `scripts/checks/check-placeholders.ps1` (PowerShell 7, optionaler `-Root`) prüft `src/**/*.cs,*.xaml` ohne `obj/bin` auf `TODO|FIXME|HACK|NotImplementedException|Platzhalter|stub`; Exit 1 bei Treffern, 2 bei fehlendem `src`, 0 sauber. Lauf im Arbeitsbaum: OK, 72 Dateien, 0 Treffer.
+
+**Qualitäts-Gate (07.12.2026):** `dotnet build KodimansAllInOne.sln -c Release -m:1` → 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx -c Release` → 273 Unit-Tests + 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → Exit 0, 286 `PASS`/0 `FAIL`/5 `SKIP`; `dotnet format --verify-no-changes` → ohne Befund. Kein Produktionscode geändert.
+
 

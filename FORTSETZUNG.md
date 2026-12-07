@@ -788,3 +788,14 @@ Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn St
 - `Application.GetVolume` fehlt in Kodi 21.3 (`-32601`); die Abfrage bleibt bei „keine Antwort.“, die Wirkung wird über `Application.GetProperties` gegengeprüft.
 - Förmliche M7-Abnahme offen: Checkliste `docs/meilensteine/M7-ABNAHME.md` liegt vor. M8 bleibt blockiert; kein Release.
 
+
+## M7-Abnahme und M8-Start (07.12.2026)
+
+**Förmliche M7-Abnahme erledigt:** Die zuletzt offene M7-Abnahme ist eingetragen. `docs/meilensteine/M7-ABNAHME.md` führt alle Kriterien M7-1 … M7-8 auf „belegt / ja“, der Sign-off ist am 07.12.2026 durch `Kodiman_Himself` bestätigt. Die dokumentierten Grenzen bleiben bestehen (Geräteidentität nur als Instanzantwort, Kodi 21.3 ohne `Application.GetVolume`, Pause-/Weiterlauf nicht bewiesen).
+
+**M8 begonnen:** Neue Release-Checkliste `docs/meilensteine/M8-ABNAHME.md` (M8-1 … M8-9 mit Nachweis, Status und Datum). M8 ist **in Bearbeitung und nicht abnehmbar**, weil M8-1 die förmliche Abnahme von M1–M7 verlangt; abgenommen sind bislang nur M5 und M7, M1–M4 und M6 sind vorbereitet, aber offen. Ausgewiesene offene Punkte: leeres `tests/Kodimans.SecurityTests` (keine Testquelldateien), fehlender Test „keine ausgehende Verbindung ohne Benutzeraktion“, Auslieferungsentscheidung (Signatur/Installer/Update, Rollback) sowie README-Abschnitt Systemvoraussetzungen/Deinstallation.
+
+**Neues Platzhalter-Prüfskript:** `scripts/checks/check-placeholders.ps1` (`#requires -Version 7.0`, optionaler `-Root`) prüft `src/**/*.cs,*.xaml` ohne `obj/bin` auf `TODO|FIXME|HACK|NotImplementedException|Platzhalter|stub`; Exit 1 bei Treffern, 2 bei fehlendem `src`, 0 sauber. Lauf: OK, 72 Dateien, 0 Treffer.
+
+**Qualitäts-Gate (07.12.2026):** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 273 Unit-Tests + 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` 286 `PASS`/0 `FAIL`/5 `SKIP`; `dotnet format --verify-no-changes` ohne Befund. Mitgezogene Dokumente: `README.md` (Statuszeile), `SECURITY.md` (Restore-Stand), `CHANGELOG.md`, `docs/reports/TEST-REPORT.md`, `docs/meilensteine/README.md`. Kein Produktionscode geändert, kein Release.
+
