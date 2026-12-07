@@ -278,6 +278,90 @@ await Test("Playback-Steuerung meldet Antwortverlust nach Versand als ungewiss",
     Check(handler.Calls == 4);
 });
 
+await Test("M7-1 Live Control sendet nur freigegebene Kommandos", async () =>
+{
+    var t = new FakeLiveTransport("device-a");
+    using var c = new KodiLiveControl(t, () => true);
+    try { await c.ExecuteAsync((KodiLiveControlCommand)999); throw new Exception("Unbekanntes Kommando akzeptiert"); }
+    catch (ArgumentOutOfRangeException) { }
+    Check((await c.ExecuteAsync(KodiLiveControlCommand.InputSelect, KodiVolumeArgument.Absolute(10))).State == KodiLiveControlState.InvalidParameter);
+    Check((await c.ExecuteAsync(KodiLiveControlCommand.ApplicationSetVolume)).State == KodiLiveControlState.InvalidParameter);
+    Check(t.Calls == 0);
+    var ok = await c.ExecuteAsync(KodiLiveControlCommand.InputSelect);
+    Check(ok.State == KodiLiveControlState.Accepted && t.Last == KodiLiveControlCommand.InputSelect && t.LastVolume is null);
+});
+
+await Test("M7-2 Volume akzeptiert nur 0–100 oder Schritt", async () =>
+{
+    try { KodiVolumeArgument.Absolute(-1); throw new Exception("negativ akzeptiert"); } catch (ArgumentOutOfRangeException) { }
+    try { KodiVolumeArgument.Absolute(101); throw new Exception("101 akzeptiert"); } catch (ArgumentOutOfRangeException) { }
+    Check(KodiVolumeArgument.Absolute(0).AbsoluteValue == 0 && KodiVolumeArgument.Absolute(100).IsAbsolute);
+    Check(KodiVolumeArgument.Increment().Step == 1 && KodiVolumeArgument.Decrement().Step == -1 && !KodiVolumeArgument.Increment().IsAbsolute);
+    var t = new FakeLiveTransport("device-a");
+    using var c = new KodiLiveControl(t, () => true);
+    Check((await c.ExecuteAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Absolute(42))).State == KodiLiveControlState.Accepted);
+    Check(t.LastVolume is { IsAbsolute: true } vol && vol.AbsoluteValue == 42);
+});
+
+await Test("M7-3 Live Control führt nur eine Aktion zur Zeit aus", async () =>
+{
+    var tcs = new TaskCompletionSource<KodiLiveControlTransportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var t = new FakeLiveTransport("device-a") { OnSend = (_, _, _) => tcs.Task };
+    using var c = new KodiLiveControl(t, () => true);
+    var running = c.ExecuteAsync(KodiLiveControlCommand.InputUp);
+    var second = await c.ExecuteAsync(KodiLiveControlCommand.InputDown);
+    Check(second.State == KodiLiveControlState.Busy && t.Calls == 1);
+    tcs.SetResult(KodiLiveControlTransportResult.Accepted);
+    Check((await running).State == KodiLiveControlState.Accepted && t.Calls == 1);
+});
+
+await Test("M7-5 Live Control verweigert Aktionen ohne aktive Sitzung", async () =>
+{
+    var t = new FakeLiveTransport("device-a");
+    var active = false;
+    using var c = new KodiLiveControl(t, () => active);
+    Check((await c.ExecuteAsync(KodiLiveControlCommand.PlayerPlayPause)).State == KodiLiveControlState.SessionInactive);
+    Check(t.Calls == 0);
+    active = true;
+    Check((await c.ExecuteAsync(KodiLiveControlCommand.PlayerPlayPause)).State == KodiLiveControlState.Accepted && t.Calls == 1);
+});
+
+await Test("M7-4/M7-6 Live Control meldet feste Texte und keine Serverantwort", async () =>
+{
+    var t = new FakeLiveTransport("device-a") { Result = KodiLiveControlTransportResult.Rejected };
+    using var c = new KodiLiveControl(t, () => true);
+    var rejected = await c.ExecuteAsync(KodiLiveControlCommand.PlayerStop);
+    Check(rejected.State == KodiLiveControlState.Rejected && rejected.DisplayText == "Kodi hat die Aktion abgelehnt.");
+    t.Result = KodiLiveControlTransportResult.Accepted;
+    var query = await c.ExecuteAsync(KodiLiveControlCommand.ApplicationGetVolume);
+    Check(query.State == KodiLiveControlState.Accepted && query.DisplayText == "Antwort erhalten.");
+    t.Result = KodiLiveControlTransportResult.Unavailable;
+    var unanswered = await c.ExecuteAsync(KodiLiveControlCommand.PlayerGetActivePlayers);
+    Check(unanswered.DisplayText == "keine Antwort." && !unanswered.DisplayText.Contains("synthetic", StringComparison.Ordinal));
+});
+
+await Test("M7 Live Control meldet Abbruch vor Versand und Verlust nach Versand getrennt", async () =>
+{
+    var t = new FakeLiveTransport("device-a");
+    using var c = new KodiLiveControl(t, () => true);
+    using var pre = new CancellationTokenSource(); pre.Cancel();
+    try { await c.ExecuteAsync(KodiLiveControlCommand.InputBack, cancellationToken: pre.Token); throw new Exception("Abbruch ignoriert"); }
+    catch (OperationCanceledException) { }
+    Check(t.Calls == 0);
+    using var run = new CancellationTokenSource();
+    t.OnSend = (_, _, tok) => { run.Cancel(); return Task.FromCanceled<KodiLiveControlTransportResult>(tok); };
+    Check((await c.ExecuteAsync(KodiLiveControlCommand.InputBack, cancellationToken: run.Token)).State == KodiLiveControlState.OutcomeUnknown && t.Calls == 1);
+});
+
+await Test("M7 Live Control wiederholt Fehler nicht und verrät keine Einzelheiten", async () =>
+{
+    var t = new FakeLiveTransport("device-a") { OnSend = (_, _, _) => throw new InvalidOperationException("synthetic secret") };
+    using var c = new KodiLiveControl(t, () => true);
+    var result = await c.ExecuteAsync(KodiLiveControlCommand.InputHome);
+    Check(result.State == KodiLiveControlState.OutcomeUnknown && t.Calls == 1);
+    Check(!result.DisplayText.Contains("synthetic", StringComparison.Ordinal));
+});
+
 Console.WriteLine(failures == 0 ? "Alle Fernbedienungskern-Tests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 
@@ -335,5 +419,22 @@ sealed class PlaybackHandler(Func<string, JsonElement, CancellationToken, string
         var method = root.GetProperty("method").GetString()!;
         var json = result(method, root, token);
         return new(HttpStatusCode.OK) { Content = new StringContent($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{json}}}", Encoding.UTF8, "application/json") };
+    }
+}
+
+sealed class FakeLiveTransport(string deviceId) : IKodiLiveControlTransport
+{
+    public string DeviceId => deviceId;
+    public int Calls { get; private set; }
+    public KodiLiveControlCommand? Last { get; private set; }
+    public KodiVolumeArgument? LastVolume { get; private set; }
+    public KodiLiveControlTransportResult Result { get; set; } = KodiLiveControlTransportResult.Accepted;
+    public Func<KodiLiveControlCommand, KodiVolumeArgument?, CancellationToken, Task<KodiLiveControlTransportResult>>? OnSend { get; set; }
+    public Task<KodiLiveControlTransportResult> SendAsync(KodiLiveControlCommand command, KodiVolumeArgument? volume, CancellationToken cancellationToken)
+    {
+        Calls++;
+        Last = command;
+        LastVolume = volume;
+        return OnSend is null ? Task.FromResult(Result) : OnSend(command, volume, cancellationToken);
     }
 }

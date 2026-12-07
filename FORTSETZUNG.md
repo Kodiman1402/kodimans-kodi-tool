@@ -700,3 +700,24 @@ Release-Build 0 Warnungen/0 Fehler; `dotnet test` 273 Unit-Tests + 1 UI-Starttes
 - Weiterhin offen und im Dokument benannt: kein reales ZIP64-Archiv über 4 GiB, fehlender Speicherplatz nicht simuliert, Reparse-Zielprüfung best effort, Seite nicht interaktiv bedient, produktive Kodi-Daten unberührt.
 - Nächster Schritt: **M7 Live Control** (Kriterien in `docs/meilensteine/M7-Live-Control.md`, Umsetzung offen).
 
+
+## M7 Live Control – Kern (07.12.2026)
+
+Aufgabe: M7 beginnen. Umgesetzt ist der Live-Control-Kern; HTTP-Transport, Oberfläche und Live-Nachweis bleiben offen.
+
+### Neu
+
+- `src/Kodimans.Core/RemoteControl/KodiLiveControl.cs`: `KodiLiveControl` (Fassade), `KodiLiveControlCommand` (13 Kommandos), `KodiLiveControlState`, `KodiVolumeArgument`, `IKodiLiveControlTransport`, `KodiLiveControlResult` mit festen Anzeigetexten.
+- `tests/Kodimans.RemoteControl.Tests/Program.cs`: 7 neue Tests (M7-1/2/3/4/5/6/7 sowie Abbruch/Fehler) und `FakeLiveTransport`.
+- `docs/meilensteine/M7-Live-Control.md` (Umsetzungsstand), `docs/meilensteine/README.md` (Status M7), `docs/reports/TEST-REPORT.md` (Messung).
+
+### Verifikation
+
+Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0`, **278 `PASS`/0 `FAIL`** (Fernbedienungskern 25, davon 7 neu); `dotnet format --verify-no-changes` ohne Befund.
+
+### Offen (nächste Schritte)
+
+- Konkreter HTTP-Transport: die 13 Kommandos auf `KodiNavigationHttpTransport`/`KodiPlaybackControlClient`/`KodiPlaybackStatusClient` und einen neuen Volume-Client (`Application.SetVolume`/`GetVolume`) abbilden, mit Berechtigungs- und Methodenprüfung wie im Playback-Client.
+- Sitzungs-Anbindung (A14/A15) an die Fassade, Steuerleiste in der Oberfläche.
+- Live-Nachweis M7-8 gegen die portable Testinstallation; M7 bleibt **in Arbeit, nicht abgenommen**.
+

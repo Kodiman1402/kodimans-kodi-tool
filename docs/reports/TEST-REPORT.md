@@ -312,3 +312,12 @@ Messstand am 07.12.2026 erneut ausgeführt: Release-Build 0 Warnungen/0 Fehler; 
 
 Ehrlich benannte, nicht blockierende Lücken (in Checkliste und Kriteriendatei dokumentiert): kein reales ZIP64-Archiv über 4 GiB, fehlender Speicherplatz nicht simuliert, Reparse-Zielprüfung best effort, Seite nicht interaktiv bedient, produktive Kodi-Daten unberührt. Nur Dokumente geändert, kein Code, keine neuen Tests.
 
+
+## M7 Live Control – Kern (07.12.2026)
+
+Neu: `KodiLiveControl` (Fassade), `KodiVolumeArgument`, `IKodiLiveControlTransport` in `src/Kodimans.Core/RemoteControl/KodiLiveControl.cs`. Einheitliche Steuerung mit fester 13-Kommando-Whitelist, serieller Ausführung (`SemaphoreSlim`, `Busy` statt Warteschlange), Sitzungs-Sperre, geprüftem Volume-Parameter (0–100 oder increment/decrement), festen Zuständen und Anzeigetexten (kein Servertext), ohne Wiederholung. Sieben neue Tests in `tests/Kodimans.RemoteControl.Tests`.
+
+Verifikation: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0`, **278 `PASS`/0 `FAIL`** (Fernbedienungskern 25 `PASS`, davon 7 neu); `dotnet format --verify-no-changes` ohne Befund.
+
+Ehrlich offen (nicht vorgetäuscht): konkreter HTTP-Transport für die dreizehn Kommandos inkl. Volume-Client, Anbindung an Sitzung und Oberfläche, Live-Nachweis M7-8. M7 bleibt **in Arbeit, nicht abgenommen**.
+

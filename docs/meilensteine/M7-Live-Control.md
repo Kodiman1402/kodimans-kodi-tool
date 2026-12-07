@@ -4,6 +4,19 @@ Ziel: Eine verbundene Sitzung für eine begrenzte, ausdrücklich ausgelöste Ste
 
 Ausgangslage im Code: `KodiNavigationController`, `KodiNavigationHttpTransport`, `KodiPlaybackControlClient`, `KodiPlaybackStatusClient` in `Kodimans.Core.RemoteControl`; seit A14/A15 Sitzung mit Ping und begrenztem Wiederaufbau. Laut `ARCHITECTURE.md` ist keine Steuerung an die Sitzung angeschlossen.
 
+## Umsetzungsstand (07.12.2026)
+
+Der **Live-Control-Kern** liegt vor: `KodiLiveControl` (Fassade), `KodiVolumeArgument` und `IKodiLiveControlTransport` in `Kodimans.Core.RemoteControl`, mit sieben Tests in `tests/Kodimans.RemoteControl.Tests` („M7-1 …“ bis „M7 …“). Unit-getestet und damit belegt:
+
+- **M7-1** – feste `KodiLiveControlCommand`-Auswahl (13 Kommandos); ein beliebiger Zahlenwert wird mit `ArgumentOutOfRangeException` abgelehnt, ein Volume-Objekt bei Nicht-Volume-Kommandos mit `InvalidParameter`, kein Freitextname erreicht den Transport.
+- **M7-2** – `KodiVolumeArgument` nur 0–100 (ganzzahlig) oder `Increment`/`Decrement`; ungültige Werte werfen, der Transport erhält ausschließlich geprüfte Angaben.
+- **M7-3** – `SemaphoreSlim` mit `Wait(0)`: eine Aktion zur Zeit, ein zweiter Aufruf während einer offenen Anfrage meldet `Busy` statt zu warten, zu wiederholen oder zu puffern.
+- **M7-4/M7-6** – feste Zustände und feste Anzeigetexte; Abfragen (`ApplicationGetVolume`, `PlayerGetActivePlayers`) melden nur „Antwort erhalten.“ oder „keine Antwort.“, nie Servertext.
+- **M7-5** – Sitzungs-Sperre über injizierte `Func<bool>`; ohne aktive Sitzung `SessionInactive` ohne Transportaufruf, keine automatische Nachholung.
+- **M7-7** – der Transport erhält keine Zugangsdaten und liefert nur feste Zustände; Datei-/Einstellungsbefehle sind strukturell nicht baubar (Befehlsliste).
+
+**Ehrlich offen (nicht vorgetäuscht):** ein konkreter, HTTP-gebundener Transport, der die dreizehn Kommandos auf die vorhandenen Clients (`KodiNavigationHttpTransport`, `KodiPlaybackControlClient`, `KodiPlaybackStatusClient`, ein noch fehlender Volume-Client) und die Sitzung aus A14/A15 abbildet; die Anbindung an `ShellViewModel`/Oberfläche; sowie der Live-Nachweis gegen die portable Installation (M7-8). M7 ist damit **in Arbeit, nicht abgenommen**.
+
 ## Kriterien
 
 **M7-1 Freigegebene Methoden.** Ausschließlich diese Methoden sind erreichbar: `Input.Left`, `Input.Right`, `Input.Up`, `Input.Down`, `Input.Select`, `Input.Back`, `Input.Home`, `Input.ContextMenu`, `Player.PlayPause`, `Player.Stop`, `Application.SetVolume`, `Application.GetVolume`, `Player.GetActivePlayers`. Jede andere Anfrage ist nicht baubar; ein Test prüft, dass kein frei wählbarer Methodenname und kein Parameterobjekt aus der Oberfläche in eine Anfrage gelangt.
