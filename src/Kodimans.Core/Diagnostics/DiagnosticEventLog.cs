@@ -14,7 +14,16 @@ public enum DiagnosticEventCode
     UnhandledUiException,
     UnhandledTaskException,
     UnhandledBackgroundException,
-    DiagnosticJournalFailed
+    DiagnosticJournalFailed,
+    NetworkSessionConnected,
+    NetworkSessionConnectFailed,
+    NetworkSessionDisconnected,
+    NetworkSessionProtocolFailure,
+    NetworkSessionEnded,
+    NetworkSessionReconnectSucceeded,
+    NetworkSessionReconnectFailed,
+    NetworkSessionPingAnswered,
+    NetworkSessionPingEnded
 }
 
 public enum DiagnosticSeverity { Information, Warning, Error }
@@ -62,12 +71,17 @@ public sealed class DiagnosticEventLog
     {
         DiagnosticEventCode.ApplicationStarted or DiagnosticEventCode.ApplicationStopped or
         DiagnosticEventCode.LocalScanStarted or DiagnosticEventCode.LocalScanCompleted or
-        DiagnosticEventCode.LocalScanCancelled => DiagnosticSeverity.Information,
+        DiagnosticEventCode.LocalScanCancelled or DiagnosticEventCode.NetworkSessionConnected or
+        DiagnosticEventCode.NetworkSessionDisconnected or
+        DiagnosticEventCode.NetworkSessionReconnectSucceeded or
+        DiagnosticEventCode.NetworkSessionPingAnswered => DiagnosticSeverity.Information,
         DiagnosticEventCode.SettingsLoadFailed or DiagnosticEventCode.SettingsSaveFailed or
-        DiagnosticEventCode.DiagnosticJournalFailed => DiagnosticSeverity.Warning,
+        DiagnosticEventCode.DiagnosticJournalFailed or DiagnosticEventCode.NetworkSessionConnectFailed or
+        DiagnosticEventCode.NetworkSessionEnded or DiagnosticEventCode.NetworkSessionReconnectFailed or
+        DiagnosticEventCode.NetworkSessionPingEnded => DiagnosticSeverity.Warning,
         DiagnosticEventCode.LocalScanFailed or DiagnosticEventCode.UnhandledUiException or
-        DiagnosticEventCode.UnhandledTaskException or DiagnosticEventCode.UnhandledBackgroundException =>
-            DiagnosticSeverity.Error,
+        DiagnosticEventCode.UnhandledTaskException or DiagnosticEventCode.UnhandledBackgroundException or
+        DiagnosticEventCode.NetworkSessionProtocolFailure => DiagnosticSeverity.Error,
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 

@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Controls;
+using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Domain;
 using Kodimans.Core.Networking;
 using Kodimans.Core.RemoteControl;
@@ -281,8 +282,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private string _webSocketAddress = "";
     private string _sessionStatus = "Netzwerksitzung noch nicht verbunden.";
     private int _sessionNotificationCount;
+    private readonly DiagnosticEventLog? _diagnostics;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
@@ -292,6 +294,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _networkDiscovery = networkDiscovery ?? new KodiNetworkDiscovery();
         _sessionFactory = notificationSessionFactory ?? (() => new KodiNotificationSession());
         _sessionReconnectDelays = sessionReconnectDelays ?? [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
+        _diagnostics = diagnosticLog;
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
         DiscoveredDevices = new ReadOnlyObservableCollection<NetworkDiscoveredDevice>(_discoveredDevices);
         SessionNotifications = new ReadOnlyObservableCollection<string>(_sessionNotifications);
@@ -816,6 +819,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             if (result.Outcome != KodiWebSocketConnectOutcome.Connected)
             {
                 _session = null;
+                RecordDiagnostic(DiagnosticEventCode.NetworkSessionConnectFailed);
                 SessionStatus = result.Outcome switch
                 {
                     KodiWebSocketConnectOutcome.AuthenticationRequired => "Sitzung nicht aufgebaut: Anmeldung erforderlich oder Zugriff verweigert.",
@@ -828,6 +832,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             }
 
             _sessionActive = true;
+            RecordDiagnostic(DiagnosticEventCode.NetworkSessionConnected);
             Changed(nameof(IsSessionActive));
             SessionStatus = "Sitzung verbunden. Der Server ist nicht als Kodi authentifiziert; Ping ist über die Sitzung möglich. Ein unerwartetes Ende wird ohne Anmeldung bis zu dreimal begrenzt wieder aufgebaut.";
             CommandManager.InvalidateRequerySuggested();
@@ -844,6 +849,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         {
             if (!ReferenceEquals(_session, context)) return;
             _session = null;
+            RecordDiagnostic(DiagnosticEventCode.NetworkSessionConnectFailed);
             SessionStatus = "Verbindungsaufbau fehlgeschlagen.";
             await DisposeSessionAsync(context);
         }
@@ -917,6 +923,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                     _ => "Sitzung beendet: Transportfehler."
                 };
                 reconnectEligible = result.Outcome is KodiNotificationReadOutcome.ClosedByServer or KodiNotificationReadOutcome.TransportError;
+                RecordDiagnostic(result.Outcome is KodiNotificationReadOutcome.InvalidMessage or KodiNotificationReadOutcome.MessageTooLarge
+                    ? DiagnosticEventCode.NetworkSessionProtocolFailure
+                    : DiagnosticEventCode.NetworkSessionEnded);
                 break;
             }
         }
@@ -931,6 +940,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 SessionStatus = "Sitzung beendet: unerwarteter Fehler.";
                 context.EndReason = "Unerwarteter Fehler";
                 reconnectEligible = true;
+                RecordDiagnostic(DiagnosticEventCode.NetworkSessionEnded);
             }
         }
         finally
@@ -943,6 +953,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 if (context.StopRequested || context.Cancellation.IsCancellationRequested)
                 {
                     SessionStatus = "Sitzung getrennt. Es erfolgt kein automatischer Wiederaufbau.";
+                    RecordDiagnostic(DiagnosticEventCode.NetworkSessionDisconnected);
                 }
             }
 
@@ -983,6 +994,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             if (!ReferenceEquals(_session, context)) return;
             if (PingResultText(result) is { } text)
             {
+                RecordDiagnostic(DiagnosticEventCode.NetworkSessionPingAnswered);
                 SessionStatus = text;
                 return;
             }
@@ -991,6 +1003,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             // damit der genauere Ping-Befund nicht überschrieben wird.
             try { await context.Ended.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
             catch (TimeoutException) { }
+            RecordDiagnostic(DiagnosticEventCode.NetworkSessionPingEnded);
             if (!_sessionActive) SessionStatus = PingEndedText(result.Outcome);
         }
         catch (OperationCanceledException)
@@ -1116,6 +1129,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 if (result.Outcome == KodiWebSocketConnectOutcome.Connected)
                 {
                     _sessionActive = true;
+                    RecordDiagnostic(DiagnosticEventCode.NetworkSessionReconnectSucceeded);
                     Changed(nameof(IsSessionActive));
                     SessionStatus = $"Sitzung wieder aufgebaut (Versuch {attempt} von {total}, ohne Anmeldung). Meldungen aus der Unterbrechung wurden nicht nachgeliefert.";
                     CommandManager.InvalidateRequerySuggested();
@@ -1137,6 +1151,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             }
 
             SessionStatus = $"{EndReason(ended)}. Automatischer Wiederaufbau blieb nach {total} Versuchen ohne Erfolg (zuletzt: {failure}); bitte ausdrücklich neu verbinden.";
+            RecordDiagnostic(DiagnosticEventCode.NetworkSessionReconnectFailed);
         }
         catch (OperationCanceledException)
         {
@@ -1219,6 +1234,13 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         Status = "Abbruch angefordert …";
         CommandManager.InvalidateRequerySuggested();
     }
+
+    /// <summary>
+    /// Feste Sitzungscodes für das Diagnosejournal: Endpunkte, Benutzernamen, Methodennamen,
+    /// Servertexte und Zugangsdaten gelangen nie in das Journal.
+    /// </summary>
+    private void RecordDiagnostic(DiagnosticEventCode code) => _diagnostics?.Record(code);
+
     private void Changed([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     private sealed class Command(Action<object?> action, Func<bool> canExecute) : ICommand
     {

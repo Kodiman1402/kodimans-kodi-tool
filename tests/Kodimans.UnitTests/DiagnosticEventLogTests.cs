@@ -44,6 +44,31 @@ public sealed class DiagnosticEventLogTests
     }
 
     [Fact]
+    public void SitzungscodesHabenFesteSchweregrade()
+    {
+        var log = new DiagnosticEventLog();
+
+        log.Record(DiagnosticEventCode.NetworkSessionConnected);
+        log.Record(DiagnosticEventCode.NetworkSessionConnectFailed);
+        log.Record(DiagnosticEventCode.NetworkSessionDisconnected);
+        log.Record(DiagnosticEventCode.NetworkSessionProtocolFailure);
+        log.Record(DiagnosticEventCode.NetworkSessionEnded);
+        log.Record(DiagnosticEventCode.NetworkSessionReconnectSucceeded);
+        log.Record(DiagnosticEventCode.NetworkSessionReconnectFailed);
+        log.Record(DiagnosticEventCode.NetworkSessionPingAnswered);
+        log.Record(DiagnosticEventCode.NetworkSessionPingEnded);
+
+        Assert.Equal(
+            new[]
+            {
+                DiagnosticSeverity.Information, DiagnosticSeverity.Warning, DiagnosticSeverity.Information,
+                DiagnosticSeverity.Error, DiagnosticSeverity.Warning, DiagnosticSeverity.Information,
+                DiagnosticSeverity.Warning, DiagnosticSeverity.Information, DiagnosticSeverity.Warning
+            },
+            log.Snapshot().Select(x => x.Severity).ToArray());
+    }
+
+    [Fact]
     public void JournalAusfallUnterbrichtDenBetriebNichtUndWirdEinmaligVermerkt()
     {
         var journal = new RecordingJournal(0);

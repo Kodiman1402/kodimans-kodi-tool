@@ -42,7 +42,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _sourcesAnalyzer = sourcesAnalyzer ?? new LocalKodiSourcesAnalyzer(new KodiSourcesAnalyzer());
         _logAnalyzer = logAnalyzer ?? new LocalKodiLogAnalyzer(new KodiLogAnalyzer());
         _diagnosticLog = diagnosticLog ?? new DiagnosticEventLog();
-        Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe());
+        Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowNetworkCommand = new Command(() => SetPage("network"));

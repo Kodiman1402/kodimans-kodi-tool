@@ -144,3 +144,16 @@ Fehlschlag und Ursache: Der erste `dotnet test`-Lauf meldete einen Fehler, weil 
 
 Nicht geprüft: Fehlerfälle der Übernahme bei fehlenden Rechten oder Reparse Points im Altordner, gleichzeitiger Zugriff eines zweiten Prozesses, Aufräumen eines liegen gebliebenen Altordners sowie die tatsächliche Anzeige der Dateieigenschaften der Exe im Explorer. Die akustische Live-Region-Prüfung, die interaktive Abnahme mit einem mDNS-fähigen Kodi und die verbleibenden M3-Punkte bleiben offen. Kein Release.
 
+
+## 07.12.2026: Sitzungsereignisse im Journal und erfolgreicher Wiederaufbau (A15)
+
+Geprüft wurden drei Punkte aus dem offenen Stand von A15: das Protokollieren von Sitzungsereignissen, der Wiederaufbau, der tatsächlich wieder verbindet, und genau eine Sitzung je Fenster.
+
+Synthetisch (Testdoubles): Neun feste `DiagnosticEventCode`-Werte mit Schweregradzuordnung (`NetworkSessionConnected/Disconnected/ReconnectSucceeded/PingAnswered` = `Information`, `NetworkSessionEnded/ConnectFailed/ReconnectFailed/PingEnded` = `Warning`, `NetworkSessionProtocolFailure` = `Error`); `NetworkViewModel` schreibt sie über einen optionalen `DiagnosticEventLog`, den `ShellViewModel` übergibt. Ein xUnit-Test prüft die Zuordnung (273 Unit-Tests gesamt), vier App-Diensttests prüfen Codefolge, Aufbaufehler mit Protokollfehler ohne Wiederaufbau, erfolglosen Wiederaufbau und unbeantworteten Ping als Warnungen sowie die Sperre weiterer Sitzungen je Fenster (77 App-Diensttests).
+
+Live (portable Testinstallation, Kodi 21.3, Windows): Der neue Harness `dotnet run --project tests\Kodimans.App.Tests -c Debug -- --live-reconnect` startete Kodi portabel, verband `ws://127.0.0.1:9090/jsonrpc`, prüfte einen Ping, beendete Kodi hart und startete es erneut. Drei Läufe bestanden mit `EXIT=0`: Kodi war nach 2,1 s, 1,5 s und 2,0 s wieder bereit, die Anwendung meldete jeweils „Wiederaufbau bestätigt: Sitzung wieder aufgebaut (Versuch 1 von 3, ohne Anmeldung)“, beantwortete anschließend einen Ping und protokollierte `NetworkSessionConnected, NetworkSessionPingAnswered, NetworkSessionEnded, NetworkSessionReconnectSucceeded, NetworkSessionPingAnswered, NetworkSessionDisconnected`. Es gelten die Standardabstände 1 s/2 s/4 s. `guisettings.xml` wurde vor jedem Lauf bytegenau gesichert und danach zurückgeschrieben; SHA-256 war jedes Mal gleich, produktive Kodi-Daten wurden nicht verändert. Der Harness verweigert den Lauf bei fremdem `kodi.exe` oder belegten Ports 8080/9090.
+
+Messstand: `scripts\test.ps1` → Release-Build mit 0 Warnungen und 0 Fehlern, 234 `PASS`, 0 `FAIL` (vorher 230); `dotnet test KodimansAllInOne.sln -c Release` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler; `dotnet format KodimansAllInOne.sln --verify-no-changes` ohne Befund.
+
+Nicht geprüft: Wiederaufbau gegen einen zweiten Kodi-Build oder eine andere Plattform, mehrere gleichzeitige Sitzungen über ein Fenster hinaus (bewusst eine je Fenster, jetzt durch einen Test abgesichert), Authentifizierung über die WebSocket-Sitzung, Anbindung der Sitzung an `DeviceStore`, Protokollpfad im Dauerbetrieb sowie M4–M8. Das Journal belegt nur Übergänge im ViewModel, nicht den Erfolg am Gerät. Kein Release.
+
