@@ -22,14 +22,16 @@ public class AppLaunchTests
 
         Assert.NotNull(mainWindow);
         Assert.False(string.IsNullOrWhiteSpace(mainWindow.Title), "Der Fenstertitel des Hauptfensters ist leer.");
+        Assert.Contains("Kodimans Kodi Tool", mainWindow.Title);
 
         app.Close();
     }
 
     /// <summary>
-    /// Build-Ausgabeordner der Anwendung, relativ zum Projektverzeichnis und in
-    /// der Reihenfolge Debug, Release, isolierter Artefaktordner aus
-    /// <c>scripts/test.ps1</c>.
+    /// Build-Ausgabeordner der Anwendung, relativ zum Projektverzeichnis:
+    /// Debug, Release und isolierter Artefaktordner aus <c>scripts/test.ps1</c>.
+    /// Geprüft wird immer der jüngste dieser Builds, damit eine ältere Ausgabe
+    /// nicht stillschweigend veralteten Code testet.
     /// </summary>
     private static readonly string[] AppBinarySearchPaths =
     [
@@ -57,6 +59,7 @@ public class AppLaunchTests
 
         var exePath = existingSearchRoots
             .SelectMany(searchRoot => Directory.GetFiles(searchRoot, "Kodimans.App.exe", SearchOption.AllDirectories))
+            .OrderByDescending(path => File.GetLastWriteTimeUtc(path))
             .FirstOrDefault();
 
         if (string.IsNullOrEmpty(exePath))

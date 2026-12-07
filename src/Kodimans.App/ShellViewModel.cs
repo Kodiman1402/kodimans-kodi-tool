@@ -88,7 +88,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
     public string ScanResults { get => _scanResults; private set { _scanResults = value; OnPropertyChanged(); } }
     public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", _ => "Willkommen" };
-    public string PageSubtitle => _page switch { "about" => "Kodimans All In One Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", _ => "Deine Kodi-Werkzeuge an einem Ort" };
+    public string PageSubtitle => _page switch { "about" => "Kodimans Kodi Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", _ => "Deine Kodi-Werkzeuge an einem Ort" };
     public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch
     {

@@ -1,4 +1,4 @@
-# Kodimans All In One Tool
+# Kodimans Kodi Tool
 
 Unabhängiges Windows-Werkzeug für Kodi. Dieses Projekt ist kein offizielles Produkt des Kodi-Projekts.
 

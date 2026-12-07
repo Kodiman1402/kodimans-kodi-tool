@@ -19,7 +19,7 @@ public interface IKodiProfileStorage
 
 internal sealed class KodiProfileStorage : IKodiProfileStorage
 {
-    private readonly string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kodimans All In One Tool");
+    private readonly string directory = AppPaths.LocalDataDirectory;
     public async Task<IReadOnlyList<KodiDeviceProfile>> LoadAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

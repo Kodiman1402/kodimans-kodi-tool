@@ -18,13 +18,12 @@ public partial class App : Application
     private bool userNotified;
 
     /// <summary>Ablageort ausschließlich im Benutzerprofil; Kodi-Verzeichnisse bleiben unberührt.</summary>
-    internal static string DefaultLogDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Kodimans All In One Tool", "logs");
+    internal static string DefaultLogDirectory => AppPaths.LogDirectory;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        AppPaths.EnsureLocalDataDirectory();
         var log = CreateDiagnosticLog();
         diagnosticLog = log;
         RegisterErrorHandlers(log);

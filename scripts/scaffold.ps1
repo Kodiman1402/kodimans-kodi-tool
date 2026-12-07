@@ -1,7 +1,7 @@
 #requires -version 7.0
 <#
 .SYNOPSIS
-    Deterministisches Scaffolding fuer "Kodimans All In One Tool" (Meilenstein M0).
+    Deterministisches Scaffolding fuer "Kodimans Kodi Tool" (Meilenstein M0).
 
 .DESCRIPTION
     Erzeugt Solution und alle Projektdateien selbst (keine dotnet-Templates,

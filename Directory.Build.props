@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <Company>Kodiman</Company>
-    <Product>Kodimans All In One Tool</Product>
+    <Product>Kodimans Kodi Tool</Product>
     <Authors>Kodiman</Authors>
     <Version>0.1.0</Version>
     <AssemblyVersion>0.1.0.0</AssemblyVersion>

@@ -21,9 +21,7 @@ internal sealed class ThemeSettings : IThemeSettings
 
     public ThemeSettings(string? settingsPath = null)
     {
-        _settingsPath = settingsPath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Kodimans All In One Tool", "settings.json");
+        _settingsPath = settingsPath ?? AppPaths.SettingsPath;
     }
 
     public async Task<AppTheme> LoadAsync(CancellationToken cancellationToken = default)
