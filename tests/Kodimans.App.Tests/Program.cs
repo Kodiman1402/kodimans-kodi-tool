@@ -160,6 +160,30 @@ tests.Add(("Scan zeigt injiziertes Ergebnis und aktiviert Folgeaktionen", async 
     Check(vm.AnalyzeSizesCommand.CanExecute(null) && vm.AnalyzeProfilesCommand.CanExecute(null), "Folgeaktionen fehlen");
 }
 ));
+tests.Add(("Explorer-Öffnen prüft bekannte Standardorte automatisch", async () =>
+{
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var vm = Fresh();
+    Check(!vm.AnalyzeSizesCommand.CanExecute(null), "Größen vor Auto-Scan verfügbar");
+    vm.ShowExplorerCommand.Execute(null);
+    await Until(() => !vm.IsScanning && vm.AnalyzeSizesCommand.CanExecute(null));
+    Check(vm.ScanResults.Contains("21.3"), "Auto-Scan lieferte kein Ergebnis");
+    Check(vm.ScanStatus.Contains("1 Ergebnis"), "Auto-Scan-Status falsch");
+}
+));
+tests.Add(("Explorer-Auto-Scan läuft nur einmal und überschreibt keine Auswahl", async () =>
+{
+    var calls = 0;
+    detector.Run = (_, _) => { calls++; return Task.FromResult(Success()); };
+    var vm = Fresh();
+    vm.ShowExplorerCommand.Execute(null);
+    await Until(() => !vm.IsScanning && calls == 1);
+    vm.ShowDashboardCommand.Execute(null);
+    vm.ShowExplorerCommand.Execute(null);
+    await Task.Delay(50);
+    Check(calls == 1, "Auto-Scan lief mehrfach");
+}
+));
 tests.Add(("Programm ohne Profil deaktiviert datenabhängige Aktionen", async () =>
 {
     var item = new KodiInstallation(KodiInstallationKind.InstallationOnly, @"C:\synthetic\Kodi", null, "21.3", null, null, null, Array.Empty<string>(), "Profil nicht nachgewiesen");

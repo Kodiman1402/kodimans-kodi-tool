@@ -42,6 +42,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private IReadOnlyList<KodiInstallation> _installations = Array.Empty<KodiInstallation>();
     private readonly ObservableCollection<string> _selectedFolders = new();
     private string? _selectedFolder;
+    private bool _autoScanDone;
 
     public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null, DiagnosticEventLog? diagnosticLog = null, IKodiConnectionProbe? connectionProbe = null, IKodiLogDiagnostics? logDiagnostics = null)
     {
@@ -59,7 +60,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _restoreService = new UserDataRestoreService(log: _diagnosticLog);
         Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
-        ShowExplorerCommand = new Command(() => SetPage("explorer"));
+        ShowExplorerCommand = new Command(ShowExplorer);
         ShowNetworkCommand = new Command(() => SetPage("network"));
         ShowBackupCommand = new Command(() => SetPage("backup"));
         ShowAboutCommand = new Command(() => SetPage("about"));
@@ -1039,6 +1040,27 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     {
         _page = page;
         foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+    }
+
+    /// <summary>
+    /// Öffnet den Explorer und prüft beim ersten Aufruf die bekannten Standardorte rein lesend,
+    /// damit die Analyseaktionen sofort nutzbar sind, ohne dass zuerst manuell geprüft werden muss.
+    /// </summary>
+    private void ShowExplorer()
+    {
+        SetPage("explorer");
+        TryAutoScanKnownLocations();
+    }
+
+    /// <summary>
+    /// Führt höchstens einmal je Sitzung und nur solange noch keine Installation oder Auswahl
+    /// vorliegt automatisch die Prüfung der bekannten Standardorte aus. Rein lesend, ohne Laufwerkssuche.
+    /// </summary>
+    private void TryAutoScanKnownLocations()
+    {
+        if (_autoScanDone || IsScanning || _installations.Count > 0 || _selectedFolders.Count > 0) return;
+        _autoScanDone = true;
+        _ = ScanAsync();
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
