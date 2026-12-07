@@ -2,7 +2,7 @@
 
 Unabhängiges Windows-Werkzeug für Kodi. Dieses Projekt ist kein offizielles Produkt des Kodi-Projekts.
 
-**Status: Version 0.1.0 abgenommen am 07.12.2026.** Die Meilensteine M1–M7 und das Release-Paket M8 wurden durch `Kodiman_Himself` abgenommen (Nachweise in `docs/meilensteine/M*-ABNAHME.md`). Es gibt **keinen signierten Installer und kein automatisches Update** (Entscheidung siehe unten). Für produktive Kodi-Daten gilt weiterhin: keine Änderung ohne ausdrückliche Bestätigung. Informationen zu Build und Projektstand stehen in [START.md](START.md) und [FORTSETZUNG.md](FORTSETZUNG.md).
+**Status: Version 0.1.0 abgenommen am 07.12.2026.** Die Meilensteine M1–M7 und das Release-Paket M8 wurden durch `Kodiman_Himself` abgenommen (Nachweise in `docs/meilensteine/M*-ABNAHME.md`). Es gibt einen **unsignierten MSI-Installer** (Erstellungsweg im Abschnitt Installation), aber **keine Codesignatur und kein automatisches Update** (Entscheidung siehe unten). Für produktive Kodi-Daten gilt weiterhin: keine Änderung ohne ausdrückliche Bestätigung. Informationen zu Build und Projektstand stehen in [START.md](START.md) und [FORTSETZUNG.md](FORTSETZUNG.md).
 
 ## Was das Tool können soll
 
@@ -24,22 +24,22 @@ Grundsatz: keine Änderung an produktiven Kodi-Daten ohne ausdrückliche Bestät
 
 - **Betriebssystem:** Windows 11 x64 (belegt: Build 10.0.26300). Linux und macOS werden **nicht** unterstützt und nicht als unterstützt dargestellt.
 - **Laufzeit:** .NET Desktop Runtime 10 (WPF, `net10.0-windows`).
-- **Zum Bauen:** .NET SDK 10.0.404 oder neuer.
+- **Zum Bauen:** .NET SDK 10.0.404 oder neuer; für den Installer zusätzlich das WiX Toolset (`dotnet tool install --global wix`).
 - **Rechte:** keine Administratorrechte nötig; Zugangsdaten werden mit DPAPI im Benutzerprofil geschützt.
 - **Kodi:** keine Installation erforderlich, Kodi-Daten werden rein lesend gelesen. Live-Funktionen wurden gegen portable Kodi 21.3 (JSON-RPC 13.5.0) und Kodi 20.5 belegt.
 - **Netzwerk:** nur im lokalen Netz; mDNS (UDP 5353) und JSON-RPC (HTTP/WebSocket) müssen erreichbar sein.
 
 ## Installation, Ablageorte und Deinstallation
 
-Es gibt **keinen Installer**: Die Anwendung wird als Ordner verteilt (Ergebnis von `dotnet publish` bzw. aus dem Build-Ausgabeverzeichnis). Die Deinstallation besteht aus dem Löschen dieses Programmordners.
+Zwei Wege stehen bereit. **MSI-Installer (empfohlen):** self-contained (bringt die .NET-Laufzeit mit), installiert nach `C:\Program Files\Kodimans Kodi Tool` mit Startmenü-Verknüpfung für den installierenden Benutzer und benötigt Administratorrechte. Bauen mit `scripts/build-installer.ps1` (WiX Toolset erforderlich); Ergebnis `artifacts/installer/Kodimans.Kodi.Tool-<Version>-x64.msi`. **Portabler Ordner:** Ergebnis von `dotnet publish`, Start über `Kodimans.App.exe` ohne Installation. **Deinstallation:** beim Installer über *Einstellungen → Apps → Installierte Apps* (oder `msiexec /x "<Datei>.msi"`), beim portablen Ordner durch Löschen des Programmordners.
 
 - **Programmdaten** liegen unter `%LOCALAPPDATA%\Kodimans Kodi Tool` (siehe `AppPaths`): `logs` (Diagnosejournal, UTC, inhaltsarm) und `devices.json` (Geräteprofile **ohne** Geheimnisse). Zugangsdaten liegen ausschließlich als DPAPI-Chiffrat im Benutzerprofil.
-- **Keine Registry-Einträge, kein Dienst, kein Autostart.** Das Löschen des Datenordners entfernt alle gespeicherten Profile und Zugangsdaten.
+- **Kein Dienst, kein Autostart.** Der Installer legt nur einen Deinstallationseintrag an; der portable Ordner hinterlässt keine Registry-Einträge. Das Löschen des Datenordners entfernt alle gespeicherten Profile und Zugangsdaten.
 - **Kodi-Daten** werden nicht verändert; ausgenommen ist die ausdrücklich bestätigte Wiederherstellung aus einem Backup (M6), die jede Datei vor dem Schreiben prüft.
 
 ## Auslieferung: Signatur, Installer und Update (Entscheidung)
 
-Bewusste Entscheidung für Version 0.1.0: **kein Installer, keine Codesignatur, kein automatisches Update**. Verteilung als ZIP des Publish-Ordners. Begründung und Rollback-Weg stehen in [docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md](docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md), Abschnitt 4. Kurzfassung: Das Werkzeug ist für einzelne Arbeitsplätze gedacht (kein Store), ein Auto-Update birgt ohne Signatur ein Vertrauens- und Rollback-Risiko, und ein Zertifikat müsste beschafft und gepflegt werden. Der **Rollback** ist das Zurückkopieren der vorherigen Programm-ZIP; der Datenordner bleibt kompatibel (Geräteformat unverändert), notfalls durch Umbenennen des Datenordners als leerer Neustart.
+Entscheidung für Version 0.1.0: **MSI-Installer vorhanden, aber keine Codesignatur und kein automatisches Update.** Der Installer wird reproduzierbar aus dem Publish-Ordner gebaut (`scripts/build-installer.ps1`, self-contained `win-x64`); alternativ bleibt die Verteilung als ZIP des Publish-Ordners möglich. Begründung und Rollback-Weg stehen in [docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md](docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md), Abschnitt 4. Kurzfassung: Das Werkzeug ist für einzelne Arbeitsplätze gedacht (kein Store); ein Auto-Update birgt ohne Signatur ein Vertrauens- und Rollback-Risiko, und ein Zertifikat müsste beschafft und gepflegt werden. Der **Rollback** ist das Zurückkopieren der vorherigen Programm-ZIP bzw. das Neuinstallieren der vorherigen MSI; der Datenordner bleibt kompatibel (Geräteformat unverändert), notfalls durch Umbenennen des Datenordners als leerer Neustart.
 
 ## Barrierefreiheit: benannte Einschränkung
 

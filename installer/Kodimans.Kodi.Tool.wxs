@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!--
+    Installer fuer Kodimans Kodi Tool (Version wird per -d ProductVersion uebergeben).
+    Self-contained Publish (win-x64), damit keine separate .NET-Installation noetig ist.
+    per-machine-Installation nach "Program Files"; Start-Menue-Verknuepfung wird fuer den installierenden Benutzer angelegt.
+  -->
+  <Package
+      Name="Kodimans Kodi Tool"
+      Manufacturer="Kodiman_Himself"
+      Version="$(var.ProductVersion)"
+      Language="1031"
+      UpgradeCode="8A3F1C2D-6B4E-4F7A-9D10-5C2E8B7A1F63"
+      Scope="perMachine"
+      Compressed="yes">
+
+    <MajorUpgrade DowngradeErrorMessage="Eine neuere Version von Kodimans Kodi Tool ist bereits installiert." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Kodimans Kodi Tool" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="Kodimans Kodi Tool" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Kodimans Kodi Tool" Level="1">
+      <ComponentGroupRef Id="ProductComponents" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+      <!-- Hauptprogramm (KeyPath = Programmdatei). -->
+      <Component Id="MainExecutable" Guid="*">
+        <File Id="KodimansAppExe" Source="$(var.PublishDir)\Kodimans.App.exe" KeyPath="yes" />
+      </Component>
+
+      <!-- Alle uebrigen Publish-Dateien (Laufzeit, DLLs, deps/runtimeconfig) harvesten,
+           die Haupt-EXE ist bereits oben definiert und wird ausgeschlossen. -->
+      <Files Include="$(var.PublishDir)\**">
+        <Exclude Files="$(var.PublishDir)\Kodimans.App.exe" />
+      </Files>
+
+      <!-- Start-Menue-Verknuepfung als eigener per-user-Bestandteil:
+           KeyPath = HKCU-Registrywert (ICE43/ICE57-konform), RemoveFolder fuer saubere Deinstallation. -->
+      <Component Id="StartMenuShortcut" Guid="*">
+        <Shortcut Id="ShortcutKodimansKodiTool"
+                  Directory="AppMenuFolder"
+                  Name="Kodimans Kodi Tool"
+                  Description="Windows-Werkzeug fuer Kodi"
+                  Target="KodimansAppExe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Kodiman\KodimansKodiTool"
+                       Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveAppMenuFolder" Directory="AppMenuFolder" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+</Wix>

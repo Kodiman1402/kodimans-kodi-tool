@@ -31,17 +31,19 @@ Stand 07.12.2026: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automati
 
 **Entscheidung nötig:** (a) manuellen Hörtest durch den Nutzer mit aktivem Screenreader als Abnahmeschritt protokollieren, (b) `AutomationEvents.LiveRegionChanged` als technischen Nachweis akzeptieren und die akustische Wirkung dauerhaft als „nicht geprüft“ führen.
 
-## 4. Auslieferung: Signatur, Installer, Update und Rollback (M8-8, entschieden 07.12.2026)
+## 4. Auslieferung: Signatur, Installer, Update und Rollback (M8-8, entschieden 07.12.2026, überarbeitet 07.12.2026: Installer ergänzt)
 
-**Entscheidung:** Version 0.1.0 wird ohne Installer, ohne Codesignatur und ohne automatisches Update ausgeliefert, als ZIP des Publish-Ordners. Die Entscheidung ist bewusst und begründet, nicht ausgelassen.
+**Entscheidung (überarbeitet 07.12.2026):** Version 0.1.0 wird **ohne Codesignatur und ohne automatisches Update** ausgeliefert. Zusätzlich zum portablen ZIP des Publish-Ordners steht jetzt ein **unsignierter MSI-Installer** bereit (WiX Toolset v4+, self-contained win-x64, per-machine nach `Program Files`, Startmenü-Verknüpfung für den installierenden Benutzer, `MajorUpgrade`). Der Installer wird reproduzierbar aus dem Publish-Ordner gebaut (`scripts/build-installer.ps1`); Signatur- und Update-Entscheidung bleiben unverändert.
 
 Begründung:
 
 - Das Werkzeug ist für einzelne Arbeitsplätze im lokalen Netz gedacht; es gibt keine Store-Verteilung und keinen Nutzerkreis, der stille Updates erwartet.
 - Ein automatisches Update ohne Signatur würde fremden Code nachladen und nachträglich ausführen; das ist ein Vertrauens- und Angriffsrisiko, das ohne Signaturinfrastruktur nicht vertretbar ist.
 - Eine Codesignatur erfordert ein Zertifikat (Beschaffung, Kosten, Aufbewahrung des privaten Schlüssels, Widerruf). Das steht in keinem Verhältnis zum aktuellen Umfang und würde eine Release-Infrastruktur voraussetzen, die es noch nicht gibt.
-- Ein Installer wäre eine zusätzliche, selbst zu pflegende Komponente (Deinstallation, Rechte, Registry); das einfache Ordner-Modell ist transparenter und leichter prüfbar.
+- Der Installer bleibt bewusst minimal und wird aus denselben Quellen gebaut (kein separater Installer-Code, nur `installer/Kodimans.Kodi.Tool.wxs`). Er ist unsigniert und hat keinen Update-Kanal; der portable Ordner bleibt als gleichwertige Alternative bestehen.
 
 **Rollback:** Die vorherige Programm-ZIP wird zurückkopiert (oder der alte Programmordner wiederhergestellt). Der Datenordner unter `%LOCALAPPDATA%\Kodimans Kodi Tool` bleibt kompatibel, weil das Geräteformat unverändert ist und `devices.json` keine Geheimnisse enthält. Führt eine neue Version zu einem Problem, kann der Datenordner umbenannt werden; beim nächsten Start entsteht ein leerer, sauberer Zustand (Profile und DPAPI-Zugangsdaten werden dann neu angelegt). Ein Datenverlust betrifft nur die eigene Geräte-/Zugangsdatenablage, nie Kodi-Daten.
+
+**Installer-Prüfung (07.12.2026):** Erzeugt mit `scripts/build-installer.ps1` (self-contained `win-x64`); `wix msi validate` meldet keine ICE-Fehler (Exit 0); eine administrative Extraktion enthielt alle 258 Publish-Dateien inklusive `Kodimans.App.exe`. Deinstallation über *Einstellungen → Apps*; der Datenordner bleibt erhalten.
 
 **Später neu zu bewerten, wenn:** ein zentraler Mehrplatz-Betrieb, eine Store-Verteilung oder automatische Sicherheitsupdates gefordert werden. Dann sind Signatur und Update-Kanal mit derselben Sorgfalt zu entscheiden.
