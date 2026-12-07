@@ -1,9 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using System.Net.Http;
-using System.Text;
-using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Windows.Input;
 
 using Kodimans.Core.Diagnostics;
@@ -54,7 +50,7 @@ internal static class LiveControl
         var sent = 0;
         try
         {
-            EnableLocalServer(gui);
+            LiveKodiEnvironment.EnableLocalServer(gui);
             (kodi, var start) = await LiveKodiEnvironment.StartKodiAsync(kodiExe, kodiDir);
             Console.WriteLine($"Kodi bereit nach {start.TotalSeconds:F1} s (PID {kodi.Id}); WebServer ohne Anmeldung.");
 
@@ -83,7 +79,7 @@ internal static class LiveControl
             // Wiedergabequelle vorbereiten: Ein Bild wird über die Testvorbereitung geöffnet, damit
             // die Wiedergabebefehle der App an einem echten Player wirken. Dieser Zugriff gehört
             // nicht zur App-Fassade; die Anwendung selbst sendet nur freigegebene Methoden.
-            using var rpc = new TestRpc();
+            using var rpc = new LiveKodiRpc();
             var originalVolume = await rpc.VolumeAsync();
             var picture = Path.Combine(kodiDir, "addons", "audioencoder.kodi.builtin.aac", "icon.png");
             if (!File.Exists(picture)) throw new FileNotFoundException("Bild für die Wiedergabevorbereitung fehlt: " + picture);
@@ -215,70 +211,6 @@ internal static class LiveControl
         Console.WriteLine(success
             ? $"Live-Nachweis erfolgreich abgeschlossen ({sent} Kommandos)."
             : "Live-Nachweis nicht bestanden.");
-    }
-
-    /// <summary>
-    /// Aktiviert den lokalen Webserver der Testinstallation (Port 8080) ohne Anmeldung, damit
-    /// Sitzung und Steuerung dieselbe Instanz erreichen. Fehlt der erwartete Aus-Zustand, ändert
-    /// der Nachweis nichts.
-    /// </summary>
-    private static void EnableLocalServer(string gui)
-    {
-        var text = File.ReadAllText(gui);
-        text = SetSetting(text, "services.webserver", "true");
-        text = SetSetting(text, "services.webserverauthentication", "false");
-        File.WriteAllText(gui, text, new UTF8Encoding(false));
-    }
-
-    /// <summary>Ersetzt einen Eintrag oder fügt ihn unmittelbar vor dem Ende der Einstellungen ein.</summary>
-    private static string SetSetting(string text, string id, string value)
-    {
-        var replacement = $"<setting id=\"{id}\">{value}</setting>";
-        var pattern = $"(?s)<setting id=\"{Regex.Escape(id)}\"[^>]*>.*?</setting>";
-        if (Regex.IsMatch(text, pattern)) return Regex.Replace(text, pattern, replacement);
-        var end = text.LastIndexOf("</settings>", StringComparison.Ordinal);
-        if (end < 0) throw new InvalidDataException("guisettings.xml enthält kein Ende der Einstellungen.");
-        return text.Insert(end, "  " + replacement + Environment.NewLine);
-    }
-
-    /// <summary>
-    /// Direkter JSON-RPC-Zugriff für die Vorbereitung der Wiedergabequelle und die Gegenprobe der
-    /// Lautstärke. Er gehört nicht zur App-Fassade: Die Anwendung sendet ausschließlich die
-    /// dreizehn freigegebenen Methoden, und ihre Anzeige nennt keinen Servertext.
-    /// </summary>
-    private sealed class TestRpc : IDisposable
-    {
-        private readonly HttpClient client = new() { Timeout = TimeSpan.FromSeconds(15) };
-        private readonly Uri uri = new("http://127.0.0.1:8080/jsonrpc");
-        private long id;
-
-        public async Task<JsonElement> CallAsync(string method, object? parameters = null)
-        {
-            var next = Interlocked.Increment(ref id);
-            var body = parameters is null
-                ? JsonSerializer.Serialize(new { jsonrpc = "2.0", method, id = next })
-                : JsonSerializer.Serialize(new { jsonrpc = "2.0", method, @params = parameters, id = next });
-            using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(uri, content);
-            response.EnsureSuccessStatusCode();
-            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            if (document.RootElement.TryGetProperty("error", out var error))
-            {
-                throw new InvalidOperationException(
-                    $"{method} wurde von der Testinstallation abgelehnt (Code {error.GetProperty("code").GetInt32()}).");
-            }
-
-            return document.RootElement.TryGetProperty("result", out var result) ? result.Clone() : default;
-        }
-
-        public async Task<int> ActivePlayerCountAsync() => (await CallAsync("Player.GetActivePlayers")).GetArrayLength();
-
-        /// <summary>Liest die Lautstärke ausschließlich für die Gegenprobe; die App zeigt sie nie an.</summary>
-        public async Task<int> VolumeAsync() =>
-            (await CallAsync("Application.GetProperties", new { properties = new[] { "volume" } }))
-                .GetProperty("volume").GetInt32();
-
-        public void Dispose() => client.Dispose();
     }
 
     /// <summary>Der Verbindungstest wird im Live-Nachweis nicht benutzt; die Sitzung prüft sich selbst.</summary>

@@ -3,6 +3,8 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Kodimans.App.Tests;
 
@@ -141,4 +143,28 @@ internal static class LiveKodiEnvironment
     }
 
     public static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+
+    /// <summary>
+    /// Aktiviert den lokalen Webserver der Testinstallation (Port 8080) ohne Anmeldung, damit
+    /// Sitzung und Steuerung dieselbe Instanz erreichen. Die Datei wird dabei überschrieben; der
+    /// Aufrufer sichert vorher eine Kopie und stellt sie nach dem Lauf bytegenau wieder her.
+    /// </summary>
+    public static void EnableLocalServer(string guisettingsPath)
+    {
+        var text = File.ReadAllText(guisettingsPath);
+        text = SetSetting(text, "services.webserver", "true");
+        text = SetSetting(text, "services.webserverauthentication", "false");
+        File.WriteAllText(guisettingsPath, text, new UTF8Encoding(false));
+    }
+
+    /// <summary>Ersetzt einen Eintrag oder fügt ihn unmittelbar vor dem Ende der Einstellungen ein.</summary>
+    public static string SetSetting(string text, string id, string value)
+    {
+        var replacement = $"<setting id=\"{id}\">{value}</setting>";
+        var pattern = $"(?s)<setting id=\"{Regex.Escape(id)}\"[^>]*>.*?</setting>";
+        if (Regex.IsMatch(text, pattern)) return Regex.Replace(text, pattern, replacement);
+        var end = text.LastIndexOf("</settings>", StringComparison.Ordinal);
+        if (end < 0) throw new InvalidDataException("guisettings.xml enthält kein Ende der Einstellungen.");
+        return text.Insert(end, "  " + replacement + Environment.NewLine);
+    }
 }

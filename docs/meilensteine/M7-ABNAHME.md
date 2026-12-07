@@ -1,0 +1,46 @@
+# M7 Live Control – Abnahme-Checkliste
+
+Diese Checkliste führt je Kriterium aus `M7-Live-Control.md` den konkreten Nachweis auf. Sie ist die Grundlage der **förmlichen Nutzerabnahme**; der Meilenstein gilt erst als abgenommen, wenn Kriterium für Kriterium bestätigt ist (Regeln in `README.md`).
+
+Stand: 07.12.2026. Die Nachweise sind in `docs/reports/TEST-REPORT.md` dokumentiert. **Abnahme: vorbereitet, förmliche Nutzerbestätigung offen.**
+
+## Messstand (07.12.2026)
+
+- Release-Build der Projektmappe: 0 Warnungen, 0 Fehler.
+- `dotnet test KodimansAllInOne.slnx -c Release`: 273 Unit-Tests und 1 UI-Starttest, 0 Fehler.
+- `scripts/test.ps1`: **286 `PASS` / 0 `FAIL` / 5 `SKIP`** (Reparse-Links mangels Recht), `EXIT=0`.
+- `dotnet format KodimansAllInOne.slnx --verify-no-changes`: ohne Befund (`EXIT=0`).
+- Live `--live-control` (`tests/Kodimans.App.Tests/LiveControl.cs`): `EXIT=0`, 16 Kommandos, `guisettings.xml` bytegenau wiederhergestellt.
+- Live `--live-ui` (`tests/Kodimans.App.Tests/LiveUiAcceptance.cs`): `EXIT=0`, 20 Ereignisbelege über `LiveRegionChanged`, 0 Textabgleiche, Bericht `artifacts/live-ui/acceptance.txt`.
+
+## Kriterien und Nachweise
+
+Unit-Nachweise in `tests/Kodimans.RemoteControl.Tests` und `tests/Kodimans.App.Tests`; Live-Nachweise über `--live-control` und `--live-ui` gegen die portable Testinstallation (Kodi 21.3, JSON-RPC 13.5.0).
+
+| Kriterium | Nachweis | Belegt | Nutzer bestätigt |
+| --- | --- | --- | --- |
+| **M7-1 Freigegebene Methoden** – nur die dreizehn genannten Methoden erreichbar, kein frei wählbarer Methodenname, kein Parameterobjekt aus der Oberfläche | Test „M7-1 Live Control sendet nur freigegebene Kommandos“ (dreizehn `KodiLiveControlCommand`, `ArgumentOutOfRangeException` bei beliebigem Zahlenwert, `InvalidParameter` bei fremdem Volume-Objekt); Live: `--live-control` mit acht Navigationskommandos und `GetActivePlayers`, `--live-ui` mit denselben dreizehn Knöpfen über UI Automation | ja | ☐ |
+| **M7-2 Parameter** – `Application.SetVolume` nur 0–100 ganzzahlig oder `increment`/`decrement` | Test „M7-2 Volume akzeptiert nur 0–100 oder Schritt“; App-Test „Live-Steuerung ist ohne Sitzung gesperrt und wird mit festen Ergebnissen an sie gebunden“ (Eingabe 101 ohne Transportaufruf); Live: `--live-ui` meldet für 101 „Lautstärke muss eine ganze Zahl von 0 bis 100 sein.“, die Lautstärke bleibt 37 | ja | ☐ |
+| **M7-3 Eine Aktion je Auslösung** – kein Autorepeat, keine Wiederholung, eine offene Anfrage, Sperre während der Aktion | Tests „M7-3 Live Control führt nur eine Aktion zur Zeit aus“ (`Busy` statt Warteschlange), „M7 Live Control wiederholt Fehler nicht und verrät keine Einzelheiten“; App-Test „Live-Steuerung sendet nie zwei Aktionen gleichzeitig“; Live: `--live-ui` belegt je Knopfdruck genau ein Ereignis (20 Belege für 20 Klicks) | ja | ☐ |
+| **M7-4 Antworten und Fehler** – Parser aus A13, nur feste Texte, kein Servertext im Journal | Tests „M7-4/M7-6 Live Control meldet feste Texte und keine Serverantwort“, „M7 Live Control meldet Abbruch vor Versand und Verlust nach Versand getrennt“; Live: alle Ergebnisse in `artifacts/live-ui/acceptance.txt` sind feste Texte („Aktion bestätigt.“, „Antwort erhalten.“, „keine Antwort.“, Lautstärkegrenze) | ja | ☐ |
+| **M7-5 Zustand** – nur bei aktiver Sitzung, Sitzungsende/Wiederaufbau beendet die Steuerung, kein Nachholen | Test „M7-5 Live Control verweigert Aktionen ohne aktive Sitzung“; App-Test „Live-Steuerung ist ohne Sitzung gesperrt und wird mit festen Ergebnissen an sie gebunden“ (Bindung nach Aufbau, Lösung bei Sitzungsende, kein automatisches Nachholen); Live: `--live-ui` meldet nach dem Trennen „Sitzung beendet. Live-Steuerung gesperrt.“, die Steuerung bleibt gesperrt | ja | ☐ |
+| **M7-6 Grenzen der Aussage** – keine behaupteten Zustände, Abfragen nur „Antwort erhalten.“/„keine Antwort.“ | Test „M7-4/M7-6 Live Control meldet feste Texte und keine Serverantwort“; Live: `--live-control` und `--live-ui` zeigen für `Player.GetActivePlayers` „Antwort erhalten.“ und für `Application.GetVolume` „keine Antwort.“ (Kodi 21.3 kennt die Methode nicht), nie einen Lautstärkewert, eine Player-ID oder einen Titel | ja | ☐ |
+| **M7-7 Sicherheit** – keine Datei-, Einstellungs- oder Add-on-Zugriffe, keine Zugangsdaten im Transport | Tests „M7-8 Live-Control überträgt Lautstärke nur für Application.SetVolume“ und „M7-8 Live-Control meldet fehlende Berechtigung ohne Aktion“ (der Transport erhält nur die dreizehn Methoden, keine Kopfzeilen, keine Zugangsdaten); die Live-Läufe berühren ausschließlich die portable Testinstallation und stellen `guisettings.xml` bytegenau wieder her | ja | ☐ |
+| **M7-8 Live-Nachweis** – Navigation, Wiedergabe-Start/-Pause, Lautstärke gegen die portable Installation, Wirkung und Grenzen dokumentiert, keine Dateiänderung | `--live-control` (`EXIT=0`): acht Navigationen „Aktion bestätigt.“, `Player.PlayPause`/`Player.Stop` an einem Bild-Player, nach dem Stopp kein aktiver Player, `SetVolume` 50/`increment`/`decrement` mit Gegenprobe über `Application.GetProperties`, Eingabe 101 ohne Anfrage abgewiesen, nach dem Trennen gesperrt. `--live-ui` (`EXIT=0`): dieselben dreizehn Knöpfe interaktiv über UI Automation, jede Rückmeldung über `LiveRegionChanged` belegt (20 Belege, 0 Textabgleiche), Lautstärke 37 → 38 → 37 gegengeprüft, Wiederaufbau über die Oberfläche mit identischer HTTP-Adresse und Instanzantwort, danach erneut „Aktion bestätigt.“ | ja (mit benannten Grenzen) | ☐ |
+
+## Ausdrücklich offene Punkte (keine Meilensteinblocker, aber ehrlich benannt)
+
+- **Geräteidentität nach dem Wiederaufbau:** Verglichen wird die Instanzantwort derselben Kodi-Instanz am selben Endpunkt (`Application.GetProperties`, `JSONRPC.Version`). Eine kryptografische Gerätekennung, ein Zertifikat oder ein Challenge-Antwort-Verfahren prüft die Anwendung nicht; der Live-Bericht nennt diese Grenze.
+- **Pause-/Weiterlauf-Wirkung:** Der Bild-Player der Testvorbereitung meldete nach den beiden Klicks auf „Wiedergabe oder Pause“ die Geschwindigkeiten 1 bzw. 0; daraus wird kein Pause-/Weiterlauf-Schluss gezogen. Ein pausierbarer Player (Video/Audio) steht im Testbestand nicht bereit; belegt sind die festen Anzeigetexte und die Wirkung des Stopps.
+- **`Application.GetVolume`:** Kodi 21.3 kennt die Methode nicht (`-32601`, nicht in `JSONRPC.Introspect`); die Abfrage meldet „keine Antwort.“ ohne Servertext. Die Wirkung des Setzens wird über `Application.GetProperties` gegengeprüft.
+- **Andere Plattformen:** Alle Live-Läufe fanden unter Windows gegen eine portable Installation statt; siehe `OFFENE-ENTSCHEIDUNGEN.md`.
+- **Produktive Kodi-Daten:** bewusst unberührt; ein Lauf gegen eine produktive Installation nur mit ausdrücklicher Autorisierung.
+
+## Was M7 nicht umfasst
+
+Freie JSON-RPC-Konsole, Dateisystem- oder Einstellungszugriff über die Sitzung, Medienbibliothek-Bearbeitung, Text- oder Spracheingabe, Fernsteuerung mehrerer Geräte gleichzeitig (eine Sitzung je Fenster), Automatisierung oder Makros.
+
+## Sign-off
+
+- [ ] Nutzer `Kodiman_Himself` bestätigt M7-1 bis M7-8 anhand der obigen Nachweise.
+- [ ] Datum / Anmerkungen: __________________________

@@ -760,3 +760,31 @@ Live-Nachweis M7-8 erneut ausgeführt (`dotnet run --project tests\Kodimans.App.
 
 Offen bleibt unverändert: die interaktive Abnahme der Steuerknöpfe in der laufenden Anwendung (bisher automatisiert über das ViewModel geprüft), der Nachweis einer Geräteidentität nach einem Wiederaufbau sowie die förmliche M7-Abnahme. M1–M8 bleiben unvollständig; kein Release.
 
+## M7 interaktive Abnahme der Steuerknöpfe in der laufenden Anwendung (07.12.2026)
+
+Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn Steuerknöpfe wurden erstmals **interaktiv in der laufenden Anwendung** betätigt, nicht nur über das ViewModel.
+
+### Neu im Code
+
+- `tests/Kodimans.App.Tests/Program.cs`: neuer Schalter `--live-ui`, der `LiveUiAcceptance.RunAsync` startet (Rückgabe 0 nur bei vollständig bestandenem Lauf).
+- `tests/Kodimans.App.Tests/LiveUiAcceptance.cs`: startet `Kodimans.App.exe` selbst, sucht das Hauptfenster über UI Automation, betätigt jeden Knopf über das `Invoke`-Muster und belegt die Rückmeldung über das `LiveRegionChanged`-Ereignis des Statusfelds `NetworkLiveControlStatus` (STA-Thread mit Nachrichtenschleife). Ohne Ereignis wird der feste Text nach einer Beruhigungszeit verglichen und im Bericht als Textabgleich gezählt. `EnsurePlayer` öffnet die Bildquelle vor jedem Wiedergabeschritt neu und prüft, dass die Anwendung genau einen aktiven Player sieht; `CheckVolume` prüft Lautstärkewirkungen als Prädikat über `Application.GetProperties`; `ReconnectSession` trennt und verbindet über die Oberfläche, vergleicht HTTP-Adresse und Instanzantwort vor/nach dem Wiederaufbau und steuert danach erneut.
+- `tests/Kodimans.App.Tests/LiveKodiRpc.cs`: `PlaybackSpeedAsync` (0 = pausiert, 1 = läuft, `null` wenn nicht abfragbar) und `IdentityAsync` (Instanzantwort aus `Application.GetProperties` + `JSONRPC.Version`; fällt auf die Protokollantwort zurück, wenn die Installation einzelne Eigenschaften ablehnt).
+- `tests/Kodimans.App.Tests/README.md`, `TESTPLAN.md`: `--live-ui` beschrieben (Ablauf, Beweislinie, Grenzen).
+
+### Nachweise (07.12.2026, Kodi 21.3 / JSON-RPC 13.5.0, portabel)
+
+- `dotnet build KodimansAllInOne.slnx -c Release` → 0 Warnungen, 0 Fehler.
+- `dotnet test KodimansAllInOne.slnx -c Release` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler.
+- `scripts/test.ps1` → `EXIT=0`, **286 `PASS` / 0 `FAIL` / 5 `SKIP`** (Reparse-Links mangels Recht).
+- `dotnet format KodimansAllInOne.slnx --verify-no-changes` → `EXIT=0`.
+- `--live-control` (Regression, `EXIT=0`): 16 Kommandos, identische feste Ergebnisse wie zuvor, `guisettings.xml` bytegenau wiederhergestellt, keine `kodi.exe` aktiv.
+- `--live-ui` (`EXIT=0`, Bericht `artifacts/live-ui/acceptance.txt`): 20 Ereignisbelege über `LiveRegionChanged`, **0 Textabgleiche**. Alle dreizehn Knöpfe meldeten ihren festen Text („Aktion bestätigt.“/„Antwort erhalten.“/„keine Antwort.“). `Wiedergabe stoppen` ließ keinen aktiven Player zurück. Lautstärke auf 37 gesetzt (über `Application.GetProperties` bestätigt), `Lauter` → 38, `Leiser` → 37, Eingabe 101 ohne Anfrage abgewiesen mit „Lautstärke muss eine ganze Zahl von 0 bis 100 sein.“ und ohne Wirkung. Nach `WebSocket-Sitzung trennen`/`WebSocket-Sitzung verbinden` über die Oberfläche blieben HTTP-Adresse `http://127.0.0.1:8080` und Instanzantwort identisch (`Kodi 21.3, revision 20251031-a3a448d26b`; JSON-RPC 13.5.0); derselbe Knopf „Hoch“ meldete danach erneut „Aktion bestätigt.“; nach dem abschließenden Trennen blieb die Steuerung gesperrt; die Anwendung wurde regulär beendet (Exitcode 0); `guisettings.xml` bytegenau wiederhergestellt.
+
+### Grenzen und offene Punkte
+
+- Der Wiederaufbau belegt die Antwort **derselben Instanz am selben Endpunkt** — keine kryptografische Gerätekennung, kein Zertifikat. Im Bericht ausgewiesen.
+- Der Bild-Player der Testvorbereitung meldete nach den beiden Klicks auf „Wiedergabe oder Pause“ die Geschwindigkeiten 1 bzw. 0; daraus wird **kein** Pause-/Weiterlauf-Schluss gezogen. Ein pausierbarer Player steht im Testbestand nicht bereit.
+- Befund und Korrektur: `Application.GetProperties` antwortet mit `-32602`, sobald eine nicht vorhandene Eigenschaft angefragt wird — der Harness fragt deshalb nur `name`/`version` an und weicht sonst auf `JSONRPC.Version` aus.
+- `Application.GetVolume` fehlt in Kodi 21.3 (`-32601`); die Abfrage bleibt bei „keine Antwort.“, die Wirkung wird über `Application.GetProperties` gegengeprüft.
+- Förmliche M7-Abnahme offen: Checkliste `docs/meilensteine/M7-ABNAHME.md` liegt vor. M8 bleibt blockiert; kein Release.
+

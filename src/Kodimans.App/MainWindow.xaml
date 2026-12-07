@@ -138,7 +138,7 @@
                     </WrapPanel>
                     <TextBlock Text="Empfangene Meldungen (neueste zuerst, höchstens 20; nur Methodennamen ohne Nutzdaten)" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
                     <ListBox ItemsSource="{Binding Network.SessionNotifications}" AutomationProperties.Name="Empfangene Netzwerkmeldungen" MinHeight="54" MaxHeight="130" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
-                    <local:LiveRegionTextBlock Text="{Binding Network.SessionStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.SessionStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding Network.SessionStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="NetworkSessionStatus" AutomationProperties.Name="{Binding Network.SessionStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="Live-Steuerung (nur bei aktiver Sitzung)" FontWeight="SemiBold" Margin="0,14,0,6"/>
                     <TextBlock Text="Jeder Klick sendet genau eine JSON-RPC-Anfrage an dasselbe Gerät, und zwar über die eingegebene HTTP-Adresse, sonst über Port 8080 am Sitzungshost. Ohne aktive Sitzung sind alle Befehle gesperrt; nach einem Wiederaufbau wird nichts nachgeholt. Angezeigt wird nur ein fester Text; Wiedergabe-, Navigations- und Gerätezustände werden nicht behauptet. Zugangsdaten werden nicht übernommen: Bei aktivierter HTTP-Anmeldung werden die Befehle voraussichtlich abgelehnt. Datei-, Einstellungs- und Add-on-Zugriffe sind nicht möglich." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
                     <WrapPanel>
@@ -164,7 +164,7 @@
                         <TextBox Text="{Binding Network.LiveVolumeValue, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Network.LiveControlAvailable}" Width="60" AutomationProperties.Name="Zielwert der Lautstärke" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,6,6"/>
                         <Button Content="Lautstärke setzen" Command="{Binding Network.LiveSetVolumeCommand}" AutomationProperties.Name="Live-Steuerung: Lautstärke auf Zielwert setzen" Margin="0,0,6,6"/>
                     </WrapPanel>
-                    <local:LiveRegionTextBlock Text="{Binding Network.LiveControlStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding Network.LiveControlStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding Network.LiveControlStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="NetworkLiveControlStatus" AutomationProperties.Name="{Binding Network.LiveControlStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsExplorer, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
                     <TextBlock Text="Zusätzlich ausgewählte Kodi-Ordner" FontWeight="SemiBold" Margin="0,0,0,5"/>

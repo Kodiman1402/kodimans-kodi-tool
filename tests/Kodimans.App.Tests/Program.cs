@@ -16,6 +16,7 @@ if (args.Contains("--live-auth")) return await Kodimans.App.Tests.LiveAuthentica
 if (args.Contains("--live-addons")) return await Kodimans.App.Tests.LiveAddons.RunAsync(args);
 if (args.Contains("--live-backup")) return await Kodimans.App.Tests.LiveBackup.RunAsync(args);
 if (args.Contains("--live-control")) return await Kodimans.App.Tests.LiveControl.RunAsync(args);
+if (args.Contains("--live-ui")) return await Kodimans.App.Tests.LiveUiAcceptance.RunAsync(args);
 
 var tests = new List<(string Name, Func<Task> Run)>();
 void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
