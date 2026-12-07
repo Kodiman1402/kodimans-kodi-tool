@@ -119,6 +119,13 @@ public sealed record NetworkDiscoveredDevice
 
     public required bool RequiresAuthentication { get; init; }
 
+    /// <summary>
+    /// Wahr, wenn der Treffer Kodis HTTP-Webserver bezeichnet und damit vom HTTP-Verbindungstest
+    /// angesprochen werden kann. Der reine JSON-RPC-Dienst auf dem TCP-/WebSocket-Port (Standard
+    /// 9090) und der Ereignisdienst (UDP) beantworten keine HTTP-Anfrage.
+    /// </summary>
+    public required bool IsHttpService { get; init; }
+
     /// <summary>Anzeigetext ohne Zugangsdaten und ohne Steuerzeichen.</summary>
     public required string Display { get; init; }
 
@@ -130,16 +137,34 @@ public sealed record NetworkDiscoveredDevice
     {
         ArgumentNullException.ThrowIfNull(service);
         var address = BuildAddress(service);
-        var hint = service.RequiresAuthentication ? " · Diensttyp kennzeichnet Anmeldung" : "";
+        var isHttp = IsHttpWebServer(service);
+        var hint = isHttp
+            ? service.RequiresAuthentication ? " · Diensttyp kennzeichnet Anmeldung (HTTP-Webserver, meist Port 8080)" : ""
+            : IsEventServer(service)
+                ? " · kein HTTP-Dienst (Kodi-Ereignisdienst); für den Verbindungstest den Webserver-Eintrag mit Anmeldung wählen"
+                : " · kein HTTP-Dienst (Kodi TCP-/WebSocket-JSON-RPC); für den Verbindungstest den Webserver-Eintrag mit Anmeldung wählen";
         return new NetworkDiscoveredDevice
         {
             InstanceName = service.InstanceName,
             ServiceType = service.ServiceType,
             Address = address,
             RequiresAuthentication = service.RequiresAuthentication,
+            IsHttpService = isHttp,
             Display = $"{service.InstanceName} · {(address.Length == 0 ? "keine gültige Adresse" : address)}{hint}",
         };
     }
+
+    /// <summary>
+    /// Wahr, wenn der Dienst voraussichtlich Kodis HTTP-Webserver ist. Der Zusatz <c>-h</c>
+    /// kennzeichnet ihn; der reine JSON-RPC-Dienst auf dem TCP-/WebSocket-Port (Standard 9090)
+    /// und der Ereignisdienst sind kein HTTP-Webserver.
+    /// </summary>
+    private static bool IsHttpWebServer(KodiDiscoveredService service) =>
+        service.RequiresAuthentication
+        || (!IsEventServer(service) && service.Port != KodiWebSocketEndpoint.DefaultPort);
+
+    private static bool IsEventServer(KodiDiscoveredService service) =>
+        string.Equals(service.ServiceType, KodiDiscoveryServiceType.EventServer, StringComparison.OrdinalIgnoreCase);
 
     private static string BuildAddress(KodiDiscoveredService service)
     {
@@ -620,9 +645,11 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         Address = device.Address;
         UserName = "";
         UseAuthentication = false;
-        Status = device.RequiresAuthentication
-            ? "Adresse aus Netzwerksuche übernommen; der Diensttyp kennzeichnet eine Anmeldung. Bitte Benutzername und Passwort eingeben und Verbindung testen."
-            : "Adresse aus Netzwerksuche übernommen. Bitte Verbindungstest starten.";
+        Status = !device.IsHttpService
+            ? "Adresse übernommen, aber dieser Dienst ist kein Kodi-HTTP-Webserver (meist Kodis TCP-/WebSocket-JSON-RPC oder Ereignisdienst). Der HTTP-Verbindungstest kann so nicht gelingen: Bitte den Treffer mit „Anmeldung“ (Webserver, meist Port 8080) übernehmen. Die WebSocket-Sitzung lässt sich aus einer gültigen HTTP-Adresse dieses Hosts ableiten."
+            : device.RequiresAuthentication
+                ? "Adresse aus Netzwerksuche übernommen; der Diensttyp kennzeichnet eine Anmeldung. Bitte Benutzername und Passwort eingeben und Verbindung testen."
+                : "Adresse aus Netzwerksuche übernommen. Bitte Verbindungstest starten.";
     }
 
     private async Task TestAsync(object? parameter)

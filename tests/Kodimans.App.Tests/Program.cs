@@ -1104,6 +1104,54 @@ tests.Add(("Gemeldete Dienste ergeben nur mit gültiger Adresse eine Auswahl", a
 }
 ));
 
+tests.Add(("JSON-RPC-Treffer am TCP-Port wird als kein HTTP-Dienst gekennzeichnet", async () =>
+{
+    var tcp = NetworkDiscoveredDevice.FromService(new KodiDiscoveredService
+    {
+        ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+        InstanceName = "Wohnzimmer",
+        HostName = "kodi-wohnzimmer.local",
+        Port = KodiWebSocketEndpoint.DefaultPort,
+        Addresses = [IPAddress.Parse("192.0.2.20")]
+    });
+    Check(!tcp.IsHttpService, "TCP-Dienst fälschlich als HTTP-Webserver gewertet.");
+    Check(tcp.Display.Contains("kein HTTP-Dienst") && tcp.Display.Contains("TCP-/WebSocket"),
+        "HTTP-Losigkeit des TCP-Dienstes nicht benannt: " + tcp.Display);
+    var http = NetworkDiscoveredDevice.FromService(new KodiDiscoveredService
+    {
+        ServiceType = KodiDiscoveryServiceType.JsonRpcWithAuthentication,
+        InstanceName = "Wohnzimmer",
+        HostName = "kodi-wohnzimmer.local",
+        Port = 8080,
+        Addresses = [IPAddress.Parse("192.0.2.20")]
+    });
+    Check(http.IsHttpService && http.Display.Contains("Anmeldung"),
+        "HTTP-Webserver nicht als solcher benannt: " + http.Display);
+    var network = new NetworkViewModel(new ConnectionProbe(), networkDiscovery: new NetworkDiscovery
+    {
+        Run = _ => Task.FromResult(new KodiDiscoveryResult(KodiDiscoveryState.Completed,
+        [
+            new KodiDiscoveredService
+            {
+                ServiceType = KodiDiscoveryServiceType.JsonRpcWithoutAuthentication,
+                InstanceName = "Wohnzimmer",
+                HostName = "kodi-wohnzimmer.local",
+                Port = KodiWebSocketEndpoint.DefaultPort,
+                Addresses = [IPAddress.Parse("192.0.2.20")]
+            }
+        ]))
+    });
+    network.SearchNetworkCommand.Execute(null);
+    await Until(() => !network.IsTesting);
+    network.SelectedDiscoveredDevice = network.DiscoveredDevices[0];
+    network.UseDiscoveredDeviceCommand.Execute(null);
+    Check(network.Address == "http://192.0.2.20:9090/jsonrpc", "Adresse nicht übernommen: " + network.Address);
+    Check(network.Status.Contains("kein Kodi-HTTP-Webserver") && network.Status.Contains("8080"),
+        "Hinweis auf Webserver-Eintrag fehlt: " + network.Status);
+    Check(network.Status.Contains("WebSocket"), "Hinweis auf WebSocket-Ableitung fehlt: " + network.Status);
+}
+));
+
 tests.Add(("Treffer als Profil speichert nur Name und Adresse und keine Duplikate", async () =>
 {
     var storage = new ProfileStorage();
