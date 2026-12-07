@@ -74,6 +74,8 @@ public partial class MainWindow : Window
     {
         _windowCancellation.Cancel();
         _viewModel.CancelScan();
+        _viewModel.Network.ShutdownSession();
+
         base.OnClosed(e);
     }
 }

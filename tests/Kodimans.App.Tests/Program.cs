@@ -1,5 +1,6 @@
 using System.IO;
 using System.Net;
+using System.Threading.Channels;
 
 using Kodimans.App;
 using Kodimans.Core.Diagnostics;
@@ -1059,6 +1060,154 @@ tests.Add(("Netzwerksuche sperrt andere Aktionen und meldet Abbruch", async () =
 }
 ));
 
+tests.Add(("WebSocket-Adresse wird nur aus gültiger HTTP-Adresse abgeleitet", async () =>
+{
+    var network = new NetworkViewModel(new ConnectionProbe());
+    network.Address = "http://user:secret@192.0.2.20:8080";
+    network.DeriveSessionAddressCommand.Execute(null);
+    Check(network.WebSocketAddress.Length == 0 && !network.SessionStatus.Contains("secret"), "Ungültige Adresse abgeleitet oder Geheimnis angezeigt: " + network.SessionStatus);
+    network.Address = "http://192.0.2.20:8080";
+    network.DeriveSessionAddressCommand.Execute(null);
+    Check(network.WebSocketAddress == "ws://192.0.2.20:9090/jsonrpc", "Ableitung über HTTP falsch: " + network.WebSocketAddress);
+    network.Address = "https://kodi.example.test";
+    network.DeriveSessionAddressCommand.Execute(null);
+    Check(network.WebSocketAddress == "wss://kodi.example.test:9090/jsonrpc", "Ableitung über HTTPS falsch: " + network.WebSocketAddress);
+    network.Address = "ftp://kodi.example.test";
+    network.DeriveSessionAddressCommand.Execute(null);
+    Check(network.WebSocketAddress == "wss://kodi.example.test:9090/jsonrpc" && network.SessionStatus.Contains("HTTP(S)-Adresse"), "Ableitung ohne gültige HTTP-Adresse überschrieb die Adresse");
+    await Task.CompletedTask;
+}
+));
+tests.Add(("WebSocket-Sitzung verbindet nur mit gültiger Adresse und übersetzt Aufbauergebnisse", async () =>
+{
+    var session = new NotificationSession();
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+    { WebSocketAddress = "http://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Task.CompletedTask;
+    Check(session.LastEndpoint is null && network.SessionStatus.Contains("Ungültige WebSocket-Adresse"), "Ungültige Adresse verbunden: " + network.SessionStatus);
+
+    foreach (var (outcome, expected) in new (KodiWebSocketConnectOutcome Outcome, string Expected)[]
+    {
+        (KodiWebSocketConnectOutcome.AuthenticationRequired, "Anmeldung erforderlich"),
+        (KodiWebSocketConnectOutcome.RejectedByServer, "abgelehnt"),
+        (KodiWebSocketConnectOutcome.Timeout, "Zeitüberschreitung"),
+        (KodiWebSocketConnectOutcome.Unreachable, "nicht erreichbar"),
+    })
+    {
+        var failed = new NotificationSession { ConnectOutcome = outcome };
+        var candidate = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => failed)
+        { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+        candidate.ConnectSessionCommand.Execute(null);
+        await Until(() => !candidate.IsSessionActive && candidate.SessionStatus.Contains("nicht aufgebaut"));
+        Check(candidate.SessionStatus.Contains(expected), "Aufbauergebnis nicht übersetzt: " + candidate.SessionStatus);
+        Check(failed.Closed && candidate.ConnectSessionCommand.CanExecute(null) && !candidate.DisconnectSessionCommand.CanExecute(null), "Sitzung nach Fehlschlag nicht aufgeräumt");
+    }
+}
+));
+tests.Add(("Netzwerksitzung zeigt nur Methodennamen, begrenzt die Liste und meldet Sitzungsende", async () =>
+{
+    var session = new NotificationSession();
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    Check(session.LastEndpoint?.Uri.AbsoluteUri == "ws://127.0.0.1:9090/jsonrpc", "Endpunkt falsch: " + session.LastEndpoint?.Uri);
+    Check(network.SessionStatus.Contains("nicht als Kodi authentifiziert"), "Grenzhinweis fehlt: " + network.SessionStatus);
+    Check(!network.ConnectSessionCommand.CanExecute(null) && network.DisconnectSessionCommand.CanExecute(null), "Befehlszustände während der Sitzung falsch");
+
+    for (int i = 1; i <= 25; i++) session.Push("Other.Meldung" + i);
+    await Until(() => network.SessionNotificationCount == 25);
+    Check(network.SessionNotifications.Count == 20, "Meldungsliste nicht begrenzt: " + network.SessionNotifications.Count);
+    Check(network.SessionNotifications[0] == "25: Other.Meldung25" && network.SessionNotifications[^1] == "6: Other.Meldung6", "Reihenfolge oder Begrenzung falsch");
+    Check(network.SessionStatus == "Meldung 25 empfangen: Other.Meldung25.", "Live-Statustext fehlt: " + network.SessionStatus);
+
+    session.Close(KodiNotificationReadOutcome.ClosedByServer);
+    await Until(() => !network.IsSessionActive);
+    await Until(() => session.Closed);
+    Check(network.SessionStatus.Contains("kein automatischer Wiederaufbau"), "Sitzungsende nicht gemeldet: " + network.SessionStatus);
+    Check(session.Closed, "Sitzung nicht geschlossen");
+    Check(network.ConnectSessionCommand.CanExecute(null) && !network.DisconnectSessionCommand.CanExecute(null), "Befehlszustände nach Sitzungsende falsch");
+}
+));
+tests.Add(("Netzwerksitzung meldet Transportfehler und lässt sich erneut aufbauen und trennen", async () =>
+{
+    var session = new NotificationSession();
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    session.Close(KodiNotificationReadOutcome.TransportError);
+    await Until(() => !network.IsSessionActive);
+    await Until(() => session.Closed);
+    Check(network.SessionStatus.Contains("Transportfehler"), "Transportfehler nicht gemeldet: " + network.SessionStatus);
+    Check(session.Closed, "Sitzung nach Transportfehler nicht geschlossen");
+
+    var second = new NotificationSession();
+    var reopened = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => second)
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    reopened.ConnectSessionCommand.Execute(null);
+    await Until(() => reopened.IsSessionActive);
+    Check(second.LastEndpoint is not null, "Zweiter Aufbau fehlgeschlagen");
+    reopened.DisconnectSessionCommand.Execute(null);
+    await Until(() => !reopened.IsSessionActive);
+    await Until(() => second.Closed);
+    Check(reopened.SessionStatus.Contains("Sitzung getrennt"), "Trennung nicht gemeldet: [" + reopened.SessionStatus + "] aktiv=" + reopened.IsSessionActive + " closed=" + second.Closed);
+    Check(second.Closed && !reopened.DisconnectSessionCommand.CanExecute(null), "Trennung nicht aufgeräumt");
+}
+));
+tests.Add(("Netzwerksitzung nutzt Zugangsdaten einmalig und leert das Passwortfeld", () =>
+{
+    Exception? failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            var session = new NotificationSession();
+            var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+            { WebSocketAddress = "wss://kodi.example.test:9090/jsonrpc", UserName = "user", UseAuthentication = true };
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            network.ConnectSessionCommand.Execute(box);
+            Check(box.Password.Length == 0, "Passwortfeld nicht geleert");
+            Check(session.LastCredentials?.UserName == "user", "Zugangsdaten fehlen");
+            Check(!network.SessionStatus.Contains("SYNTHETIC_SECRET"), "Passwort im Status");
+        }
+        catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}
+));
+tests.Add(("Adapter meldet einen geschlossenen WebSocket-Port ohne Ausnahme", async () =>
+{
+    var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+    listener.Start();
+    int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    listener.Stop();
+    var endpoint = KodiWebSocketEndpoint.FromHost("127.0.0.1", port, secure: false);
+    await using var session = new KodiNotificationSession();
+    var result = await session.ConnectAsync(endpoint, null, CancellationToken.None);
+    Check(result.Outcome is KodiWebSocketConnectOutcome.Unreachable or KodiWebSocketConnectOutcome.Timeout, "Ergebnis für geschlossenen Port falsch: " + result.Outcome);
+    Check(!session.IsConnected, "Sitzung meldet Verbindung ohne Server");
+}
+));
+tests.Add(("Adresswechsel trennt eine laufende Netzwerksitzung", async () =>
+{
+    var session = new NotificationSession();
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc", Address = "http://192.0.2.20:8080" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    network.Address = "http://192.0.2.21:8080";
+    await Until(() => !network.IsSessionActive);
+    await Until(() => session.Closed);
+    Check(network.SessionStatus.Contains("Sitzung getrennt"), "Adresswechsel trennte die Sitzung nicht: " + network.SessionStatus);
+    Check(network.ConnectSessionCommand.CanExecute(null), "Neuer Aufbau nach Adresswechsel nicht möglich");
+}
+));
 int failed = 0;
 foreach (var (name, run) in tests)
 {
@@ -1171,6 +1320,34 @@ sealed class PlaybackControlService : IKodiPlaybackControlService
     public KodiPlaybackControlState Result { get; set; } = KodiPlaybackControlState.Accepted;
     public Task<KodiPlaybackControlState> ExecuteAsync(KodiHttpEndpoint endpoint, KodiPlaybackAction action, int playerId, KodiBasicCredentials? credentials, CancellationToken token)
     { Calls++; PlayerId = playerId; return Task.FromResult(Result); }
+}
+
+sealed class NotificationSession : IKodiNotificationSession
+{
+    private readonly Channel<KodiNotificationReadResult> messages = Channel.CreateUnbounded<KodiNotificationReadResult>();
+    public KodiWebSocketConnectOutcome ConnectOutcome { get; set; } = KodiWebSocketConnectOutcome.Connected;
+    public KodiWebSocketEndpoint? LastEndpoint { get; private set; }
+    public KodiBasicCredentials? LastCredentials { get; private set; }
+    public bool Closed { get; private set; }
+    public bool IsConnected { get; private set; }
+    public void Push(string method) => messages.Writer.TryWrite(KodiNotificationReadResult.FromNotification(new KodiNotification(method)));
+    public void Close(KodiNotificationReadOutcome outcome) => messages.Writer.TryWrite(new KodiNotificationReadResult(outcome, null));
+    public Task<KodiWebSocketConnectResult> ConnectAsync(KodiWebSocketEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken cancellationToken)
+    {
+        LastEndpoint = endpoint;
+        LastCredentials = credentials;
+        IsConnected = ConnectOutcome == KodiWebSocketConnectOutcome.Connected;
+        return Task.FromResult(new KodiWebSocketConnectResult(ConnectOutcome));
+    }
+    public async Task<KodiNotificationReadResult> ReceiveAsync(CancellationToken cancellationToken) => await messages.Reader.ReadAsync(cancellationToken);
+    public Task CloseAsync(CancellationToken cancellationToken)
+    {
+        Closed = true;
+        IsConnected = false;
+        messages.Writer.TryComplete();
+        return Task.CompletedTask;
+    }
+    public ValueTask DisposeAsync() { IsConnected = false; return ValueTask.CompletedTask; }
 }
 
 sealed class NetworkDiscovery : IKodiNetworkDiscovery

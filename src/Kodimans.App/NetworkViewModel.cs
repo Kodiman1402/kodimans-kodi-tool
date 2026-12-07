@@ -185,6 +185,7 @@ internal sealed class KodiPlaybackControlService : IKodiPlaybackControlService
 public sealed class NetworkViewModel : INotifyPropertyChanged
 {
     private const int MaximumProfileNameLength = 128;
+    private const int MaximumSessionNotifications = 20;
 
     private readonly IKodiConnectionProbe _probe;
     private readonly IKodiNavigationService _navigation;
@@ -212,8 +213,15 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private bool _navigationInProgress;
     private KodiNavigationDiscovery? _discovery;
     private int _revision;
+    private readonly Func<IKodiNotificationSession> _sessionFactory;
+    private readonly ObservableCollection<string> _sessionNotifications = new();
+    private SessionContext? _session;
+    private bool _sessionActive;
+    private string _webSocketAddress = "";
+    private string _sessionStatus = "Netzwerksitzung noch nicht verbunden.";
+    private int _sessionNotificationCount;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
@@ -221,8 +229,10 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _playbackControl = playbackControl ?? new KodiPlaybackControlService();
         _profileStorage = profileStorage ?? new KodiProfileStorage();
         _networkDiscovery = networkDiscovery ?? new KodiNetworkDiscovery();
+        _sessionFactory = notificationSessionFactory ?? (() => new KodiNotificationSession());
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
         DiscoveredDevices = new ReadOnlyObservableCollection<NetworkDiscoveredDevice>(_discoveredDevices);
+        SessionNotifications = new ReadOnlyObservableCollection<string>(_sessionNotifications);
         LoadProfilesCommand = new Command(async _ => await LoadProfilesAsync(), () => CanEdit);
         SaveProfileCommand = new Command(async _ => await SaveProfileAsync(), () => CanEdit);
         UseProfileCommand = new Command(UseProfile, () => CanEdit && SelectedProfile is not null);
@@ -246,6 +256,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         BackCommand = NavigationCommand(KodiNavigationAction.Back);
         HomeCommand = NavigationCommand(KodiNavigationAction.Home);
         ContextMenuCommand = NavigationCommand(KodiNavigationAction.ContextMenu);
+        DeriveSessionAddressCommand = new Command(_ => DeriveSessionAddress(), () => CanEdit && _session is null);
+        ConnectSessionCommand = new Command(async parameter => await ConnectSessionAsync(parameter), () => CanEdit && _session is null);
+        DisconnectSessionCommand = new Command(_ => DisconnectSession(), () => _session is not null);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -286,6 +299,24 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public ICommand BackCommand { get; }
     public ICommand HomeCommand { get; }
     public ICommand ContextMenuCommand { get; }
+    public ICommand DeriveSessionAddressCommand { get; }
+    public ICommand ConnectSessionCommand { get; }
+    public ICommand DisconnectSessionCommand { get; }
+    public ReadOnlyObservableCollection<string> SessionNotifications { get; }
+    public bool IsSessionActive => _sessionActive;
+    public int SessionNotificationCount => _sessionNotificationCount;
+    public string SessionStatus { get => _sessionStatus; private set { _sessionStatus = value; Changed(); } }
+    public string WebSocketAddress
+    {
+        get => _webSocketAddress;
+        set
+        {
+            value ??= "";
+            if (_webSocketAddress == value) return;
+            _webSocketAddress = value;
+            Changed();
+        }
+    }
     public string Address
     {
         get => _address;
@@ -507,6 +538,13 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _activePlayerId = null;
         PlaybackStatus = "Wiedergabe noch nicht abgefragt.";
         _cancellation?.Cancel();
+        if (_session is { } session)
+        {
+            // Die Sitzung gehört zur bisherigen Adresse und zu den bisherigen Zugangsdaten.
+            session.StopRequested = true;
+            SessionStatus = "Sitzung wird getrennt …";
+            session.Cancellation.Cancel();
+        }
         Status = _navigationInProgress || _playbackActionInProgress ? status + " Das Ergebnis des laufenden Befehls ist ungewiss." : status;
         CommandManager.InvalidateRequerySuggested();
     }
@@ -641,6 +679,223 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         catch (OperationCanceledException) { if (revision == _revision) { _discovery = null; Status = "Ergebnis ungewiss; der Befehl könnte ausgeführt worden sein."; } }
         catch (Exception) { if (revision == _revision) { _discovery = null; Status = "Ergebnis ungewiss; der Befehl könnte ausgeführt worden sein."; } }
         finally { _cancellation = null; _navigationInProgress = false; IsTesting = false; }
+    }
+
+    /// <summary>
+    /// Leitet die WebSocket-Adresse nur aus einer bereits gültigen HTTP(S)-Adresse ab. Der
+    /// JSON-RPC-TCP-Dienst auf Port 9090 muss in Kodi ausdrücklich aktiviert sein; die
+    /// Ableitung sendet nichts und belegt keine Erreichbarkeit.
+    /// </summary>
+    private void DeriveSessionAddress()
+    {
+        if (!CanEdit || _session is not null) return;
+        if (!KodiHttpEndpoint.TryCreate(Address, out var endpoint) || endpoint is null)
+        {
+            SessionStatus = "Zum Ableiten wird zuerst eine gültige HTTP(S)-Adresse ohne Zugangsdaten benötigt.";
+            return;
+        }
+
+        try
+        {
+            var secure = endpoint.JsonRpcUri.Scheme == Uri.UriSchemeHttps;
+            var derived = KodiWebSocketEndpoint.FromHost(endpoint.JsonRpcUri.Host, KodiWebSocketEndpoint.DefaultPort, secure);
+            WebSocketAddress = derived.Uri.AbsoluteUri;
+            SessionStatus = $"WebSocket-Adresse abgeleitet (Port {KodiWebSocketEndpoint.DefaultPort}). Der Dienst muss in Kodi aktiviert und erreichbar sein; die Ableitung sendet nichts.";
+        }
+        catch (ArgumentException)
+        {
+            SessionStatus = "WebSocket-Adresse konnte nicht abgeleitet werden. Bitte Adresse prüfen oder direkt eingeben.";
+        }
+    }
+
+    /// <summary>
+    /// Baut eine ausdrücklich angeforderte WebSocket-Sitzung auf. Zugangsdaten gelten nur für
+    /// diesen Aufbau, werden nicht gespeichert und nicht erneut verwendet.
+    /// </summary>
+    private async Task ConnectSessionAsync(object? parameter)
+    {
+        if (!CanEdit || _session is not null) return;
+        var passwordBox = parameter as PasswordBox;
+        string password = passwordBox?.Password ?? "";
+        passwordBox?.Clear();
+        if (!KodiWebSocketEndpoint.TryCreate(WebSocketAddress, out var endpoint) || endpoint is null)
+        {
+            SessionStatus = "Ungültige WebSocket-Adresse. Bitte ws:// oder wss:// ohne Zugangsdaten, Abfrage und Fragment eingeben.";
+            return;
+        }
+
+        KodiBasicCredentials? credentials = null;
+        if (UseAuthentication)
+        {
+            try { credentials = new KodiBasicCredentials(UserName, password); }
+            catch (ArgumentException) { SessionStatus = "Ungültiger Benutzername oder ungültiges Passwort."; return; }
+        }
+
+        var context = new SessionContext(_sessionFactory());
+        _session = context;
+        SessionStatus = "WebSocket-Sitzung wird aufgebaut …";
+        CommandManager.InvalidateRequerySuggested();
+        try
+        {
+            var result = await context.Session.ConnectAsync(endpoint, credentials, context.Cancellation.Token);
+            if (!ReferenceEquals(_session, context)) return;
+            if (result.Outcome != KodiWebSocketConnectOutcome.Connected)
+            {
+                _session = null;
+                SessionStatus = result.Outcome switch
+                {
+                    KodiWebSocketConnectOutcome.AuthenticationRequired => "Sitzung nicht aufgebaut: Anmeldung erforderlich oder Zugriff verweigert.",
+                    KodiWebSocketConnectOutcome.RejectedByServer => "Sitzung nicht aufgebaut: Der Server hat den Handshake abgelehnt.",
+                    KodiWebSocketConnectOutcome.Timeout => "Sitzung nicht aufgebaut: Zeitüberschreitung.",
+                    _ => "Sitzung nicht aufgebaut: Endpunkt nicht erreichbar."
+                };
+                await DisposeSessionAsync(context);
+                return;
+            }
+
+            _sessionActive = true;
+            Changed(nameof(IsSessionActive));
+            SessionStatus = "Sitzung verbunden. Der Server ist nicht als Kodi authentifiziert; Meldungen können ausbleiben und werden nicht wiederhergestellt.";
+            CommandManager.InvalidateRequerySuggested();
+            _ = RunSessionLoopAsync(context);
+        }
+        catch (OperationCanceledException)
+        {
+            if (!ReferenceEquals(_session, context)) return;
+            _session = null;
+            SessionStatus = "Verbindungsaufbau abgebrochen.";
+            await DisposeSessionAsync(context);
+        }
+        catch (Exception)
+        {
+            if (!ReferenceEquals(_session, context)) return;
+            _session = null;
+            SessionStatus = "Verbindungsaufbau fehlgeschlagen.";
+            await DisposeSessionAsync(context);
+        }
+        finally
+        {
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    private void DisconnectSession()
+    {
+        if (_session is not { } context) return;
+        context.StopRequested = true;
+        // Zwischenmeldung vor dem Abbruch setzen: nach Cancel() darf der Empfangsloop den
+        // Endstatus schreiben, ohne von hier aus wieder überschrieben zu werden.
+        SessionStatus = "Sitzung wird getrennt …";
+        context.Cancellation.Cancel();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Beendet eine bestehende Sitzung beim Schließen des Fensters ohne weitere Statusmeldung.</summary>
+    internal void ShutdownSession()
+    {
+        if (_session is not { } context) return;
+        context.StopRequested = true;
+        context.Cancellation.Cancel();
+    }
+
+    /// <summary>
+    /// Empfängt Meldungen, bis der Server schließt, ein Fehler auftritt oder ausdrücklich
+    /// getrennt wird. Ein Wiederaufbau findet nicht statt; jede Sitzung endet nach dem ersten
+    /// Abschlussgrund.
+    /// </summary>
+    private async Task RunSessionLoopAsync(SessionContext context)
+    {
+        try
+        {
+            while (true)
+            {
+                var result = await context.Session.ReceiveAsync(context.Cancellation.Token);
+                if (!ReferenceEquals(_session, context)) return;
+                if (result.Outcome == KodiNotificationReadOutcome.Notification && result.Notification is not null)
+                {
+                    AddSessionNotification(result.Notification.Method);
+                    continue;
+                }
+
+                SessionStatus = result.Outcome switch
+                {
+                    KodiNotificationReadOutcome.ClosedByServer => "Der Server hat die Sitzung beendet. Es erfolgt kein automatischer Wiederaufbau.",
+                    KodiNotificationReadOutcome.InvalidMessage => "Sitzung beendet: unerwarteter Nachrichtentyp.",
+                    KodiNotificationReadOutcome.MessageTooLarge => "Sitzung beendet: Nachricht überschritt das Größenlimit.",
+                    _ => "Sitzung beendet: Transportfehler."
+                };
+                return;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception)
+        {
+            if (ReferenceEquals(_session, context)) SessionStatus = "Sitzung beendet: unerwarteter Fehler.";
+        }
+        finally
+        {
+            if (ReferenceEquals(_session, context))
+            {
+                _session = null;
+                _sessionActive = false;
+                Changed(nameof(IsSessionActive));
+                if (context.StopRequested || context.Cancellation.IsCancellationRequested)
+                {
+                    SessionStatus = "Sitzung getrennt. Es erfolgt kein automatischer Wiederaufbau.";
+                }
+            }
+
+            await DisposeSessionAsync(context);
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    /// <summary>
+    /// Übernimmt ausschließlich den geprüften Methodennamen in die Anzeige. Nutzdaten,
+    /// Absender und Zeitpunkte werden nicht gespeichert; die Liste enthält die neuesten
+    /// Einträge und ist begrenzt.
+    /// </summary>
+    private void AddSessionNotification(string method)
+    {
+        _sessionNotificationCount++;
+        _sessionNotifications.Insert(0, $"{_sessionNotificationCount}: {method}");
+        while (_sessionNotifications.Count > MaximumSessionNotifications)
+        {
+            _sessionNotifications.RemoveAt(_sessionNotifications.Count - 1);
+        }
+
+        Changed(nameof(SessionNotificationCount));
+        SessionStatus = $"Meldung {_sessionNotificationCount} empfangen: {method}.";
+    }
+
+    private static async Task DisposeSessionAsync(SessionContext context)
+    {
+        try
+        {
+            await context.Session.CloseAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+        }
+
+        try
+        {
+            await context.Session.DisposeAsync();
+        }
+        catch (Exception)
+        {
+        }
+
+        context.Cancellation.Dispose();
+    }
+
+    private sealed class SessionContext(IKodiNotificationSession session)
+    {
+        public IKodiNotificationSession Session { get; } = session;
+        public CancellationTokenSource Cancellation { get; } = new();
+        public bool StopRequested { get; set; }
     }
 
     private void Cancel()
