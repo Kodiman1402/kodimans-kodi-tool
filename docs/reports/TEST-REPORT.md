@@ -219,7 +219,9 @@ Live (nur ausdrücklich bereitgestellte Testordner gelesen, Öffnen ausschließl
 
 Beide Läufe lesen die Datei vollständig (`BytesExamined` = Dateigröße); der Leser öffnet rein lesend und schreibt, benennt oder löscht nichts. Die Auswertung erfolgte über den unveränderten Produktionsleser; ein interaktiver Klicktest in der WPF-Oberfläche wurde in diesem Inkrement nicht durchgeführt.
 
-Messstand nach diesem Inkrement: Release-Build 0 Warnungen/0 Fehler; `dotnet test` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → **250 `PASS`, 0 `FAIL`** (vorher 245); `dotnet format --verify-no-changes` ohne Befund.
+Ergänzung zu gleichzeitig beschriebenen Dateien: Zwei neue `Kodimans.Health.Tests` decken den bis dahin offenen Nebenläufigkeitsfall ab — „Ein gleichzeitig offener Schreiber blockiert die Diagnose nicht“ (ein Schreiber hält die Datei mit `FileShare.ReadWrite` offen, hängt währenddessen vollständige Zeilen an; der Leser liest vier Zeilen und drei Befunde, anschließendes Anhängen bleibt möglich) und „Eine mitten im Schreiben endende Datei ergibt einen Teilbefund“ (abgeschnittene letzte Zeile ohne Zeilenende ergibt `PartiallyRead` mit genau einer übersprungenen Zeile und ohne Ausnahme). Die Health-Tests zählen damit 17 (vorher 15).
 
-Nicht geprüft: interaktiver UI-Klicktest und Abbruch am laufenden Programm, Verhalten gegen produktive Kodi-Daten (nur mit ausdrücklicher Autorisierung), Rotation/Teilreads einer gleichzeitig von Kodi beschriebenen Datei über längere Zeit, Plattformen außerhalb Windows.
+Messstand nach diesem Inkrement: Release-Build 0 Warnungen/0 Fehler; `dotnet test` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → **252 `PASS`, 0 `FAIL`** (vorher 245); `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht geprüft: interaktiver UI-Klicktest und Abbruch am laufenden Programm, Verhalten gegen produktive Kodi-Daten (nur mit ausdrücklicher Autorisierung), Rotation durch Umbenennen und Dauerlast einer gleichzeitig beschriebenen Datei (Kurzzeit-Szenario und abgeschnittene letzte Zeile sind jetzt abgedeckt), Plattformen außerhalb Windows.
 

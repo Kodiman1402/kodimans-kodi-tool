@@ -238,6 +238,42 @@ Test("Abbruch ergibt Cancelled und keine Ausnahme", () =>
     Check(partial.State == LogObservationState.Cancelled && partial.Findings.Single().Count == 1);
 });
 
+Test("Ein gleichzeitig offener Schreiber blockiert die Diagnose nicht", () =>
+{
+    var path = WriteLog(LogLine("info") + LogLine("error"));
+    using var writer = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+    var extra = new UTF8Encoding(false).GetBytes(LogLine("warning") + LogLine("fatal"));
+    writer.Seek(0, SeekOrigin.End);
+    writer.Write(extra, 0, extra.Length);
+    writer.Flush();
+
+    var result = KodiLogDiagnosticsReader.Read(path);
+
+    Check(result.Assessment.State == LogObservationState.Read);
+    Check(result.Assessment.LinesExamined == 4 && result.Assessment.RecognizedMarkers == 4);
+    Check(result.Assessment.Findings.SequenceEqual(new[]
+    {
+        new LogFinding(LogFindingCode.FatalMarkers, 1),
+        new LogFinding(LogFindingCode.ErrorMarkers, 1),
+        new LogFinding(LogFindingCode.WarningMarkers, 1)
+    }));
+    // Nach dem Lesen kann der Schreiber weiter anhängen (kein Sperrkonflikt).
+    writer.Seek(0, SeekOrigin.End);
+    writer.Write(extra, 0, extra.Length);
+    writer.Flush();
+    Check(new FileInfo(path).Length > 0);
+});
+
+Test("Eine mitten im Schreiben endende Datei ergibt einen Teilbefund", () =>
+{
+    var truncated = LogLine("info") + "2026-12-07 04:08:01.843 T:12";
+    var result = KodiLogDiagnosticsReader.Read(WriteLog(truncated));
+
+    Check(result.Assessment.State == LogObservationState.PartiallyRead);
+    Check(result.SkippedLines == 1 && result.Assessment.LinesExamined == 1);
+    Check(result.Assessment.RecognizedMarkers == 1 && result.Assessment.Findings.Count == 0);
+});
+
 Test("Diagnoseergebnis führt keine Zeichenketten und damit keine Logtexte", () =>
 {
     Check(ContainsNoText(typeof(KodiLogDiagnosticsResult)));
