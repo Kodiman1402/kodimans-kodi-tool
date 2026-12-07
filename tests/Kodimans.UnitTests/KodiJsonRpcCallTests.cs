@@ -193,6 +193,36 @@ public sealed class KodiJsonRpcCallTests
         Assert.Equal(KodiJsonRpcCallOutcome.Result, (await second).Outcome);
     }
 
+    [Fact]
+    public async Task LesenUndAnfrageLaufenGleichzeitig()
+    {
+        // Die Empfängerschleife verteilt Nachrichten: Ein laufendes Lesen blockiert eine
+        // Anfrage nicht mehr, und während der Anfrage eintreffende Notifications erreichen
+        // sowohl das Aufrufergebnis als auch den Leser.
+        await using var server = new LoopbackWebSocketServer();
+        await using var client = NewClient();
+        await ConnectAsync(client, server);
+        using var session = await server.WaitForConnectionAsync();
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var read = client.ReceiveAsync(cancellation.Token);
+        var call = client.SendRequestAsync("JSONRPC.Ping", cancellation.Token);
+        var id = await ReadRequestAsync(session, "JSONRPC.Ping");
+
+        await SendTextAsync(session, "{\"jsonrpc\":\"2.0\",\"method\":\"Player.OnPlay\"}");
+        await SendTextAsync(session, Response(id, "\"result\":\"pong\""));
+
+        var result = await call;
+        var notification = await read;
+
+        Assert.Equal(KodiJsonRpcCallOutcome.Result, result.Outcome);
+        Assert.Equal("pong", result.ResultText);
+        Assert.Equal("Player.OnPlay", Assert.Single(result.Notifications).Method);
+        Assert.Equal(KodiNotificationReadOutcome.Notification, notification.Outcome);
+        Assert.Equal("Player.OnPlay", notification.Notification!.Method);
+        Assert.True(client.IsConnected);
+    }
+
     private static KodiWebSocketNotificationClient NewClient() => new(TimeSpan.FromSeconds(10));
 
     private static string Response(long id, string body) => "{\"jsonrpc\":\"2.0\"," + body + ",\"id\":" + id + "}";

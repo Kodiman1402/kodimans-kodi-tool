@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -214,14 +215,18 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private KodiNavigationDiscovery? _discovery;
     private int _revision;
     private readonly Func<IKodiNotificationSession> _sessionFactory;
+    private readonly IReadOnlyList<TimeSpan> _sessionReconnectDelays;
     private readonly ObservableCollection<string> _sessionNotifications = new();
     private SessionContext? _session;
     private bool _sessionActive;
+    private bool _sessionPingInProgress;
+    private bool _sessionReconnecting;
+    private CancellationTokenSource? _sessionReconnectCancellation;
     private string _webSocketAddress = "";
     private string _sessionStatus = "Netzwerksitzung noch nicht verbunden.";
     private int _sessionNotificationCount;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
@@ -230,6 +235,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _profileStorage = profileStorage ?? new KodiProfileStorage();
         _networkDiscovery = networkDiscovery ?? new KodiNetworkDiscovery();
         _sessionFactory = notificationSessionFactory ?? (() => new KodiNotificationSession());
+        _sessionReconnectDelays = sessionReconnectDelays ?? [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
         DiscoveredDevices = new ReadOnlyObservableCollection<NetworkDiscoveredDevice>(_discoveredDevices);
         SessionNotifications = new ReadOnlyObservableCollection<string>(_sessionNotifications);
@@ -256,9 +262,10 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         BackCommand = NavigationCommand(KodiNavigationAction.Back);
         HomeCommand = NavigationCommand(KodiNavigationAction.Home);
         ContextMenuCommand = NavigationCommand(KodiNavigationAction.ContextMenu);
-        DeriveSessionAddressCommand = new Command(_ => DeriveSessionAddress(), () => CanEdit && _session is null);
-        ConnectSessionCommand = new Command(async parameter => await ConnectSessionAsync(parameter), () => CanEdit && _session is null);
-        DisconnectSessionCommand = new Command(_ => DisconnectSession(), () => _session is not null);
+        DeriveSessionAddressCommand = new Command(_ => DeriveSessionAddress(), () => CanEdit && _session is null && !_sessionReconnecting);
+        ConnectSessionCommand = new Command(async parameter => await ConnectSessionAsync(parameter), () => CanEdit && _session is null && !_sessionReconnecting);
+        DisconnectSessionCommand = new Command(_ => DisconnectSession(), () => _session is not null || _sessionReconnecting);
+        PingSessionCommand = new Command(async _ => await PingSessionAsync(), () => CanEdit && _sessionActive && !_sessionPingInProgress);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -302,6 +309,12 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public ICommand DeriveSessionAddressCommand { get; }
     public ICommand ConnectSessionCommand { get; }
     public ICommand DisconnectSessionCommand { get; }
+
+    /// <summary>
+    /// Sendet <c>JSONRPC.Ping</c> über die bestehende Sitzung. Nur verfügbar, solange eine
+    /// Sitzung aktiv ist; das Ergebnis wird ausschließlich als fester Text gemeldet.
+    /// </summary>
+    public ICommand PingSessionCommand { get; }
     public ReadOnlyObservableCollection<string> SessionNotifications { get; }
     public bool IsSessionActive => _sessionActive;
     public int SessionNotificationCount => _sessionNotificationCount;
@@ -538,6 +551,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _activePlayerId = null;
         PlaybackStatus = "Wiedergabe noch nicht abgefragt.";
         _cancellation?.Cancel();
+        _sessionReconnectCancellation?.Cancel();
         if (_session is { } session)
         {
             // Die Sitzung gehört zur bisherigen Adresse und zu den bisherigen Zugangsdaten.
@@ -688,7 +702,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     /// </summary>
     private void DeriveSessionAddress()
     {
-        if (!CanEdit || _session is not null) return;
+        if (!CanEdit || _session is not null || _sessionReconnecting) return;
         if (!KodiHttpEndpoint.TryCreate(Address, out var endpoint) || endpoint is null)
         {
             SessionStatus = "Zum Ableiten wird zuerst eine gültige HTTP(S)-Adresse ohne Zugangsdaten benötigt.";
@@ -714,7 +728,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     /// </summary>
     private async Task ConnectSessionAsync(object? parameter)
     {
-        if (!CanEdit || _session is not null) return;
+        if (!CanEdit || _session is not null || _sessionReconnecting) return;
         var passwordBox = parameter as PasswordBox;
         string password = passwordBox?.Password ?? "";
         passwordBox?.Clear();
@@ -731,7 +745,11 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             catch (ArgumentException) { SessionStatus = "Ungültiger Benutzername oder ungültiges Passwort."; return; }
         }
 
-        var context = new SessionContext(_sessionFactory());
+        var context = new SessionContext(_sessionFactory())
+        {
+            Endpoint = endpoint,
+            UsedCredentials = credentials is not null,
+        };
         _session = context;
         SessionStatus = "WebSocket-Sitzung wird aufgebaut …";
         CommandManager.InvalidateRequerySuggested();
@@ -755,9 +773,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
 
             _sessionActive = true;
             Changed(nameof(IsSessionActive));
-            SessionStatus = "Sitzung verbunden. Der Server ist nicht als Kodi authentifiziert; Meldungen können ausbleiben und werden nicht wiederhergestellt.";
+            SessionStatus = "Sitzung verbunden. Der Server ist nicht als Kodi authentifiziert; Ping ist über die Sitzung möglich. Ein unerwartetes Ende wird ohne Anmeldung bis zu dreimal begrenzt wieder aufgebaut.";
             CommandManager.InvalidateRequerySuggested();
-            _ = RunSessionLoopAsync(context);
+            context.Loop = RunSessionLoopAsync(context);
         }
         catch (OperationCanceledException)
         {
@@ -781,7 +799,15 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
 
     private void DisconnectSession()
     {
-        if (_session is not { } context) return;
+        // Ein laufender Wiederaufbau wird zuerst beendet: Dort besteht zeitweise keine Sitzung,
+        // die sonst als "nichts zu tun" gelten würde.
+        _sessionReconnectCancellation?.Cancel();
+        if (_session is not { } context)
+        {
+            CommandManager.InvalidateRequerySuggested();
+            return;
+        }
+
         context.StopRequested = true;
         // Zwischenmeldung vor dem Abbruch setzen: nach Cancel() darf der Empfangsloop den
         // Endstatus schreiben, ohne von hier aus wieder überschrieben zu werden.
@@ -793,6 +819,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     /// <summary>Beendet eine bestehende Sitzung beim Schließen des Fensters ohne weitere Statusmeldung.</summary>
     internal void ShutdownSession()
     {
+        _sessionReconnectCancellation?.Cancel();
         if (_session is not { } context) return;
         context.StopRequested = true;
         context.Cancellation.Cancel();
@@ -800,11 +827,13 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
 
     /// <summary>
     /// Empfängt Meldungen, bis der Server schließt, ein Fehler auftritt oder ausdrücklich
-    /// getrennt wird. Ein Wiederaufbau findet nicht statt; jede Sitzung endet nach dem ersten
-    /// Abschlussgrund.
+    /// getrennt wird. Ein unerwartetes Ende (Server-Schließung oder Transportfehler) löst einen
+    /// begrenzten Wiederaufbau ohne Zugangsdaten aus; ein Protokollfehler oder ein
+    /// ausdrückliches Trennen beendet die Sitzung endgültig.
     /// </summary>
     private async Task RunSessionLoopAsync(SessionContext context)
     {
+        var reconnectEligible = false;
         try
         {
             while (true)
@@ -817,22 +846,36 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                     continue;
                 }
 
+                context.EndReason = result.Outcome switch
+                {
+                    KodiNotificationReadOutcome.ClosedByServer => "Der Server hat die Sitzung beendet",
+                    KodiNotificationReadOutcome.InvalidMessage => "Unerwarteter Nachrichtentyp",
+                    KodiNotificationReadOutcome.MessageTooLarge => "Nachricht überschritt das Größenlimit",
+                    _ => "Transportfehler",
+                };
                 SessionStatus = result.Outcome switch
                 {
-                    KodiNotificationReadOutcome.ClosedByServer => "Der Server hat die Sitzung beendet. Es erfolgt kein automatischer Wiederaufbau.",
-                    KodiNotificationReadOutcome.InvalidMessage => "Sitzung beendet: unerwarteter Nachrichtentyp.",
-                    KodiNotificationReadOutcome.MessageTooLarge => "Sitzung beendet: Nachricht überschritt das Größenlimit.",
+                    KodiNotificationReadOutcome.ClosedByServer => "Der Server hat die Sitzung beendet. Meldungen aus der Unterbrechung werden nicht nachgeliefert.",
+                    KodiNotificationReadOutcome.InvalidMessage => "Sitzung beendet: unerwarteter Nachrichtentyp. Kein Wiederaufbau, weil die Sitzung nicht vertrauenswürdig ist.",
+                    KodiNotificationReadOutcome.MessageTooLarge => "Sitzung beendet: Nachricht überschritt das Größenlimit. Kein Wiederaufbau.",
                     _ => "Sitzung beendet: Transportfehler."
                 };
-                return;
+                reconnectEligible = result.Outcome is KodiNotificationReadOutcome.ClosedByServer or KodiNotificationReadOutcome.TransportError;
+                break;
             }
         }
         catch (OperationCanceledException)
         {
+            // Ausdrückliches Trennen oder Schließen des Fensters: kein Wiederaufbau.
         }
         catch (Exception)
         {
-            if (ReferenceEquals(_session, context)) SessionStatus = "Sitzung beendet: unerwarteter Fehler.";
+            if (ReferenceEquals(_session, context))
+            {
+                SessionStatus = "Sitzung beendet: unerwarteter Fehler.";
+                context.EndReason = "Unerwarteter Fehler";
+                reconnectEligible = true;
+            }
         }
         finally
         {
@@ -848,9 +891,90 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             }
 
             await DisposeSessionAsync(context);
+            context.Ended.TrySetResult();
+            CommandManager.InvalidateRequerySuggested();
+        }
+
+        if (reconnectEligible && !context.StopRequested && !context.Cancellation.IsCancellationRequested)
+        {
+            try
+            {
+                await TryReconnectAsync(context);
+            }
+            catch (Exception)
+            {
+                SessionStatus = "Wiederaufbau fehlgeschlagen: unerwarteter Fehler. Bitte ausdrücklich neu verbinden.";
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sendet <c>JSONRPC.Ping</c> über die aktive Sitzung und meldet ausschließlich einen festen
+    /// Text aus <see cref="KodiJsonRpcCallResult.Outcome"/> und <see cref="KodiJsonRpcCallResult.ErrorCode"/>.
+    /// Servertexte werden nicht angezeigt, und es wird keine Wiedergabe gesteuert. Beendet der Ping
+    /// die Sitzung (Zeitlimit, Transportfehler, Ende durch den Server), wird der genauere
+    /// Ping-Befund nach dem Sitzungsende gesetzt.
+    /// </summary>
+    private async Task PingSessionAsync()
+    {
+        if (_session is not { } context || !_sessionActive || _sessionPingInProgress) return;
+        _sessionPingInProgress = true;
+        CommandManager.InvalidateRequerySuggested();
+        SessionStatus = "JSONRPC.Ping wird über die Sitzung gesendet …";
+        try
+        {
+            var result = await context.Session.SendRequestAsync("JSONRPC.Ping", context.Cancellation.Token);
+            if (!ReferenceEquals(_session, context)) return;
+            if (PingResultText(result) is { } text)
+            {
+                SessionStatus = text;
+                return;
+            }
+
+            // Sitzungsbeendender Ausgang: erst den Endstatus der Empfängerschleife abwarten,
+            // damit der genauere Ping-Befund nicht überschrieben wird.
+            try { await context.Ended.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (TimeoutException) { }
+            if (!_sessionActive) SessionStatus = PingEndedText(result.Outcome);
+        }
+        catch (OperationCanceledException)
+        {
+            if (ReferenceEquals(_session, context)) SessionStatus = "Ping abgebrochen.";
+        }
+        catch (Exception)
+        {
+            if (ReferenceEquals(_session, context)) SessionStatus = "Ping fehlgeschlagen: unerwarteter Fehler.";
+        }
+        finally
+        {
+            _sessionPingInProgress = false;
             CommandManager.InvalidateRequerySuggested();
         }
     }
+
+    /// <summary>Fester Meldungstext für einen Ping-Ausgang, der die Sitzung nicht beendet.</summary>
+    private static string? PingResultText(KodiJsonRpcCallResult result) => result.Outcome switch
+    {
+        KodiJsonRpcCallOutcome.Result => string.Equals(result.ResultText, "pong", StringComparison.Ordinal)
+            ? "Ping über die Sitzung beantwortet: „pong“. Das belegt nur die Antwort dieses Dienstes, nicht Identität oder Echtheit des Geräts."
+            : "Ping beantwortet, aber nicht mit dem erwarteten „pong“. Antwort abweichend; keine weitere Auswertung.",
+        KodiJsonRpcCallOutcome.ErrorResponse =>
+            $"Ping mit Fehlercode {result.ErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "unbekannt"} beantwortet; der Dienst lehnt die Anfrage ab.",
+        KodiJsonRpcCallOutcome.InvalidResponse => "Ping ohne auswertbare Antwort; das Ergebnis ist ungewiss.",
+        KodiJsonRpcCallOutcome.NotConnected => "Ping nicht gesendet: Die Sitzung ist nicht mehr verbunden.",
+        _ => null,
+    };
+
+    /// <summary>Fester Meldungstext für einen Ping-Ausgang, der die Sitzung beendet.</summary>
+    private static string PingEndedText(KodiJsonRpcCallOutcome outcome) => outcome switch
+    {
+        KodiJsonRpcCallOutcome.Timeout =>
+            "Ping ohne Antwort: Zeitüberschreitung mit ungewissem Ergebnis; die Sitzung wurde beendet und nicht automatisch wiederhergestellt.",
+        KodiJsonRpcCallOutcome.ClosedByServer => "Ping nicht beantwortet: Der Server hat die Sitzung beendet.",
+        KodiJsonRpcCallOutcome.InvalidMessage or KodiJsonRpcCallOutcome.MessageTooLarge =>
+            "Ping nicht beantwortet: Die Sitzung endete wegen einer unerwarteten Nachricht.",
+        _ => "Ping fehlgeschlagen: Transportfehler; die Sitzung wurde beendet.",
+    };
 
     /// <summary>
     /// Übernimmt ausschließlich den geprüften Methodennamen in die Anzeige. Nutzdaten,
@@ -869,6 +993,119 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         Changed(nameof(SessionNotificationCount));
         SessionStatus = $"Meldung {_sessionNotificationCount} empfangen: {method}.";
     }
+
+    /// <summary>
+    /// Begrenzter Wiederaufbau nach einem unerwarteten Sitzungsende. Nur ohne Anmeldung:
+    /// Zugangsdaten werden nicht gespeichert und deshalb nicht erneut verwendet. Es gibt
+    /// höchstens so viele Versuche, wie Pausen konfiguriert sind; ein ausdrückliches Trennen
+    /// bricht den Wiederaufbau ab. Der neue Aufbau prüft denselben Endpunkt erneut; Nachrichten
+    /// aus der Unterbrechung werden nicht nachgeliefert.
+    /// </summary>
+    private async Task TryReconnectAsync(SessionContext ended)
+    {
+        if (ended.Endpoint is not { } endpoint) return;
+        if (ended.UsedCredentials)
+        {
+            SessionStatus = $"{EndReason(ended)}. Zugangsdaten gelten nur für den ersten Aufbau; kein automatischer Wiederaufbau. Bitte ausdrücklich neu verbinden.";
+            return;
+        }
+
+        if (_sessionReconnectDelays.Count == 0)
+        {
+            SessionStatus = $"{EndReason(ended)}. Automatischer Wiederaufbau ist nicht aktiviert; bitte ausdrücklich neu verbinden.";
+            return;
+        }
+
+        if (ended.ReconnectGeneration >= _sessionReconnectDelays.Count)
+        {
+            SessionStatus = $"{EndReason(ended)}. Automatischer Wiederaufbau wurde ausgeschöpft; bitte ausdrücklich neu verbinden.";
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource();
+        _sessionReconnectCancellation = cancellation;
+        _sessionReconnecting = true;
+        CommandManager.InvalidateRequerySuggested();
+        var total = _sessionReconnectDelays.Count;
+        var failure = "";
+        SessionContext? context = null;
+        try
+        {
+            for (var attempt = 1; attempt <= total; attempt++)
+            {
+                var delay = _sessionReconnectDelays[attempt - 1];
+                SessionStatus = $"{EndReason(ended)}. Wiederaufbauversuch {attempt} von {total} in {DelayText(delay)}; es werden keine Zugangsdaten verwendet.";
+                await Task.Delay(delay, cancellation.Token);
+                context = new SessionContext(_sessionFactory()) { Endpoint = endpoint, UsedCredentials = false, ReconnectGeneration = ended.ReconnectGeneration + 1 };
+                _session = context;
+                SessionStatus = $"Wiederaufbauversuch {attempt} von {total} läuft; es werden keine Zugangsdaten verwendet.";
+                CommandManager.InvalidateRequerySuggested();
+                KodiWebSocketConnectResult result;
+                try
+                {
+                    result = await context.Session.ConnectAsync(endpoint, null, cancellation.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    if (ReferenceEquals(_session, context)) _session = null;
+                    await DisposeSessionAsync(context);
+                    context = null;
+                    throw;
+                }
+                catch (Exception)
+                {
+                    result = new KodiWebSocketConnectResult(KodiWebSocketConnectOutcome.Unreachable);
+                }
+
+                if (result.Outcome == KodiWebSocketConnectOutcome.Connected)
+                {
+                    _sessionActive = true;
+                    Changed(nameof(IsSessionActive));
+                    SessionStatus = $"Sitzung wieder aufgebaut (Versuch {attempt} von {total}, ohne Anmeldung). Meldungen aus der Unterbrechung wurden nicht nachgeliefert.";
+                    CommandManager.InvalidateRequerySuggested();
+                    context.Loop = RunSessionLoopAsync(context);
+                    context = null;
+                    return;
+                }
+
+                failure = result.Outcome switch
+                {
+                    KodiWebSocketConnectOutcome.AuthenticationRequired => "Anmeldung erforderlich oder Zugriff verweigert",
+                    KodiWebSocketConnectOutcome.RejectedByServer => "Handshake abgelehnt",
+                    KodiWebSocketConnectOutcome.Timeout => "Zeitüberschreitung",
+                    _ => "Endpunkt nicht erreichbar"
+                };
+                if (ReferenceEquals(_session, context)) _session = null;
+                await DisposeSessionAsync(context);
+                context = null;
+            }
+
+            SessionStatus = $"{EndReason(ended)}. Automatischer Wiederaufbau blieb nach {total} Versuchen ohne Erfolg (zuletzt: {failure}); bitte ausdrücklich neu verbinden.";
+        }
+        catch (OperationCanceledException)
+        {
+            SessionStatus = "Wiederaufbau abgebrochen. Es erfolgt kein automatischer Wiederaufbau.";
+        }
+        finally
+        {
+            if (context is not null)
+            {
+                if (ReferenceEquals(_session, context)) _session = null;
+                await DisposeSessionAsync(context);
+            }
+
+            if (ReferenceEquals(_sessionReconnectCancellation, cancellation)) _sessionReconnectCancellation = null;
+            _sessionReconnecting = false;
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    /// <summary>Grund des Sitzungsendes als Satzanfang; ohne erfassten Grund ein neutraler Text.</summary>
+    private static string EndReason(SessionContext context) => context.EndReason ?? "Sitzung beendet";
+
+    /// <summary>Kurze, kulturunabhängige Dauer für Statusmeldungen des Wiederaufbaus.</summary>
+    private static string DelayText(TimeSpan delay) =>
+        delay <= TimeSpan.Zero ? "sofort" : $"{delay.TotalSeconds.ToString("0.#", CultureInfo.InvariantCulture)} s";
 
     private static async Task DisposeSessionAsync(SessionContext context)
     {
@@ -896,6 +1133,27 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         public IKodiNotificationSession Session { get; } = session;
         public CancellationTokenSource Cancellation { get; } = new();
         public bool StopRequested { get; set; }
+
+        /// <summary>Endpunkt des Aufbaus; nur damit ist ein erneuter Aufbau möglich.</summary>
+        public KodiWebSocketEndpoint? Endpoint { get; set; }
+
+        /// <summary>Kennzeichnet einen Aufbau mit Zugangsdaten: dann kein Wiederaufbau.</summary>
+        public bool UsedCredentials { get; set; }
+
+        /// <summary>Empfängerschleife der Sitzung, damit ein Ping ihr Ende abwarten kann.</summary>
+        public Task Loop { get; set; } = Task.CompletedTask;
+
+        /// <summary>Wird genau einmal gesetzt, sobald die Empfängerschleife die Sitzung aufgegeben hat.</summary>
+        public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Kurzer, fester Grund des Sitzungsendes für Statusmeldungen des Wiederaufbaus.</summary>
+        public string? EndReason { get; set; }
+
+        /// <summary>
+        /// Zählt Wiederaufbau-Episoden dieser Sitzungskette. Damit endet auch eine Folge von
+        /// Aufbauten, die der Server sofort wieder schließt, nach der konfigurierten Anzahl.
+        /// </summary>
+        public int ReconnectGeneration { get; set; }
     }
 
     private void Cancel()

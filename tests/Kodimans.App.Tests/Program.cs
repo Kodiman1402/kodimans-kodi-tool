@@ -20,6 +20,15 @@ async Task Until(Func<bool> predicate)
         await Task.Delay(10);
     }
 }
+async Task UntilStatus(NetworkViewModel network, string expected)
+{
+    var until = DateTime.UtcNow.AddSeconds(5);
+    while (!network.SessionStatus.Contains(expected))
+    {
+        if (DateTime.UtcNow >= until) throw new TimeoutException("Statustext blieb: [" + network.SessionStatus + "], erwartet: " + expected);
+        await Task.Delay(10);
+    }
+}
 var installation = new KodiInstallation(KodiInstallationKind.Portable, @"C:\synthetic\Kodi", @"C:\synthetic\Kodi\portable_data\userdata", "21.3", null, null, null, Array.Empty<string>(), null);
 KodiDetectionResult Success() => new(new[] { installation }, Array.Empty<KodiDetectionIssue>());
 DirectorySizeResult Size(long bytes) => new(null, DirectorySizeState.Complete, bytes, 1, 0, Array.Empty<string>());
@@ -1108,7 +1117,8 @@ tests.Add(("WebSocket-Sitzung verbindet nur mit gültiger Adresse und übersetzt
 tests.Add(("Netzwerksitzung zeigt nur Methodennamen, begrenzt die Liste und meldet Sitzungsende", async () =>
 {
     var session = new NotificationSession();
-    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session,
+        sessionReconnectDelays: Array.Empty<TimeSpan>())
     { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
     network.ConnectSessionCommand.Execute(null);
     await Until(() => network.IsSessionActive);
@@ -1125,7 +1135,10 @@ tests.Add(("Netzwerksitzung zeigt nur Methodennamen, begrenzt die Liste und meld
     session.Close(KodiNotificationReadOutcome.ClosedByServer);
     await Until(() => !network.IsSessionActive);
     await Until(() => session.Closed);
-    Check(network.SessionStatus.Contains("kein automatischer Wiederaufbau"), "Sitzungsende nicht gemeldet: " + network.SessionStatus);
+    await Until(() => network.SessionStatus.Contains("nicht aktiviert"));
+    Check(network.SessionStatus.Contains("Der Server hat die Sitzung beendet"), "Sitzungsende nicht gemeldet: " + network.SessionStatus);
+    Check(network.SessionStatus.Contains("Automatischer Wiederaufbau ist nicht aktiviert"), "Wiederaufbauhinweis fehlt: " + network.SessionStatus);
+    Check(session.Connects == 1, "Ohne konfigurierte Versuche wurde erneut aufgebaut: " + session.Connects);
     Check(session.Closed, "Sitzung nicht geschlossen");
     Check(network.ConnectSessionCommand.CanExecute(null) && !network.DisconnectSessionCommand.CanExecute(null), "Befehlszustände nach Sitzungsende falsch");
 }
@@ -1133,7 +1146,8 @@ tests.Add(("Netzwerksitzung zeigt nur Methodennamen, begrenzt die Liste und meld
 tests.Add(("Netzwerksitzung meldet Transportfehler und lässt sich erneut aufbauen und trennen", async () =>
 {
     var session = new NotificationSession();
-    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session)
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session,
+        sessionReconnectDelays: Array.Empty<TimeSpan>())
     { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
     network.ConnectSessionCommand.Execute(null);
     await Until(() => network.IsSessionActive);
@@ -1208,7 +1222,202 @@ tests.Add(("Adresswechsel trennt eine laufende Netzwerksitzung", async () =>
     Check(network.ConnectSessionCommand.CanExecute(null), "Neuer Aufbau nach Adresswechsel nicht möglich");
 }
 ));
+tests.Add(("Ping über die WebSocket-Sitzung meldet feste Ergebnisse ohne Servertexte", async () =>
+{
+    var session = new NotificationSession();
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session,
+        sessionReconnectDelays: Array.Empty<TimeSpan>())
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    Check(!network.PingSessionCommand.CanExecute(null), "Ping ohne Sitzung freigegeben.");
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    Check(network.PingSessionCommand.CanExecute(null), "Ping bei aktiver Sitzung gesperrt.");
+
+    network.PingSessionCommand.Execute(null);
+    await Until(() => network.SessionStatus.Contains("pong"));
+    Check(session.Requests.Count == 1 && session.Requests[0] == "JSONRPC.Ping", "Ping nicht über die Sitzung gesendet: " + string.Join(",", session.Requests));
+    Check(network.SessionStatus.Contains("nicht Identität oder Echtheit"), "Grenzhinweis des Pings fehlt: " + network.SessionStatus);
+
+    session.RequestResult = _ => new KodiJsonRpcCallResult(KodiJsonRpcCallOutcome.Result, null, "anders");
+    await Until(() => network.PingSessionCommand.CanExecute(null));
+    network.PingSessionCommand.Execute(null);
+    await Until(() => network.SessionStatus.Contains("nicht mit dem erwarteten"));
+    Check(session.Requests.Count == 2, "Zweiter Ping nicht gesendet.");
+
+    session.RequestResult = _ => new KodiJsonRpcCallResult(KodiJsonRpcCallOutcome.ErrorResponse, -32601);
+    await Until(() => network.PingSessionCommand.CanExecute(null));
+    network.PingSessionCommand.Execute(null);
+    await Until(() => network.SessionStatus.Contains("Fehlercode -32601"));
+    Check(network.SessionStatus.Contains("lehnt die Anfrage ab"), "Ablehnung des Pings nicht benannt: " + network.SessionStatus);
+
+    session.RequestResult = _ => new KodiJsonRpcCallResult(KodiJsonRpcCallOutcome.InvalidResponse);
+    await Until(() => network.PingSessionCommand.CanExecute(null));
+    network.PingSessionCommand.Execute(null);
+    await Until(() => network.SessionStatus.Contains("ohne auswertbare Antwort"));
+
+    session.RequestResult = _ => new KodiJsonRpcCallResult(KodiJsonRpcCallOutcome.NotConnected);
+    await Until(() => network.PingSessionCommand.CanExecute(null));
+    network.PingSessionCommand.Execute(null);
+    await Until(() => network.SessionStatus.Contains("nicht mehr verbunden"));
+    Check(network.IsSessionActive, "Ping ohne Verbindung beendete die Sitzung.");
+    network.DisconnectSessionCommand.Execute(null);
+    await Until(() => !network.IsSessionActive);
+    await Until(() => !network.PingSessionCommand.CanExecute(null));
+}
+));
+tests.Add(("Ping ohne Antwort beendet die Sitzung und benennt das ungewisse Ergebnis", async () =>
+{
+    var session = new NotificationSession();
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => session,
+        sessionReconnectDelays: Array.Empty<TimeSpan>())
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    session.RequestResult = _ =>
+    {
+        session.Close(KodiNotificationReadOutcome.TransportError);
+        return new KodiJsonRpcCallResult(KodiJsonRpcCallOutcome.Timeout);
+    };
+    network.PingSessionCommand.Execute(null);
+    await Until(() => !network.IsSessionActive);
+    await Until(() => network.SessionStatus.Contains("Zeitüberschreitung"));
+    Check(network.SessionStatus.Contains("ungewissem Ergebnis"), "Ungewissheit des Pings nicht benannt: " + network.SessionStatus);
+    Check(!network.PingSessionCommand.CanExecute(null), "Ping nach Sitzungsende freigegeben.");
+}
+));
+
+tests.Add(("Unerwartetes Sitzungsende wird ohne Anmeldung begrenzt wieder aufgebaut", async () =>
+{
+    var first = new NotificationSession();
+    var second = new NotificationSession();
+    var queue = new Queue<NotificationSession>([first, second]);
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () => queue.Dequeue(),
+        sessionReconnectDelays: [TimeSpan.Zero])
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    first.Close(KodiNotificationReadOutcome.TransportError);
+    await UntilStatus(network, "wieder aufgebaut");
+    Check(network.IsSessionActive, "Sitzung nach Wiederaufbau nicht aktiv: " + network.SessionStatus);
+    Check(second.Connects == 1, "Wiederaufbau fand nicht statt.");
+    Check(second.LastCredentials is null, "Wiederaufbau nutzte Zugangsdaten.");
+    Check(network.DisconnectSessionCommand.CanExecute(null) && network.PingSessionCommand.CanExecute(null),
+        "Befehlszustände nach Wiederaufbau falsch");
+
+    second.Push("Other.NachAufbau");
+    await Until(() => network.SessionNotificationCount == 1);
+    Check(network.SessionNotifications[0] == "1: Other.NachAufbau", "Meldung nach Wiederaufbau fehlt.");
+    network.DisconnectSessionCommand.Execute(null);
+    await Until(() => !network.IsSessionActive);
+    await Until(() => network.SessionStatus.Contains("Sitzung getrennt"));
+    await Until(() => second.Closed);
+    Check(!network.PingSessionCommand.CanExecute(null), "Ping nach Trennung freigegeben.");
+}
+));
+tests.Add(("Sitzung mit Anmeldung wird nach einem Ende nicht automatisch wieder aufgebaut", () =>
+{
+    Exception? failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            var session = new NotificationSession();
+            int factoryCalls = 0;
+            var network = new NetworkViewModel(new ConnectionProbe(),
+                notificationSessionFactory: () => { factoryCalls++; return session; },
+                sessionReconnectDelays: [TimeSpan.Zero])
+            { WebSocketAddress = "wss://kodi.example.test:9090/jsonrpc", UserName = "user", UseAuthentication = true };
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            network.ConnectSessionCommand.Execute(box);
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (!network.IsSessionActive && DateTime.UtcNow < until) Thread.Sleep(10);
+            Check(network.IsSessionActive, "Sitzung mit Anmeldung nicht aufgebaut.");
+            session.Close(KodiNotificationReadOutcome.ClosedByServer);
+            until = DateTime.UtcNow.AddSeconds(5);
+            while (!network.SessionStatus.Contains("Zugangsdaten") && DateTime.UtcNow < until) Thread.Sleep(10);
+            Check(network.SessionStatus.Contains("Zugangsdaten gelten nur für den ersten Aufbau"), "Hinweis auf Anmeldung fehlt: " + network.SessionStatus);
+            Check(factoryCalls == 1, "Wiederaufbau trotz Anmeldung: " + factoryCalls);
+            Check(network.ConnectSessionCommand.CanExecute(null), "Neuer Aufbau nach Ende gesperrt.");
+        }
+        catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}
+));
+tests.Add(("Wiederaufbau endet nach der konfigurierten Anzahl erfolgloser Versuche", async () =>
+{
+    var first = new NotificationSession();
+    var failedSessions = new List<NotificationSession>();
+    var initialUsed = false;
+    var network = new NetworkViewModel(new ConnectionProbe(), notificationSessionFactory: () =>
+    {
+        if (!initialUsed) { initialUsed = true; return first; }
+        var session = new NotificationSession { ConnectOutcome = KodiWebSocketConnectOutcome.Unreachable };
+        failedSessions.Add(session);
+        return session;
+    }, sessionReconnectDelays: [TimeSpan.Zero, TimeSpan.Zero])
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    first.Close(KodiNotificationReadOutcome.ClosedByServer);
+    await UntilStatus(network, "ohne Erfolg");
+    Check(failedSessions.Count == 2, "Anzahl der Versuche falsch: " + failedSessions.Count);
+    Check(failedSessions.All(x => x.Connects == 1 && x.Closed), "Versuche wurden nicht abgeschlossen oder nicht aufgeräumt.");
+    Check(network.SessionStatus.Contains("nach 2 Versuchen"), "Anzahl der Versuche nicht benannt: " + network.SessionStatus);
+    Check(network.SessionStatus.Contains("Endpunkt nicht erreichbar"), "Letzter Fehler nicht benannt: " + network.SessionStatus);
+    Check(network.ConnectSessionCommand.CanExecute(null) && !network.DisconnectSessionCommand.CanExecute(null),
+        "Befehlszustände nach erfolglosem Wiederaufbau falsch");
+}
+));
+tests.Add(("Trennen während des Wiederaufbaus bricht den Versuch ab", async () =>
+{
+    var first = new NotificationSession();
+    int factoryCalls = 0;
+    var network = new NetworkViewModel(new ConnectionProbe(),
+        notificationSessionFactory: () =>
+        {
+            factoryCalls++;
+            return factoryCalls == 1 ? first : new NotificationSession();
+        },
+        sessionReconnectDelays: [TimeSpan.FromSeconds(30)])
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    first.Close(KodiNotificationReadOutcome.ClosedByServer);
+    await UntilStatus(network, "Wiederaufbauversuch 1 von 1");
+    Check(network.DisconnectSessionCommand.CanExecute(null), "Trennen während des Wiederaufbaus gesperrt.");
+    network.DisconnectSessionCommand.Execute(null);
+    await UntilStatus(network, "Wiederaufbau abgebrochen");
+    Check(factoryCalls == 1, "Wiederaufbau wurde nicht abgebrochen: " + factoryCalls);
+    Check(network.ConnectSessionCommand.CanExecute(null) && !network.DisconnectSessionCommand.CanExecute(null),
+        "Befehlszustände nach Abbruch falsch");
+}
+));
+tests.Add(("Fehlerhafte Nachrichten lösen keinen Wiederaufbau aus", async () =>
+{
+    var session = new NotificationSession();
+    int factoryCalls = 0;
+    var network = new NetworkViewModel(new ConnectionProbe(),
+        notificationSessionFactory: () => { factoryCalls++; return session; },
+        sessionReconnectDelays: [TimeSpan.Zero])
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive);
+    session.Close(KodiNotificationReadOutcome.InvalidMessage);
+    await Until(() => !network.IsSessionActive);
+    await UntilStatus(network, "Kein Wiederaufbau");
+    Check(factoryCalls == 1, "Wiederaufbau trotz fehlerhafter Nachricht: " + factoryCalls);
+    Check(!network.SessionStatus.Contains("Wiederaufbauversuch"), "Wiederaufbau angekündigt: " + network.SessionStatus);
+    Check(network.ConnectSessionCommand.CanExecute(null), "Neuer Aufbau nach Protokollfehler gesperrt.");
+}
+));
+
 int failed = 0;
+
 foreach (var (name, run) in tests)
 {
     try { await run(); Console.WriteLine($"PASS {name}"); }
@@ -1330,16 +1539,26 @@ sealed class NotificationSession : IKodiNotificationSession
     public KodiBasicCredentials? LastCredentials { get; private set; }
     public bool Closed { get; private set; }
     public bool IsConnected { get; private set; }
+    public int Connects { get; private set; }
+    public List<string> Requests { get; } = new();
+    public Func<string, KodiJsonRpcCallResult> RequestResult { get; set; } =
+        _ => new KodiJsonRpcCallResult(KodiJsonRpcCallOutcome.Result, null, "pong");
     public void Push(string method) => messages.Writer.TryWrite(KodiNotificationReadResult.FromNotification(new KodiNotification(method)));
     public void Close(KodiNotificationReadOutcome outcome) => messages.Writer.TryWrite(new KodiNotificationReadResult(outcome, null));
     public Task<KodiWebSocketConnectResult> ConnectAsync(KodiWebSocketEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken cancellationToken)
     {
+        Connects++;
         LastEndpoint = endpoint;
         LastCredentials = credentials;
         IsConnected = ConnectOutcome == KodiWebSocketConnectOutcome.Connected;
         return Task.FromResult(new KodiWebSocketConnectResult(ConnectOutcome));
     }
     public async Task<KodiNotificationReadResult> ReceiveAsync(CancellationToken cancellationToken) => await messages.Reader.ReadAsync(cancellationToken);
+    public Task<KodiJsonRpcCallResult> SendRequestAsync(string method, CancellationToken cancellationToken)
+    {
+        Requests.Add(method);
+        return Task.FromResult(RequestResult(method));
+    }
     public Task CloseAsync(CancellationToken cancellationToken)
     {
         Closed = true;

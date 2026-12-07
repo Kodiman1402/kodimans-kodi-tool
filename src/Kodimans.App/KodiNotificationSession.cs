@@ -3,9 +3,9 @@ using Kodimans.Core.Networking;
 namespace Kodimans.App;
 
 /// <summary>
-/// Eine ausdrücklich aufgebaute Netzwerksitzung, die ausschließlich JSON-RPC-Notifications
-/// empfängt. Es gibt keinen Wiederaufbau, keine Wiederverbindung und keinen Versand von
-/// Anfragen; der Server wird nicht als Kodi authentifiziert.
+/// Eine ausdrücklich aufgebaute Netzwerksitzung: Sie empfängt JSON-RPC-Notifications und
+/// erlaubt genau eine parameterlose, fest geprüfte Anfrage (<c>JSONRPC.Ping</c>). Zugangsdaten
+/// gelten ausschließlich für den Aufbau; der Server wird nicht als Kodi authentifiziert.
 /// </summary>
 public interface IKodiNotificationSession : IAsyncDisposable
 {
@@ -17,6 +17,13 @@ public interface IKodiNotificationSession : IAsyncDisposable
         CancellationToken cancellationToken);
 
     Task<KodiNotificationReadResult> ReceiveAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sendet eine parameterlose Anfrage (der Methodenname wird vor dem Senden geprüft) und
+    /// liefert den formal geprüften Ausgang ohne Servertexte. Während der Anfrage eintreffende
+    /// Notifications gehen nicht verloren.
+    /// </summary>
+    Task<KodiJsonRpcCallResult> SendRequestAsync(string method, CancellationToken cancellationToken);
 
     Task CloseAsync(CancellationToken cancellationToken);
 }
@@ -36,6 +43,9 @@ public sealed class KodiNotificationSession : IKodiNotificationSession
 
     public Task<KodiNotificationReadResult> ReceiveAsync(CancellationToken cancellationToken) =>
         client.ReceiveAsync(cancellationToken);
+
+    public Task<KodiJsonRpcCallResult> SendRequestAsync(string method, CancellationToken cancellationToken) =>
+        client.SendRequestAsync(method, cancellationToken);
 
     public Task CloseAsync(CancellationToken cancellationToken) =>
         client.CloseAsync(cancellationToken);

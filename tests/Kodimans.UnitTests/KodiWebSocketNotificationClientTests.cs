@@ -147,6 +147,32 @@ public sealed class KodiWebSocketNotificationClientTests
     }
 
     [Fact]
+    public async Task VollerPufferVerliertKeineNachrichten()
+    {
+        // Mehr Nachrichten als der begrenzte Puffer: Die Empfängerschleife arbeitet mit
+        // Rückstau weiter, sodass nach dem Leeren alle Nachrichten in Reihenfolge vorliegen.
+        await using var server = new LoopbackWebSocketServer();
+        await using var client = NewClient();
+        await ConnectAsync(client, server);
+        using var session = await server.WaitForConnectionAsync();
+
+        const int count = KodiWebSocketNotificationClient.MaximumBufferedNotifications + 5;
+        for (var index = 0; index < count; index++)
+        {
+            await SendIgnoringAbortAsync(session, "{\"jsonrpc\":\"2.0\",\"method\":\"Player.OnPlay\"}");
+        }
+
+        for (var index = 0; index < count; index++)
+        {
+            var read = await client.ReceiveAsync();
+            Assert.Equal(KodiNotificationReadOutcome.Notification, read.Outcome);
+            Assert.Equal("Player.OnPlay", read.Notification!.Method);
+        }
+
+        Assert.True(client.IsConnected);
+    }
+
+    [Fact]
     public async Task AnmeldungWirdAlsBasicKopfzeileGesendet()
     {
         await using var server = new LoopbackWebSocketServer();
