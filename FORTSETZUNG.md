@@ -1,4 +1,14 @@
 # Fortsetzung
+## Stand 07.12.2026: M8 abgenommen, Version 0.1.0
+
+- **Abgenommen am 07.12.2026 durch `Kodiman_Himself`:** M1 (`M1-ABNAHME.md`), M2 (`M2-ABNAHME.md`), M3 (`M3-ABNAHME.md`), M4 (`M4-ABNAHME.md`), M5, M6 (`M6-ABNAHME.md`), M7 und M8 (`M8-ABNAHME.md`, alle M8-1 … M8-9 „erfüllt“). Übersicht: `docs/meilensteine/README.md`.
+- **Sicherheitstests echt:** `tests/Kodimans.SecurityTests` hat 29 Tests (Zip-Slip/Pfadgrenzen, DTD-/Entity-Verbot, Geheimnis-Leck, Schreibwächter, keine Verbindung ohne Benutzeraktion) gegen die echten Produktionstypen, ohne Mocks.
+- **Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 Tests (273 Unit + 29 Sicherheit + 1 UI) bestanden, 0 Fehler; `scripts/test.ps1` 286 `PASS`/0 `FAIL`/5 `SKIP`, Exit 0; `dotnet format --verify-no-changes` ohne Befund; Platzhalter-Check OK (72 Dateien, 0 Treffer).
+- **README erweitert:** Systemvoraussetzungen, Installation/Deinstallation, Auslieferungsentscheidung (kein Installer/keine Signatur/kein Auto-Update, mit Rollback) und benannte Screenreader-Einschränkung; Detailentscheidung in `docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 4.
+- **Dokumentierte Release-Einschränkungen (keine Blocker):** kein Screenreader-Hörtest; nur Windows 11 x64; keine bewiesene authentifizierte WebSocket-Sitzung; keine umfassende RPC-Fähigkeitsprüfung; kein Linux-Live-Nachweis (kein WSL/Docker in dieser Umgebung).
+- **Nächster Schritt:** Neue Arbeitspakete nur mit eigenem Kriterien- und Sicherheitsplan starten; dieser Stand ist versioniert (Commit mit Betreff „M8 abnehmen“).
+
+
 
 ## Repository- und Buildzustand nach Commit `afd5f20`
 

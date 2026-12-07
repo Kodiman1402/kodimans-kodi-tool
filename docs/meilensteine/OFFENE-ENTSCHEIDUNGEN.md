@@ -30,3 +30,18 @@ Umsetzung mehrerer Sitzungen bedeutet: Sitzungsliste statt Einzelfeld, Auswahl u
 Stand 07.12.2026: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automationsname sind belegt (`tests/Kodimans.LiveRegion.Tests`, acht Prüfungen, dazu zwei Ereignisse in der laufenden Release-Anwendung). Eine akustische Ansage durch eine reale Sprachausgabe (etwa NVDA oder die Windows-Sprachausgabe) ist **nicht** belegt: In dieser Umgebung empfangen PowerShell-UIA-Clients keine Ereignisse, und eine Sprachausgabe lässt sich nicht automatisiert „hören“. Das ist eine Messgrenze der Umgebung, keine Produktlücke.
 
 **Entscheidung nötig:** (a) manuellen Hörtest durch den Nutzer mit aktivem Screenreader als Abnahmeschritt protokollieren, (b) `AutomationEvents.LiveRegionChanged` als technischen Nachweis akzeptieren und die akustische Wirkung dauerhaft als „nicht geprüft“ führen.
+
+## 4. Auslieferung: Signatur, Installer, Update und Rollback (M8-8, entschieden 07.12.2026)
+
+**Entscheidung:** Version 0.1.0 wird ohne Installer, ohne Codesignatur und ohne automatisches Update ausgeliefert, als ZIP des Publish-Ordners. Die Entscheidung ist bewusst und begründet, nicht ausgelassen.
+
+Begründung:
+
+- Das Werkzeug ist für einzelne Arbeitsplätze im lokalen Netz gedacht; es gibt keine Store-Verteilung und keinen Nutzerkreis, der stille Updates erwartet.
+- Ein automatisches Update ohne Signatur würde fremden Code nachladen und nachträglich ausführen; das ist ein Vertrauens- und Angriffsrisiko, das ohne Signaturinfrastruktur nicht vertretbar ist.
+- Eine Codesignatur erfordert ein Zertifikat (Beschaffung, Kosten, Aufbewahrung des privaten Schlüssels, Widerruf). Das steht in keinem Verhältnis zum aktuellen Umfang und würde eine Release-Infrastruktur voraussetzen, die es noch nicht gibt.
+- Ein Installer wäre eine zusätzliche, selbst zu pflegende Komponente (Deinstallation, Rechte, Registry); das einfache Ordner-Modell ist transparenter und leichter prüfbar.
+
+**Rollback:** Die vorherige Programm-ZIP wird zurückkopiert (oder der alte Programmordner wiederhergestellt). Der Datenordner unter `%LOCALAPPDATA%\Kodimans Kodi Tool` bleibt kompatibel, weil das Geräteformat unverändert ist und `devices.json` keine Geheimnisse enthält. Führt eine neue Version zu einem Problem, kann der Datenordner umbenannt werden; beim nächsten Start entsteht ein leerer, sauberer Zustand (Profile und DPAPI-Zugangsdaten werden dann neu angelegt). Ein Datenverlust betrifft nur die eigene Geräte-/Zugangsdatenablage, nie Kodi-Daten.
+
+**Später neu zu bewerten, wenn:** ein zentraler Mehrplatz-Betrieb, eine Store-Verteilung oder automatische Sicherheitsupdates gefordert werden. Dann sind Signatur und Update-Kanal mit derselben Sorgfalt zu entscheiden.

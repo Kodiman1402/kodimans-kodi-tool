@@ -358,3 +358,20 @@ Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneu
 **Qualitäts-Gate (07.12.2026):** `dotnet build KodimansAllInOne.sln -c Release -m:1` → 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx -c Release` → 273 Unit-Tests + 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → Exit 0, 286 `PASS`/0 `FAIL`/5 `SKIP`; `dotnet format --verify-no-changes` → ohne Befund. Kein Produktionscode geändert.
 
 
+
+## M8-Abnahme und Sicherheitstests (07.12.2026)
+
+**Sicherheitstests sind jetzt echt:** `tests/Kodimans.SecurityTests` ist kein leeres Gerüst mehr. Das Projekt zielt auf `net10.0-windows` und referenziert `Kodimans.Core`, `Kodimans.Infrastructure` und `Kodimans.LocalAccess`; alle Tests laufen gegen die echten Produktionstypen (keine Mocks). 29 Tests in sechs Dateien:
+
+- `ManifestPathSecurityTests` – `BackupManifestValidator`: Zip-Slip, absolute Pfade, Laufwerksangaben, Rückwärts-Schrägstriche, Windows-Gerätenamen und Konfliktpfade werden vor dem ersten Schreibvorgang abgewiesen.
+- `ZipSlipArchiveTests` – `UserDataBackupVerifier.VerifyAsync`: ein Archiv mit ausbrechenden Pfaden wird ohne jede Extraktion abgewiesen; belegt mit echten In-Memory-Archiven und echtem Manifest.
+- `XmlDtdProhibitionTests` – `KodiAddonInventoryAnalyzer`: DTD und externe Entities werden verworfen; ein gültiges Manifest wird weiterhin gelesen.
+- `SecretNonLeakTests` – kein Klartextgeheimnis in `devices.json`; `DpapiCredentialStore`-Chiffrat; unbekanntes Geheimfeld wird abgewiesen; Schlüsselpfad-Segmente werden abgewiesen.
+- `WriteGuardTests` – Verzeichnisziel, doppelter Endpunkt und ungültiger Host werden **vor** dem Schreiben abgewiesen; keine temporären Dateien bleiben zurück.
+- `NoOutgoingConnectionTests` – kein UDP-Paket vor dem ausdrücklichen `DiscoverAsync`, danach genau eines, ohne Fund kein Wiederholungspaket; Ergebnis `Completed`/leer.
+
+**Qualitäts-Gate (07.12.2026, erneut ausgeführt):** Release-Build 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx -c Release` → **303 Tests** (273 Unit + 29 Sicherheit + 1 UI-Starttest) bestanden, 0 Fehler; `scripts/test.ps1` → Exit 0, 286 `PASS`/0 `FAIL`/5 `SKIP`; `dotnet format --verify-no-changes` ohne Befund; Platzhalter-Prüfung OK (72 Dateien, 0 Treffer). `Kodimans.IntegrationTests` hat weiterhin keine Testquelldateien; Integrationsnachweise laufen über die Live-Harnesse.
+
+**Förmliche Abnahmen am 07.12.2026:** M1 (`M1-ABNAHME.md`), M2 (`M2-ABNAHME.md`), M3 (`M3-ABNAHME.md`), M4 (`M4-ABNAHME.md`), M6 (`M6-ABNAHME.md`) und M8 (`M8-ABNAHME.md`) wurden durch `Kodiman_Himself` abgenommen; M5 und M7 waren bereits abgenommen. Damit ist M8-1 erfüllt und das Release-Paket M8 abgenommen (M8-1 … M8-9 alle „erfüllt“).
+
+**Release-Einschränkungen (unverändert benannt):** kein Codesignatur-/Installer-/Auto-Update-Weg (Entscheidung und Rollback in `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 4, und im README); kein Screenreader-Hörtest (README, Barrierefreiheit); nur Windows 11 x64; keine bewiesene authentifizierte WebSocket-Sitzung; keine umfassende RPC-Fähigkeitsprüfung.
