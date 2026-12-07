@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Controls;
+using Kodimans.Core.Domain;
 using Kodimans.Core.Networking;
 using Kodimans.Core.RemoteControl;
 
@@ -18,20 +19,75 @@ public interface IKodiProfileStorage
     Task SaveAsync(IReadOnlyList<KodiDeviceProfile> profiles, CancellationToken token);
 }
 
-internal sealed class KodiProfileStorage : IKodiProfileStorage
+/// <summary>
+/// Ablage der Geräteliste über <see cref="DeviceStore"/>: Die Datei behält ihren Namen, wird aber
+/// im Geräteformat (Host, Port, Transport, Herkunft) geschrieben. Ein vorhandener Bestand im
+/// früheren Profilformat wird einmalig übernommen. Gespeichert werden nur Name und Endpunkt;
+/// Zugangsdaten bleiben unberührt, und es wird nichts automatisch verbunden.
+/// </summary>
+public sealed class KodiProfileStorage : IKodiProfileStorage
 {
-    private readonly string directory = AppPaths.LocalDataDirectory;
+    private readonly string directory;
+
+    public KodiProfileStorage(string? directory = null)
+    {
+        this.directory = directory ?? AppPaths.LocalDataDirectory;
+    }
+
+    private string FilePath => Path.Combine(directory, AppPaths.DeviceProfileFileName);
+
     public async Task<IReadOnlyList<KodiDeviceProfile>> LoadAsync(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (!Directory.Exists(directory)) return Array.Empty<KodiDeviceProfile>();
-        return await new KodiDeviceProfileStore(Path.Combine(directory, "devices.json")).LoadAsync(token);
+        IReadOnlyList<KodiDevice> devices;
+        try
+        {
+            devices = await new DeviceStore(FilePath).LoadAsync(token);
+        }
+        catch (InvalidDataException)
+        {
+            // Früheres Profilformat (Eigenschaften id/name/endpoint) einmalig in das Geräteformat übernehmen.
+            var legacy = await new KodiDeviceProfileStore(FilePath).LoadAsync(token);
+            if (legacy.Count == 0) return Array.Empty<KodiDeviceProfile>();
+            await SaveAsync(legacy, token);
+            return legacy;
+        }
+
+        var profiles = new List<KodiDeviceProfile>(devices.Count);
+        foreach (var device in devices)
+        {
+            profiles.Add(new KodiDeviceProfile(device.Id, device.Name, device.JsonRpcUri.AbsoluteUri));
+        }
+
+        return profiles.AsReadOnly();
     }
+
     public async Task SaveAsync(IReadOnlyList<KodiDeviceProfile> profiles, CancellationToken token)
     {
+        ArgumentNullException.ThrowIfNull(profiles);
         token.ThrowIfCancellationRequested();
+        var devices = new List<KodiDevice>(profiles.Count);
+        foreach (var profile in profiles)
+        {
+            if (!KodiHttpEndpoint.TryCreate(profile.Endpoint, out var endpoint) || endpoint is null)
+            {
+                throw new InvalidDataException("Geräteprofil enthält keinen gültigen Endpunkt.");
+            }
+
+            devices.Add(new KodiDevice
+            {
+                Id = profile.Id,
+                Name = profile.Name,
+                Host = endpoint.JsonRpcUri.Host,
+                Port = endpoint.JsonRpcUri.Port,
+                Transport = endpoint.JsonRpcUri.Scheme == Uri.UriSchemeHttps ? KodiTransport.Https : KodiTransport.Http,
+                Source = DeviceSource.Manual,
+            });
+        }
+
         Directory.CreateDirectory(directory);
-        await new KodiDeviceProfileStore(Path.Combine(directory, "devices.json")).SaveAsync(profiles, token);
+        await new DeviceStore(FilePath).SaveAsync(devices, token);
     }
 }
 

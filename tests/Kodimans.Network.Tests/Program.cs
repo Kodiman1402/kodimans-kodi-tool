@@ -217,6 +217,32 @@ if (args.Length > 0 && string.Equals(args[0], "--live", StringComparison.Ordinal
         Check(client.IsConnected);
     });
 
+    if (Array.IndexOf(args, "--ping") > 0)
+    {
+        await Test("Live: JSONRPC.Ping über die Sitzung liefert pong", async () =>
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var call = await client.SendRequestAsync("JSONRPC.Ping", limit.Token);
+            Console.WriteLine($"  Ping: Ausgang {call.Outcome}, Text {(call.ResultText is null ? "keiner" : "vorhanden")}");
+            Check(call.Outcome == KodiJsonRpcCallOutcome.Result);
+            Check(string.Equals(call.ResultText, "pong", StringComparison.Ordinal));
+            Check(client.IsConnected);
+        });
+    }
+
+    if (Array.IndexOf(args, "--deny") > 0)
+    {
+        await Test("Live: Aufbau ohne gültige Anmeldung wird abgelehnt", async () =>
+        {
+            await using var rejected = new KodiWebSocketNotificationClient(TimeSpan.FromSeconds(10));
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var attempt = await rejected.ConnectAsync(liveEndpoint, null, limit.Token);
+            Console.WriteLine($"  Aufbau ohne Anmeldung: {attempt.Outcome}");
+            Check(attempt.Outcome is KodiWebSocketConnectOutcome.AuthenticationRequired or KodiWebSocketConnectOutcome.RejectedByServer);
+            Check(!rejected.IsConnected);
+        });
+    }
+
     var listenIndex = Array.IndexOf(args, "--listen");
     var listenSeconds = listenIndex > 0 && args.Length > listenIndex + 1 && int.TryParse(args[listenIndex + 1], out var parsedSeconds) ? parsedSeconds : 0;
 
@@ -297,6 +323,16 @@ if (args.Length > 0 && string.Equals(args[0], "--live", StringComparison.Ordinal
                 }
 
                 throw new Exception("Sitzung wurde nicht beendet.");
+            });
+
+            await Test("Live: Nach dem Kodi-Ende scheitert ein neuer Aufbau ohne Zugangsdaten", async () =>
+            {
+                await using var again = new KodiWebSocketNotificationClient(TimeSpan.FromSeconds(5));
+                using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                var attempt = await again.ConnectAsync(liveEndpoint, null, limit.Token);
+                Console.WriteLine($"  Neuer Aufbau: {attempt.Outcome}");
+                Check(attempt.Outcome != KodiWebSocketConnectOutcome.Connected);
+                Check(!again.IsConnected);
             });
         }
     }

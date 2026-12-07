@@ -693,6 +693,61 @@ tests.Add(("Ungültiges Profil und Speicherfehler geben keine Geheimnisse aus", 
     Check(vm.Status.Contains("nicht geladen") && !vm.Status.Contains("SYNTHETIC_SECRET"), "Speicherfehler zeigt Details");
 }
 ));
+tests.Add(("Geräteablage schreibt das Geräteformat und übernimmt den Profilbestand einmalig", async () =>
+{
+    var directory = Path.Combine(Path.GetTempPath(), "kodimans-devices-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(directory);
+    try
+    {
+        var storage = new KodiProfileStorage(directory);
+        var local = new KodiDeviceProfile(Guid.NewGuid(), "Wohnzimmer", "http://127.0.0.1:8080/jsonrpc");
+        var remote = new KodiDeviceProfile(Guid.NewGuid(), "Arbeitszimmer", "https://kodi.example.test:8443/jsonrpc");
+        await storage.SaveAsync([local, remote], CancellationToken.None);
+        var file = Path.Combine(directory, "devices.json");
+        var written = await File.ReadAllTextAsync(file);
+        Check(written.Contains("\"devices\"") && !written.Contains("\"profiles\"") && written.Contains("\"transport\":\"https\""), "Geräteformat wurde nicht geschrieben");
+        Check(!written.Contains("\"credentialKey\":\"") && !written.Contains("\"userName\":\""), "Zugangsdaten wurden abgelegt");
+        var again = await storage.LoadAsync(CancellationToken.None);
+        Check(again.Count == 2 && again.Any(item => item.Id == local.Id && item.Endpoint == "http://127.0.0.1:8080/jsonrpc") &&
+              again.Any(item => item.Endpoint == "https://kodi.example.test:8443/jsonrpc"), "Rundlauf verlor Geräte");
+
+        await File.WriteAllTextAsync(file, "{\"version\":1,\"profiles\":[{\"id\":\"" + Guid.NewGuid().ToString("D") + "\",\"name\":\"Altbestand\",\"endpoint\":\"http://127.0.0.1:8090/jsonrpc\"}]}");
+        var migrated = await storage.LoadAsync(CancellationToken.None);
+        var rewritten = await File.ReadAllTextAsync(file);
+        Check(migrated.Count == 1 && migrated[0].Name == "Altbestand" && migrated[0].Endpoint == "http://127.0.0.1:8090/jsonrpc", "Altbestand wurde nicht gelesen");
+        Check(rewritten.Contains("\"devices\"") && !rewritten.Contains("\"profiles\""), "Altbestand wurde nicht übernommen");
+    }
+    finally
+    {
+        Directory.Delete(directory, true);
+    }
+}
+));
+tests.Add(("Ungültige Gerätedatei wird ohne Dateiinhalt abgelehnt", async () =>
+{
+    var directory = Path.Combine(Path.GetTempPath(), "kodimans-devices-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(directory);
+    try
+    {
+        var file = Path.Combine(directory, "devices.json");
+        await File.WriteAllTextAsync(file, "{\"version\":1,\"devices\":[{\"id\":\"SENSIBLE_NOTE\"}]}");
+        var storage = new KodiProfileStorage(directory);
+        try
+        {
+            await storage.LoadAsync(CancellationToken.None);
+            Check(false, "Ungültige Gerätedatei wurde übernommen");
+        }
+        catch (InvalidDataException ex)
+        {
+            Check(!ex.Message.Contains("SENSIBLE_NOTE"), "Fehlermeldung enthält Dateiinhalt");
+        }
+    }
+    finally
+    {
+        Directory.Delete(directory, true);
+    }
+}
+));
 tests.Add(("Wiedergabeabfrage benötigt Ping und verwirft den Status beim Gerätewechsel", async () =>
 {
     var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
