@@ -303,3 +303,12 @@ Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **
 Nicht geprüft: fehlender Speicherplatz (nicht simuliert), ein reales ZIP64-Archiv über 4 GiB, Reparse Points als Ziel (im Test nicht erzeugbar), interaktive Bedienung der neuen Seite (nur Logik- und Quelltexttests), produktive Kodi-Daten (bewusst unberührt). M6 bleibt **nicht** abgenommen.
 
 
+
+## M6 Abnahme-Vorbereitung (07.12.2026)
+
+Die Abnahme von M6 wurde auf Basis der vorhandenen Nachweise vorbereitet; **abgenommen ist M6 noch nicht** (die förmliche Nutzerbestätigung steht aus). Neue Checkliste `docs/meilensteine/M6-ABNAHME.md` führt je Kriterium M6-1 … M6-8 den konkreten Nachweis (Testname in `tests/Kodimans.Backup.Tests` bzw. Live-Lauf `--live-backup`) auf, im selben Format wie `M4-ABNAHME.md`/`M5-ABNAHME.md`. `docs/meilensteine/README.md` und `M6-Backup-Recovery.md` verweisen auf die Checkliste.
+
+Messstand am 07.12.2026 erneut ausgeführt: Release-Build 0 Warnungen/0 Fehler; `dotnet test` 273 Unit-Tests + 1 UI-Starttest, 0 Fehler; `scripts/test.ps1` → `EXIT=0`, **271 `PASS`/0 `FAIL`** (davon `Kodimans.Backup.Tests` 27 `PASS`); `dotnet format --verify-no-changes` ohne Befund. Live-Nachweis `--live-backup` unverändert: 13 Dateien/2 818 325 Bytes, `EXIT=0`.
+
+Ehrlich benannte, nicht blockierende Lücken (in Checkliste und Kriteriendatei dokumentiert): kein reales ZIP64-Archiv über 4 GiB, fehlender Speicherplatz nicht simuliert, Reparse-Zielprüfung best effort, Seite nicht interaktiv bedient, produktive Kodi-Daten unberührt. Nur Dokumente geändert, kein Code, keine neuen Tests.
+

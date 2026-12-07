@@ -41,7 +41,7 @@ Offen (nächste Arbeitspakete):
 - **M6-4/M6-5** Restore vorhanden (`UserDataRestoreService`): vollständige Integritätsprüfung vor dem ersten Schreiben, Trockenlauf mit relativen Konfliktnamen (≤ 200), Bestätigung mit exakter Konfliktzahl, atomare Veröffentlichung je Datei, identische Dateien unverändert. Reparse-Prüfung der Zielpfade bleibt best effort (im Test nicht erzeugbar).
 - **M6-6/M6-7** Feste Zustände, Journalcodes und Oberfläche vorhanden; automatisiert belegt sind manipuliertes Archiv, fehlender Konfliktbestätigung, Abbruch, gesperrte Zieldatei (Verweigerung ohne Schreibaktion) und die Journalcodes. Nicht simuliert: fehlender Speicherplatz; nicht separat getestet: fehlendes Archiv auf Dateisystemebene (der Aufrufer öffnet den Stream und meldet den Fehler).
 - **M6-8** Live-Lauf gegen eine Wegwerfkopie der portablen Testinstallation vorhanden (`--live-backup`, 13 Dateien, 2 818 325 Bytes, `EXIT=0`); produktive Kodi-Daten bleiben unberührt.
-- **Abnahme** von M6 als Ganzes: noch nicht erfolgt; Kriterien M6-1 bis M6-8 sind umgesetzt und mit den genannten Grenzen belegt.
+- **Abnahme** von M6 als Ganzes: vorbereitet, förmliche Nutzerbestätigung offen. Kriterien M6-1 bis M6-8 sind umgesetzt und mit den genannten Grenzen belegt; die Nachweis-Checkliste mit Testnamen und Live-Lauf liegt in `M6-ABNAHME.md` (Stand 07.12.2026).
 
 ## Nicht Teil dieses Meilensteins
 

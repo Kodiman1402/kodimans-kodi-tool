@@ -679,3 +679,24 @@ Nicht erledigt und ausdrücklich offen: Kodi-Prozess- und Dateisperr-Erkennung (
 - Die neue Seite ist nicht interaktiv bedient (nur Logik- und Quelltexttests); produktive Kodi-Daten wurden bewusst nicht berührt.
 - Nächste Schritte: M6-Abnahme vorbereiten (Nachweise oben), danach M7 Live Control auf Basis der vorhandenen Fernbedienungskern-Tests.
 
+## M6 Abnahme-Vorbereitung (07.12.2026)
+
+Aufgabe: die Abnahme von M6 aus den vorhandenen Nachweisen vorbereiten (keine Code-Änderung, keine neuen Tests).
+
+### Neu
+
+- `docs/meilensteine/M6-ABNAHME.md` – Nachweis-Checkliste im Format von `M4-ABNAHME.md`/`M5-ABNAHME.md`: je Kriterium M6-1 … M6-8 der konkrete Nachweis (Testname in `tests/Kodimans.Backup.Tests` bzw. Live-Lauf `--live-backup`), Messstand, ehrlich benannte, nicht blockierende Lücken, Umfangsgrenzen und Sign-off-Feld. Die Spalte „Nutzer bestätigt“ ist offen; **abgenommen ist M6 damit nicht**.
+- `docs/meilensteine/README.md`: Statuszeile M6 angeglichen (Nachweise vollständig, Checkliste vorhanden, förmliche Nutzerabnahme offen, Grenzen benannt).
+- `docs/meilensteine/M6-Backup-Recovery.md`: Abnahme-Bullet verweist auf die Checkliste.
+- `docs/reports/TEST-REPORT.md`: Abschnitt „M6 Abnahme-Vorbereitung“ ergänzt.
+
+### Messstand (07.12.2026 erneut ausgeführt)
+
+Release-Build 0 Warnungen/0 Fehler; `dotnet test` 273 Unit-Tests + 1 UI-Starttest, 0 Fehler; `scripts/test.ps1` → `EXIT=0`, **271 `PASS`/0 `FAIL`** (davon `Kodimans.Backup.Tests` 27 `PASS`); `dotnet format --verify-no-changes` ohne Befund.
+
+### Grenzen und offene Punkte
+
+- M6 ist **nicht abgenommen**; es fehlt allein die förmliche Nutzerbestätigung auf der Checkliste.
+- Weiterhin offen und im Dokument benannt: kein reales ZIP64-Archiv über 4 GiB, fehlender Speicherplatz nicht simuliert, Reparse-Zielprüfung best effort, Seite nicht interaktiv bedient, produktive Kodi-Daten unberührt.
+- Nächster Schritt: **M7 Live Control** (Kriterien in `docs/meilensteine/M7-Live-Control.md`, Umsetzung offen).
+

@@ -19,7 +19,7 @@ Diese Dateien legen fest, wann ein Meilenstein als abgenommen gilt. Sie schließ
 | --- | --- | --- |
 | M4 Diagnose | `M4-Diagnose.md` | nachgewiesen (M4-1 … M4-8): Tests in `Kodimans.Health.Tests`/`Kodimans.App.Tests`, Live-Lauf 07.12.2026 in `docs/reports/TEST-REPORT.md`; Rotation/Dauerlast nachgetestet; förmliche Nutzerabnahme über `M4-ABNAHME.md` offen |
 | M5 Add-ons | `M5-Addons.md` | **abgenommen 07.12.2026** (M5-1 … M5-8); frühere Abweichungen angeglichen (Anzeigename, Kodi-Versions-Suffixe, Grenzwerte Manifest 256 KiB / Graph 2 000/10 000); Live-Nachweis 07.12.2026; Checkliste `M5-ABNAHME.md` |
-| M6 Backup & Recovery | `M6-Backup-Recovery.md` | teilweise: Kern vorhanden (`BackupManifestValidator` mit 50 000/2 GiB/20 GiB, `RestorePreview`, eingeschränkter `addon.xml`-Writer/Verifier, `UserDataBackupWriter` seit 07.12.2026: festes `userdata`-Backup ohne oberste `Cache`/`Thumbnails`, UTC-Zeitstempel je Datei, Zip-Slip-Abwehr mit acht Varianten). Offen: Kodi-Prozesserkennung, Restore, Fehlerfälle mit Journal/Statusdatei, Oberfläche, Live-Nachweis |
+| M6 Backup & Recovery | `M6-Backup-Recovery.md` | **Nachweise vollständig** (M6-1 … M6-8): `UserDataBackupWriter`/`UserDataBackupVerifier`/`UserDataRestoreService`/`KodiBackupPreflight` und Oberfläche „Sicherung & Wiederherstellung“; Grenzen 50 000/2 GiB/20 GiB, ZIP64-Lesepfad; 27 Backup-Tests; Live-Lauf `--live-backup` 07.12.2026. Checkliste `M6-ABNAHME.md` liegt vor, **förmliche Nutzerabnahme offen**. Grenzen: kein reales >4 GiB-Archiv, kein Speicherplatz-Fehlerfall, Reparse best effort |
 | M7 Live Control | `M7-Live-Control.md` | Kriterien festgelegt, Umsetzung offen |
 | M8 Release | `M8-Release.md` | Kriterien festgelegt, blockiert bis M1–M7 abgenommen |
 
