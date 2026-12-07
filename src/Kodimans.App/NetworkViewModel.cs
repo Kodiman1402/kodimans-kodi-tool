@@ -322,6 +322,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         HomeCommand = NavigationCommand(KodiNavigationAction.Home);
         ContextMenuCommand = NavigationCommand(KodiNavigationAction.ContextMenu);
         DeriveSessionAddressCommand = new Command(_ => DeriveSessionAddress(), () => CanEdit && _session is null && !_sessionReconnecting);
+        DeriveSessionFromProfileCommand = new Command(_ => DeriveSessionFromProfile(),
+            () => CanEdit && SelectedProfile is not null && _session is null && !_sessionReconnecting);
         ConnectSessionCommand = new Command(async parameter => await ConnectSessionAsync(parameter), () => CanEdit && _session is null && !_sessionReconnecting);
         DisconnectSessionCommand = new Command(_ => DisconnectSession(), () => _session is not null || _sessionReconnecting);
         PingSessionCommand = new Command(async _ => await PingSessionAsync(), () => CanEdit && _sessionActive && !_sessionPingInProgress);
@@ -366,6 +368,13 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public ICommand HomeCommand { get; }
     public ICommand ContextMenuCommand { get; }
     public ICommand DeriveSessionAddressCommand { get; }
+
+    /// <summary>
+    /// Leitet die WebSocket-Adresse unmittelbar aus dem ausgewählten Profil der Geräteablage
+    /// (<c>devices.json</c>) ab. Der Befehl sendet nichts, übernimmt keine Zugangsdaten und baut
+    /// keine Sitzung auf.
+    /// </summary>
+    public ICommand DeriveSessionFromProfileCommand { get; }
     public ICommand ConnectSessionCommand { get; }
     public ICommand DisconnectSessionCommand { get; }
 
@@ -768,16 +777,51 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             return;
         }
 
+        SessionStatus = TryApplyDerivedSessionAddress(endpoint)
+            ? $"WebSocket-Adresse abgeleitet (Port {KodiWebSocketEndpoint.DefaultPort}). Der Dienst muss in Kodi aktiviert und erreichbar sein; die Ableitung sendet nichts."
+            : "WebSocket-Adresse konnte nicht abgeleitet werden. Bitte Adresse prüfen oder direkt eingeben.";
+    }
+
+    /// <summary>
+    /// Leitet die WebSocket-Adresse unmittelbar aus dem ausgewählten Profil der Geräteablage
+    /// (<c>devices.json</c>) ab. Der Befehl sendet nichts, übernimmt keine Zugangsdaten und baut
+    /// keine Sitzung auf; er ersetzt nur den Umweg über „Profil übernehmen“.
+    /// </summary>
+    private void DeriveSessionFromProfile()
+    {
+        if (!CanEdit || _session is not null || _sessionReconnecting) return;
+        if (SelectedProfile is not { } profile)
+        {
+            SessionStatus = "Zum Ableiten wird zuerst ein Geräteprofil ausgewählt.";
+            return;
+        }
+
+        if (!KodiHttpEndpoint.TryCreate(profile.Endpoint, out var endpoint) || endpoint is null)
+        {
+            SessionStatus = "Das Geräteprofil enthält keine gültige HTTP(S)-Adresse; bitte das Profil prüfen.";
+            return;
+        }
+
+        Address = profile.Endpoint;
+        UserName = "";
+        UseAuthentication = false;
+        SessionStatus = TryApplyDerivedSessionAddress(endpoint)
+            ? $"WebSocket-Adresse aus dem Geräteprofil abgeleitet (Port {KodiWebSocketEndpoint.DefaultPort}). Es werden keine Zugangsdaten übernommen und keine Sitzung aufgebaut."
+            : "WebSocket-Adresse konnte aus dem Geräteprofil nicht abgeleitet werden. Bitte Adresse prüfen oder direkt eingeben.";
+    }
+
+    private bool TryApplyDerivedSessionAddress(KodiHttpEndpoint endpoint)
+    {
         try
         {
             var secure = endpoint.JsonRpcUri.Scheme == Uri.UriSchemeHttps;
             var derived = KodiWebSocketEndpoint.FromHost(endpoint.JsonRpcUri.Host, KodiWebSocketEndpoint.DefaultPort, secure);
             WebSocketAddress = derived.Uri.AbsoluteUri;
-            SessionStatus = $"WebSocket-Adresse abgeleitet (Port {KodiWebSocketEndpoint.DefaultPort}). Der Dienst muss in Kodi aktiviert und erreichbar sein; die Ableitung sendet nichts.";
+            return true;
         }
         catch (ArgumentException)
         {
-            SessionStatus = "WebSocket-Adresse konnte nicht abgeleitet werden. Bitte Adresse prüfen oder direkt eingeben.";
+            return false;
         }
     }
 

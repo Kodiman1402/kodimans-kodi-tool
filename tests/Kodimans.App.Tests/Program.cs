@@ -10,7 +10,8 @@ using Kodimans.LocalAccess;
 
 // Offline test doubles only; no Kodi or application configuration is read or written.
 // Ausnahme ist der ausdrücklich angeforderte Live-Nachweis gegen die portable Testinstallation.
-if (args.Contains("--live-reconnect")) return await Kodimans.App.Tests.LiveReconnect.RunAsync();
+if (args.Contains("--live-reconnect")) return await Kodimans.App.Tests.LiveReconnect.RunAsync(args);
+if (args.Contains("--live-auth")) return await Kodimans.App.Tests.LiveAuthentication.RunAsync(args);
 
 var tests = new List<(string Name, Func<Task> Run)>();
 void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
@@ -657,6 +658,23 @@ tests.Add(("Geräteprofile speichern, laden und entfernen nur explizit", async (
     Check(restarted.Address == "http://localhost:8080/jsonrpc" && !restarted.DiscoverCommand.CanExecute(null), "Profilwahl führte zur Verbindung");
     restarted.DeleteProfileCommand.Execute(null); await Until(() => restarted.CanEdit);
     Check(storage.Items.Count == 0 && storage.Saves == 2, "Profilentfernung fehlgeschlagen");
+}
+));
+tests.Add(("Sitzungsadresse lässt sich unmittelbar aus dem Geräteprofil ableiten", async () =>
+{
+    var storage = new ProfileStorage();
+    storage.Items.Add(new KodiDeviceProfile(Guid.NewGuid(), "Wohnzimmer", "https://kodi.example.test:8443/jsonrpc"));
+    var vm = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage);
+    Check(!vm.DeriveSessionFromProfileCommand.CanExecute(null), "Ableitung ohne Profilwahl freigegeben");
+    vm.LoadProfilesCommand.Execute(null); await Until(() => vm.CanEdit);
+    vm.SelectedProfile = vm.Profiles[0];
+    vm.UserName = "SYNTHETIC_USER"; vm.UseAuthentication = true;
+    Check(vm.DeriveSessionFromProfileCommand.CanExecute(null), "Ableitung trotz Profilwahl gesperrt");
+    vm.DeriveSessionFromProfileCommand.Execute(null);
+    Check(vm.WebSocketAddress == "wss://kodi.example.test:9090/jsonrpc", "Ableitung aus Profil falsch: " + vm.WebSocketAddress);
+    Check(vm.Address == "https://kodi.example.test:8443/jsonrpc", "HTTP-Adresse nicht aus dem Profil übernommen: " + vm.Address);
+    Check(vm.UserName == "" && !vm.UseAuthentication && !vm.IsSessionActive, "Ableitung übernahm Zugangsdaten oder baute eine Sitzung auf");
+    Check(vm.SessionStatus.Contains("Geräteprofil") && !vm.SessionStatus.Contains("SYNTHETIC_USER"), "Status nennt die Herkunft nicht oder verrät Zugangsdaten: " + vm.SessionStatus);
 }
 ));
 tests.Add(("Gerätewechsel verwirft Fähigkeiten und Zugangsdaten", () =>
@@ -1596,7 +1614,8 @@ tests.Add(("Genau eine Sitzung je Fenster: weiterer Aufbau ist währenddessen ge
     network.DeriveSessionAddressCommand.Execute(null);
     Check(sessions.Count == 1, "Zweite Sitzung wurde aufgebaut: " + sessions.Count);
     Check(sessions[0].Connects == 1, "Sitzung wurde mehrfach verbunden: " + sessions[0].Connects);
-    Check(!network.ConnectSessionCommand.CanExecute(null) && !network.DeriveSessionAddressCommand.CanExecute(null),
+    Check(!network.ConnectSessionCommand.CanExecute(null) && !network.DeriveSessionAddressCommand.CanExecute(null) &&
+        !network.DeriveSessionFromProfileCommand.CanExecute(null),
         "Weiterer Aufbau während der Sitzung freigegeben.");
     network.DisconnectSessionCommand.Execute(null);
     await Until(() => !network.IsSessionActive);
@@ -1605,6 +1624,51 @@ tests.Add(("Genau eine Sitzung je Fenster: weiterer Aufbau ist währenddessen ge
     await Until(() => network.IsSessionActive && sessions.Count == 2);
     Check(network.SessionStatus.Contains("verbunden") && !network.SessionStatus.Contains("Wiederaufbau"),
         "Neuer Aufbau nach Trennung nicht als reguläre Sitzung behandelt: " + network.SessionStatus);
+}
+));
+
+tests.Add(("Diagnosejournal rotiert begrenzt und schreibt ausschließlich feste Codes", async () =>
+{
+    var directory = Path.Combine(Path.GetTempPath(), "kodimans-journal-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var journal = new Kodimans.Infrastructure.Diagnostics.RollingFileDiagnosticJournal(directory, maximumFileBytes: 1024, maximumFiles: 3);
+        var start = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+        for (var index = 0; index < 200; index++)
+        {
+            journal.Write(new DiagnosticEvent(start.AddSeconds(index), DiagnosticEventCode.NetworkSessionEnded, DiagnosticSeverity.Warning));
+        }
+
+        var files = Directory.GetFiles(directory).OrderBy(path => path, StringComparer.Ordinal).ToList();
+        Check(files.Count == 3, "Rotation hielt nicht genau drei Dateien: " + files.Count);
+        Check(files.All(path => new FileInfo(path).Length <= 1024), "Rotierte Datei überschreitet das Größenlimit.");
+        var format = new System.Text.RegularExpressions.Regex(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z (INFORMATION|WARNING|ERROR) +[A-Za-z]+$");
+        var written = 0;
+        foreach (var file in files)
+        {
+            foreach (var text in File.ReadAllLines(file))
+            {
+                Check(format.IsMatch(text), "Journalzeile weicht vom festen Format ab: " + text);
+                written++;
+            }
+        }
+
+        Check(written is > 0 and < 200, "Rotation behielt unerwartet alle oder keine Einträge: " + written);
+        Check(File.ReadAllLines(Path.Combine(directory, "diagnostics.log")).LastOrDefault()?.StartsWith("2026-12-07T12:03:19.000Z", StringComparison.Ordinal) == true,
+            "Jüngster Eintrag fehlt in der aktiven Datei.");
+        Check(files.SelectMany(File.ReadAllLines).All(text => text.EndsWith(" NetworkSessionEnded", StringComparison.Ordinal)),
+            "Journal enthält einen anderen als den geschriebenen Code.");
+        var rejected = false;
+        try { _ = new Kodimans.Infrastructure.Diagnostics.RollingFileDiagnosticJournal(directory, maximumFileBytes: 512); }
+        catch (ArgumentOutOfRangeException) { rejected = true; }
+        Check(rejected, "Ungültiges Größenlimit wurde angenommen.");
+    }
+    finally
+    {
+        if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+    }
+
+    await Task.CompletedTask;
 }
 ));
 
