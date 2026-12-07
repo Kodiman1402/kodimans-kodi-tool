@@ -19,13 +19,39 @@ try
         try
         {
             if (await test()) Console.WriteLine($"PASS {name}");
-            else { skipped++; Console.WriteLine($"SKIP {name}: Symbolischer Link konnte in dieser Umgebung nicht erstellt werden."); }
+            else { skipped++; Console.WriteLine($"SKIP {name}: Reparse-Punkt konnte in dieser Umgebung nicht erstellt werden (Datei-Symlink benötigt SeCreateSymbolicLinkPrivilege oder Entwicklermodus)."); }
         }
         catch (Exception ex) { failed++; Console.Error.WriteLine($"FAIL {name}: {ex.Message}"); }
     }
     void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     string Dir(string name) { var p = Path.GetFullPath(Path.Combine(testRoot, name)); Directory.CreateDirectory(p); return p; }
     void FileAt(string path, string content = "fixture") { Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, content); }
+    // Ein Junction ist ebenfalls ein Reparse-Punkt (FileAttributes.ReparsePoint), benötigt aber kein
+    // SeCreateSymbolicLinkPrivilege/Entwicklermodus. Erst wird ein echter symbolischer Link versucht,
+    // sonst eine Junction; damit laufen die Verzeichnis-Reparse-Tests auch ohne Symlink-Recht echt.
+    bool TryCreateDirectoryReparseLink(string link, string target)
+    {
+        try { Directory.CreateSymbolicLink(link, target); return true; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { }
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+            {
+                Arguments = $"/c mklink /J \"{link}\" \"{target}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            using var process = System.Diagnostics.Process.Start(psi);
+            if (process is null) return false;
+            process.StandardOutput.ReadToEnd();
+            process.StandardError.ReadToEnd();
+            process.WaitForExit();
+            return process.ExitCode == 0 && Directory.Exists(link);
+        }
+        catch { return false; }
+    }
     var globalData = Dir("global-data");
     FileAt(Path.Combine(globalData, "userdata", "guisettings.xml"), "<settings />");
     var detector = new KodiInstallationDetector([], globalData, "");
@@ -722,12 +748,8 @@ try
         var dataLink = Path.Combine(testRoot, "detection-data-link");
         try
         {
-            try
-            {
-                Directory.CreateSymbolicLink(programLink, target);
-                Directory.CreateSymbolicLink(dataLink, Path.Combine(target, "portable_data"));
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
+            if (!TryCreateDirectoryReparseLink(programLink, target) ||
+                !TryCreateDirectoryReparseLink(dataLink, Path.Combine(target, "portable_data"))) return false;
             var result = await detector.DetectAsync([programLink, dataLink]);
             Check(!result.Installations.Any(x => x.InstallationDirectory == programLink || x.UserDataDirectory?.StartsWith(dataLink, StringComparison.OrdinalIgnoreCase) == true), "Reparse-Auswahl als Installation oder Profil erkannt");
             Check(result.Issues.Any(x => x.Path == programLink) && result.Issues.Any(x => x.Path == dataLink), "Ausgelassene Reparse-Auswahl nicht gemeldet");
@@ -746,17 +768,16 @@ try
         FileAt(Path.Combine(target, "profiles.xml"), "<profiles><profile><id>1</id><name>Synthetic</name></profile></profiles>");
         FileAt(Path.Combine(target, "guisettings.xml"), "<settings />");
         var link = Path.Combine(testRoot, "analyzer-directory-link");
-        try { Directory.CreateSymbolicLink(link, target); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
         try
         {
+            if (!TryCreateDirectoryReparseLink(link, target)) return false;
             var profile = await profileAnalyzer.AnalyzeAsync(link);
             var config = await configAnalyzer.AnalyzeAsync(link);
             Check(profile.State == KodiProfileAnalysisState.Unavailable && profile.Profiles.Count == 0, "Profil über Reparse-Verzeichnis gelesen");
             Check(config.All(x => x.State == KodiXmlSyntaxState.Unavailable), "XML über Reparse-Verzeichnis gelesen");
             return true;
         }
-        finally { Directory.Delete(link); }
+        finally { if (Directory.Exists(link)) Directory.Delete(link); }
     });
     await RunOptional("Profil- und XML-Prüfung verweigern Reparse-Dateien", async () =>
     {
@@ -787,33 +808,31 @@ try
         var target = Dir("reparse-target");
         File.WriteAllBytes(Path.Combine(target, "outside.bin"), new byte[97]);
         var link = Path.Combine(sizeUser, "linked-child");
-        try { Directory.CreateSymbolicLink(link, target); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
         try
         {
+            if (!TryCreateDirectoryReparseLink(link, target)) return false;
             var result = await sizeAnalyzer.AnalyzeAsync(sizeFixture);
             Check(result.UserData.State == DirectorySizeState.Partial, "Ausgelassener Verweis nicht als teilweise markiert");
             Check(result.UserData.Bytes == 18 && result.UserData.SkippedEntries > 0, "Verweis verfolgt oder Auslassung nicht gemeldet");
             return true;
         }
-        finally { Directory.Delete(link); }
+        finally { if (Directory.Exists(link)) Directory.Delete(link); }
     });
     await RunOptional("Größenanalyse verweigert Reparse-Wurzel und Vorfahren", async () =>
     {
         var target = Dir("reparse-root-target");
         Directory.CreateDirectory(Path.Combine(target, "nested"));
         var link = Path.Combine(testRoot, "reparse-root-link");
-        try { Directory.CreateSymbolicLink(link, target); }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException or NotSupportedException) { return false; }
         try
         {
+            if (!TryCreateDirectoryReparseLink(link, target)) return false;
             var rootResult = await sizeAnalyzer.AnalyzeAsync(SizeFixture(link));
             var childResult = await sizeAnalyzer.AnalyzeAsync(SizeFixture(Path.Combine(link, "nested")));
             Check(rootResult.UserData.State == DirectorySizeState.Unavailable && rootResult.UserData.Bytes is null, "Reparse-Wurzel akzeptiert");
             Check(childResult.UserData.State == DirectorySizeState.Unavailable && childResult.UserData.Bytes is null, "Reparse-Vorfahre akzeptiert");
             return true;
         }
-        finally { Directory.Delete(link); }
+        finally { if (Directory.Exists(link)) Directory.Delete(link); }
     });
     await Run("Testdaten bleiben unverändert", () =>
     {

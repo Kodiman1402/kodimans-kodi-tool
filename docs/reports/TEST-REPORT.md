@@ -374,4 +374,22 @@ Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneu
 
 **Förmliche Abnahmen am 07.12.2026:** M1 (`M1-ABNAHME.md`), M2 (`M2-ABNAHME.md`), M3 (`M3-ABNAHME.md`), M4 (`M4-ABNAHME.md`), M6 (`M6-ABNAHME.md`) und M8 (`M8-ABNAHME.md`) wurden durch `Kodiman_Himself` abgenommen; M5 und M7 waren bereits abgenommen. Damit ist M8-1 erfüllt und das Release-Paket M8 abgenommen (M8-1 … M8-9 alle „erfüllt“).
 
-**Release-Einschränkungen (unverändert benannt):** kein Codesignatur-/Installer-/Auto-Update-Weg (Entscheidung und Rollback in `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 4, und im README); kein Screenreader-Hörtest (README, Barrierefreiheit); nur Windows 11 x64; keine bewiesene authentifizierte WebSocket-Sitzung; keine umfassende RPC-Fähigkeitsprüfung.
+**Release-Einschränkungen (benannt):** unsignierter MSI-Installer, **keine Codesignatur und kein Auto-Update** (Entscheidung und Rollback in `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 4, und im README); kein Screenreader-Hörtest (README, Barrierefreiheit); nur Windows 11 x64; keine bewiesene authentifizierte WebSocket-Sitzung; keine umfassende RPC-Fähigkeitsprüfung.
+
+## UX-Fix: Analyse-Ergebnis im Local Explorer zuerst sichtbar (07.12.2026)
+
+**Befund:** Meldung „egal was ich drücke, es wird immer dasselbe angezeigt“. Ursache war die Anzeigereihenfolge: Jeder Analysebefehl stellte `_scanBaseResults` (Erkennung + Fähigkeiten, je Lauf identisch) **vor** das Ergebnis. Das Feld ist auf `MaxHeight="320"` begrenzt; der identische Erkennungskopf füllte den sichtbaren Bereich, der neue Befund lag darunter. Kein Funktionsfehler der Befehle.
+
+**Fix:** `ShellViewModel.ComposeWithBase` stellt das Ergebnis **vor** die unveränderte Prüfbasis (Trennzeile „— Prüfbasis (Erkennung und Fähigkeiten, unverändert) —“); alle sieben Analysebefehle nutzen ihn. `MainWindow.xaml` benennt die Box `ScanResultsBox` und hakt `TextChanged="OnScanResultsChanged"` ein; der Handler scrollt per `ScrollToHome()` an den Anfang. Erklärzeile über dem Feld. Berechnungen, `CanExecute` und Abbruch-/Fehlerpfade unverändert.
+
+**Prüfung:** Neuer App-Test „Analyse-Ergebnis steht sichtbar vor der unveränderten Prüfbasis“ (Befund-Index < Basis-Index, Basis bleibt erhalten). Messstand nach diesem Schritt: `dotnet test` 303 bestanden/0 Fehler; `scripts/test.ps1` 291 `PASS`/0 `FAIL`/5 `SKIP`.
+
+## Entscheidungen geschlossen und Reparse-Tests aktiviert (07.12.2026)
+
+**Entscheidungen:** Die vier Punkte in `OFFENE-ENTSCHEIDUNGEN.md` sind entschieden — Plattform bleibt Windows 11 x64; eine Sitzung je Fenster als Design-Grenze; technischer Live-Region-Nachweis gilt, akustischer Hörtest bleibt benannte Einschränkung; Auslieferung unverändert (unsignierter MSI). README und ARCHITECTURE führen die Grenzen konsistent; Details im Dokument.
+
+**Reparse-Tests:** `TryCreateDirectoryReparseLink` in `tests/Kodimans.LocalAccess.Tests` versucht zuerst einen symbolischen Link und fällt sonst auf eine Junction (`mklink /J`) zurück (ebenfalls `FileAttributes.ReparsePoint`, ohne Privileg). Vier der fünf früheren `SKIP`-Fälle laufen jetzt real; nur der **Datei-Symlink**-Fall (`Profil- und XML-Prüfung verweigern Reparse-Dateien`) bleibt `SKIP` (für Dateien gibt es keinen Junction-Ersatz). Produktionscode unverändert; Junction-Aufräumen lässt das Ziel unberührt (geprüft).
+
+**Qualitäts-Gate (07.12.2026, nach diesen Änderungen):** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 bestanden/0 Fehler; `scripts/test.ps1` **295 `PASS`/0 `FAIL`/1 `SKIP`**; LocalAccess-Harness 70 `PASS`/1 `SKIP`; `dotnet format --verify-no-changes` ohne Befund.
+
+**Weiterhin nur durch Mensch/Umgebung abschließbar (nicht als erledigt dargestellt):** akustischer Screenreader-Hörtest; Linux-/macOS-Live-Lauf; reales Backup über 4 GiB bzw. volles Laufwerk; interaktive `OpenFolderDialog`-Abnahme unter UI-Automation; unbehandelter UI-Ausnahmefall im laufenden Prozess; RPC-gestützter Fähigkeitsnachweis.

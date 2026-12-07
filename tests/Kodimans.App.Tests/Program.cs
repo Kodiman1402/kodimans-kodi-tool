@@ -232,6 +232,17 @@ tests.Add(("Erneute Größenanalyse ersetzt alte Werte", async () =>
     Check(vm.ScanResults.Contains("239 Bytes") && !vm.ScanResults.Contains("117 Bytes"), "Alte Messwerte blieben sichtbar");
 }
 ));
+tests.Add(("Analyse-Ergebnis steht sichtbar vor der unveränderten Prüfbasis", async () =>
+{
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    sizes.Run = (_, _) => Task.FromResult(Sizes(321));
+    vm.AnalyzeSizesCommand.Execute(null); await Until(() => !vm.IsScanning);
+    var resultIndex = vm.ScanResults.IndexOf("321 Bytes", StringComparison.Ordinal);
+    var baseIndex = vm.ScanResults.IndexOf("Fähigkeiten dieses Eintrags (Momentaufnahme):", StringComparison.Ordinal);
+    Check(resultIndex >= 0 && baseIndex > resultIndex, "Analyse-Ergebnis steht nicht vor der Prüfbasis");
+}
+));
 tests.Add(("Scanfehler entfernt vorherige Ergebnisse", async () =>
 {
     detector.Run = (_, _) => Task.FromResult(Success()); var vm = Fresh();

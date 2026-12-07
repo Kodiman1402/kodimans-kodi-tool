@@ -45,3 +45,9 @@ Entscheidung für Version 0.1.0: **MSI-Installer vorhanden, aber keine Codesigna
 
 Gleitchreibung mit Live-Region: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automationsname sind real belegt (siehe `Kodimans.LiveRegion.Tests` und `docs/meilensteine/M8-ABNAHME.md`, M8-6). Ein **Hörtest mit einer realen Sprachausgabe (NVDA/Windows-Sprachausgabe) wurde nicht durchgeführt** und ist daher eine ausdrückliche Release-Einschränkung.
 
+## Bewusste Design-Grenzen
+
+- **Eine Netzwerksitzung je Fenster:** Parallele Sitzungen zu mehreren Geräten in einem Fenster sind bewusst nicht vorgesehen; ein zweites Gerät wird über ein zweites Fenster bedient (Entscheidung in `docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 2).
+- **Nur Windows 11 x64:** Linux/macOS sind ausgeschlossen und werden nicht als unterstützt dargestellt (Abschnitt 1 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 1).
+- **Screenreader-Hörtest offen:** Der technische Live-Region-Nachweis ist erbracht; die akustische Ansage durch eine reale Sprachausgabe ist nicht geprüft (Abschnitt 3 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3).
+

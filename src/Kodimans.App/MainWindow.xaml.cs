@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 
 namespace Kodimans.App;
 
@@ -68,6 +69,13 @@ public partial class MainWindow : Window
         _theme = theme;
         ThemeSettings.Apply(Resources, theme);
         ThemeButton.Content = theme == AppTheme.Dark ? "Heller Modus" : "Dunkler Modus";
+    }
+
+    private void OnScanResultsChanged(object sender, TextChangedEventArgs e)
+    {
+        // Neues Analyseergebnis oben anzeigen, damit der jeweilige Befund sofort sichtbar ist
+        // und nicht der immer gleiche Anfang der Prüfbasis erscheint.
+        if (sender is TextBox box) box.ScrollToHome();
     }
 
     protected override void OnClosed(EventArgs e)

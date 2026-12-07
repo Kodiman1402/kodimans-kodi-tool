@@ -264,6 +264,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
     }
 
+    // Das jeweilige Analyseergebnis steht bewusst VOR der unveränderten Prüfbasis. Sonst zeigt die
+    // begrenzte Ergebnis-Box bei jedem Befehl zuerst denselben Erkennungskopf (Basis), und der neu
+    // erzeugte Befund bliebe unterhalb des sichtbaren Bereichs verborgen – alle Befehle wirken gleich.
+    private string ComposeWithBase(string analysisText) =>
+        analysisText + "\n\n— Prüfbasis (Erkennung und Fähigkeiten, unverändert) —\n\n" + _scanBaseResults;
+
     private static string AddonLabel(KodiAddonInfo addon) =>
         addon.Name is { Length: > 0 } ? $"{addon.Name} ({addon.Id})" : addon.Id;
 
@@ -357,7 +363,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 }
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n", lines));
             ScanStatus = "Add-on-Inventar abgeschlossen; Einzelstatus beachten.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -422,7 +428,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 }
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n", lines));
             ScanStatus = "Logübersicht abgeschlossen; Einzelstatus beachten.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -506,7 +512,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                     lines.Add("Keine Warnungs-, Fehler- oder Fatalmarker im untersuchten Ausschnitt erkannt; kein Gesundheitsurteil.");
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n", lines));
             ScanStatus = "Kodi-Log-Diagnose abgeschlossen; Gesamtzustand je Datei beachten.";
             _diagnosticLog.Record(anyUnreadable
                 ? DiagnosticEventCode.KodiLogDiagnosticsFailed
@@ -563,7 +569,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 }
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n", lines));
             ScanStatus = "Quellenstruktur abgeschlossen; Einzelstatus beachten.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -595,7 +601,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 lines.Add(installation.UserDataDirectory + "\n" + FormatXmlObservations(results));
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n\n", lines));
             ScanStatus = "XML-Syntaxprüfung abgeschlossen; Einzelstatus beachten.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -632,7 +638,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                     (names.Length == 0 ? "" : "\n" + names));
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n\n", lines));
             ScanStatus = "Profilanalyse abgeschlossen; nicht verfügbare und teilweise Ergebnisse sind gekennzeichnet.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
@@ -665,7 +671,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 lines.Add($"{installation.UserDataDirectory}\n{FormatSize("Benutzerdaten", sizes.UserData)}\n{FormatSize("Add-ons", sizes.Addons)}\n{FormatSize("Thumbnails", sizes.Thumbnails)}");
             }
             cancellation.Token.ThrowIfCancellationRequested();
-            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n\n", lines);
+            ScanResults = ComposeWithBase(string.Join("\n\n", lines));
             ScanStatus = "Größenanalyse abgeschlossen; Teilresultate sind gekennzeichnet.";
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)

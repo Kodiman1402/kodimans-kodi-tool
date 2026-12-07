@@ -189,7 +189,8 @@
                     </WrapPanel>
                     <local:LiveRegionTextBlock Text="{Binding ScanStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding ScanStatus}" Margin="0,12,0,0" TextWrapping="Wrap"/>
                     <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Lokale Prüfung läuft" Visibility="{Binding IsScanning, Converter={StaticResource BoolVisibility}}"/>
-                    <TextBox AutomationProperties.Name="Ergebnisse der lokalen Prüfung" Text="{Binding ScanResults, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="72" MaxHeight="320" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" Padding="12" Margin="0,10,0,0">
+                    <TextBlock Text="Das Ergebnis des zuletzt gestarteten Befehls steht oben; darunter folgt die unveränderte Prüfbasis (Erkennung und Fähigkeiten)." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
+                    <TextBox x:Name="ScanResultsBox" TextChanged="OnScanResultsChanged" AutomationProperties.Name="Ergebnisse der lokalen Prüfung" Text="{Binding ScanResults, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="72" MaxHeight="320" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" Padding="12" Margin="0,10,0,0">
                         <TextBox.Style>
                             <Style TargetType="TextBox">
                                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>

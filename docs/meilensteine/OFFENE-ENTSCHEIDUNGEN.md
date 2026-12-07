@@ -2,7 +2,9 @@
 
 Zwei Punkte aus dem A15-Abschluss sind keine Testlücken, sondern Entscheidungen beziehungsweise Umgebungsgrenzen. Sie stehen hier, damit sie nicht als „offen“ verschwinden:
 
-## 1. Plattform-Live-Nachweis (Linux/macOS)
+**Stand 07.12.2026: Alle vier Punkte entschieden.** Die Entscheidung ist jeweils am Ende des Abschnitts mit Datum und Begründung festgehalten; die Alternativen bleiben zur Nachvollziehbarkeit stehen. Einzige, ausschließlich durch einen Menschen abschließbare Restgrenze ist der akustische Screenreader-Hörtest (Abschnitt 3) — er bleibt als benannte Release-Einschränkung geführt.
+
+## 1. Plattform-Live-Nachweis (Linux/macOS) — entschieden 07.12.2026
 
 Stand der Umgebung, geprüft am 07.12.2026: kein WSL (`wsl -l -v` meldet keine installierte Distribution), kein Docker (`docker` nicht vorhanden), kein Linux-Host. Auf dieser Maschine ist ein Live-Lauf gegen Kodi unter Linux **nicht durchführbar**; eine WSL-Installation erfordert Administratorrechte, einen Neustart und einen mehrstelligen GB-Download und wäre zudem eine VM, kein Desktop — also ein anderer Nachweis als „läuft auf Linux“.
 
@@ -17,7 +19,9 @@ Was die Anwendung selbst angeht: `KodiWebSocketEndpoint`, die Parser, die Sitzun
 
 **Entscheidung nötig:** (a) Harness plattformfähig machen und Linux-Lauf auf einem echten Linux-Host nachholen, (b) Aussage dauerhaft auf Windows begrenzen und im README so ausweisen, (c) WSL-Installation autorisieren und dort einen eingeschränkten Nachweis führen (bleibt VM-Nachweis, kein Desktop-Nachweis).
 
-## 2. Mehrere gleichzeitige Sitzungen je Fenster
+**Entscheidung (07.12.2026): Variante (b) umgesetzt.** Die Aussage bleibt dauerhaft auf **Windows 11 x64** beschränkt; Linux/macOS werden nicht unterstützt und im README/ARCHITECTURE ausdrücklich ausgeschlossen. Begründung: In der Nachweisumgebung gibt es keinen Linux-Host, kein WSL und kein Docker; ein nicht belegbarer Plattformnachweis wird nicht behauptet. Variante (a) (plattformfähiger Harness + echter Linux-Lauf) bleibt ein mögliches, eigenes Arbeitspaket, ist aber kein offener Punkt dieses Releases und setzt einen echten Linux-Host voraus.
+
+## 2. Mehrere gleichzeitige Sitzungen je Fenster — entschieden 07.12.2026
 
 Stand: `NetworkViewModel` führt genau eine Sitzung (`SessionContext`, Sperre über `CanEdit`), abgesichert durch einen Test. Das ist eine Design-Grenze, kein Fehler.
 
@@ -25,11 +29,15 @@ Umsetzung mehrerer Sitzungen bedeutet: Sitzungsliste statt Einzelfeld, Auswahl u
 
 **Entscheidung nötig:** (a) Grenze festschreiben (eine Sitzung je Fenster, zweites Fenster als Weg zu einem zweiten Gerät) und in README/ARCHITECTURE als Entscheidung führen, (b) Umbau auf mehrere Sitzungen als eigenes Arbeitspaket mit Kriterien und Sicherheitsprüfung, (c) Zwischenweg: mehrere Fenster erlauben, je Fenster eine Sitzung, mit gemeinsamer Geräteablage und Hinweis auf Parallelzugriff.
 
-## 3. Akustische Live-Region-Ansage (Sprachausgabe)
+**Entscheidung (07.12.2026): Variante (a) umgesetzt.** Die Grenze „genau eine Sitzung je Fenster“ ist als bewusste Design-Entscheidung festgeschrieben (erzwungen über `_session`/`CanEdit`, durch einen App-Diensttest abgesichert) und im README/ARCHITECTURE geführt; ein zweites Gerät wird über ein zweites Fenster bedient. Variante (b) (mehrere Sitzungen je Fenster) bleibt ein mögliches, eigenes Arbeitspaket mit Kriterien und Sicherheitsprüfung.
+
+## 3. Akustische Live-Region-Ansage (Sprachausgabe) — entschieden 07.12.2026
 
 Stand 07.12.2026: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automationsname sind belegt (`tests/Kodimans.LiveRegion.Tests`, acht Prüfungen, dazu zwei Ereignisse in der laufenden Release-Anwendung). Eine akustische Ansage durch eine reale Sprachausgabe (etwa NVDA oder die Windows-Sprachausgabe) ist **nicht** belegt: In dieser Umgebung empfangen PowerShell-UIA-Clients keine Ereignisse, und eine Sprachausgabe lässt sich nicht automatisiert „hören“. Das ist eine Messgrenze der Umgebung, keine Produktlücke.
 
 **Entscheidung nötig:** (a) manuellen Hörtest durch den Nutzer mit aktivem Screenreader als Abnahmeschritt protokollieren, (b) `AutomationEvents.LiveRegionChanged` als technischen Nachweis akzeptieren und die akustische Wirkung dauerhaft als „nicht geprüft“ führen.
+
+**Entscheidung (07.12.2026): Variante (b) umgesetzt.** Der technische Nachweis (`LiveRegionChanged` und Text als Automationsname) gilt als erbracht; die akustische Wirkung durch eine reale Sprachausgabe bleibt dauerhaft als **nicht geprüft** benannt (README, Barrierefreiheit). Ein Hörtest (Variante a) kann jederzeit ergänzend protokolliert werden, ist aber ausschließlich durch einen Menschen möglich und daher keine automatisierbare Testlücke.
 
 ## 4. Auslieferung: Signatur, Installer, Update und Rollback (M8-8, entschieden 07.12.2026, überarbeitet 07.12.2026: Installer ergänzt)
 
@@ -45,5 +53,7 @@ Begründung:
 **Rollback:** Die vorherige Programm-ZIP wird zurückkopiert (oder der alte Programmordner wiederhergestellt). Der Datenordner unter `%LOCALAPPDATA%\Kodimans Kodi Tool` bleibt kompatibel, weil das Geräteformat unverändert ist und `devices.json` keine Geheimnisse enthält. Führt eine neue Version zu einem Problem, kann der Datenordner umbenannt werden; beim nächsten Start entsteht ein leerer, sauberer Zustand (Profile und DPAPI-Zugangsdaten werden dann neu angelegt). Ein Datenverlust betrifft nur die eigene Geräte-/Zugangsdatenablage, nie Kodi-Daten.
 
 **Installer-Prüfung (07.12.2026):** Erzeugt mit `scripts/build-installer.ps1` (self-contained `win-x64`); `wix msi validate` meldet keine ICE-Fehler (Exit 0); eine administrative Extraktion enthielt alle 258 Publish-Dateien inklusive `Kodimans.App.exe`. Deinstallation über *Einstellungen → Apps*; der Datenordner bleibt erhalten.
+
+**Status (07.12.2026): entschieden, kein offener Punkt.** Eine erneute Bewertung erfolgt nur, wenn Mehrplatzbetrieb, Store-Verteilung oder automatische Sicherheitsupdates gefordert werden.
 
 **Später neu zu bewerten, wenn:** ein zentraler Mehrplatz-Betrieb, eine Store-Verteilung oder automatische Sicherheitsupdates gefordert werden. Dann sind Signatur und Update-Kanal mit derselben Sorgfalt zu entscheiden.
