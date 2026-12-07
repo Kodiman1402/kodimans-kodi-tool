@@ -717,7 +717,31 @@ Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0`, **278 `PASS
 
 ### Offen (nächste Schritte)
 
-- Konkreter HTTP-Transport: die 13 Kommandos auf `KodiNavigationHttpTransport`/`KodiPlaybackControlClient`/`KodiPlaybackStatusClient` und einen neuen Volume-Client (`Application.SetVolume`/`GetVolume`) abbilden, mit Berechtigungs- und Methodenprüfung wie im Playback-Client.
-- Sitzungs-Anbindung (A14/A15) an die Fassade, Steuerleiste in der Oberfläche.
-- Live-Nachweis M7-8 gegen die portable Testinstallation; M7 bleibt **in Arbeit, nicht abgenommen**.
+- ~~Konkreter HTTP-Transport~~, ~~Sitzungs-Anbindung~~, ~~Live-Nachweis M7-8~~: im zweiten Increment erledigt (siehe unten).
+- Offen bleiben: interaktive Abnahme der Steuerknöpfe gegen Kodi und der Nachweis einer Geräteidentität nach einem Wiederaufbau; M7 ist **umgesetzt, aber nicht vollständig abgenommen**.
+
+
+## M7 zweiter Increment: HTTP-Transport, Sitzungsbindung, Oberfläche und Live-Nachweis (07.12.2026)
+
+Aufgabe: M7 abschließen — die dreizehn Kommandos tatsächlich senden, an die Sitzung binden, in der Oberfläche anbieten und live nachweisen (M7-8).
+
+### Neu
+
+- `src/Kodimans.Core/RemoteControl/KodiLiveControlHttpTransport.cs`: bildet jedes der dreizehn Kommandos auf genau einen vorhandenen Client ab — `KodiNavigationHttpTransport` für `Input.*`, `KodiPlaybackControlClient` für `Player.PlayPause`/`Player.Stop`, `KodiPlaybackStatusClient` für `Player.GetActivePlayers`, `KodiVolumeControlClient` für `Application.GetVolume`/`Application.SetVolume`. Wiedergabebefehle lesen zuerst die aktiven Player und senden nur bei genau einem; kein Autorepeat, keine Wiederholung, keine Zugangsdaten.
+- `src/Kodimans.Core/RemoteControl/KodiVolumeControlClient.cs`: `Application.SetVolume` (0–100 oder `increment`/`decrement`) und `Application.GetVolume` mit Methoden- und Berechtigungsprüfung wie der Playback-Client.
+- `src/Kodimans.App/NetworkViewModel.cs`: `LiveCommand`, `ExecuteLiveAsync` (Einzelablauf über `SemaphoreSlim.Wait(0)`), `LiveSetVolumeFromInputAsync` (nur 0–100, sonst fester Hinweis ohne Anfrage), `IsLiveControlBusy`, `LiveControlAvailable`, `LiveVolumeValue`, `LiveControlStatus`; Bindung nach `NetworkSessionConnected`/`NetworkSessionReconnectSucceeded`, Lösung bei jedem Sitzungsende; Steueradresse aus dem Sitzungsziel (Port 8080, `wss` → `https`).
+- `src/Kodimans.App/MainWindow.xaml`: Steuerblock (acht Navigationsknöpfe, Play/Pause, Stopp, aktive Player, Lautstärke abfragen, lauter/leiser, Feld 0–100 mit Setzen) und achtes Live-Feld `Network.LiveControlStatus`.
+- Tests: sechs neue `M7-8`-Tests in `tests/Kodimans.RemoteControl.Tests/Program.cs` (Zuordnung je Navigationskommando, Playerprüfung vor Wiedergabebefehlen, Lautstärke nur für `Application.SetVolume`, fehlende Berechtigung, `KodiVolumeControlClient` lesen/schreiben); zwei neue App-Diensttests („Live-Steuerung ist ohne Sitzung gesperrt …“, „Live-Steuerung sendet nie zwei Aktionen gleichzeitig“); `tests/Kodimans.LiveRegion.Tests/Program.cs` erwartet jetzt acht Statusfelder inklusive Steuerungsstatus.
+- `tests/Kodimans.App.Tests/LiveControl.cs` und `--live-control` in `tests/Kodimans.App.Tests/Program.cs`: Live-Nachweis gegen die portable Installation; sichert `guisettings.xml`, aktiviert den lokalen Webserver ohne Anmeldung, baut genau eine Sitzung auf, prüft feste Texte und stellt die Datei bytegenau wieder her.
+
+### Nachweise
+
+- Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0`, **286 `PASS`/0 `FAIL`, 5 `SKIP`** (Fernbedienungskern 32 `PASS`, davon 6 neu; App-Dienste mit 2 neuen Tests). Die vorher erwartete Zahl von sieben Statusfeldern war nach dem neuen Steuerungsfeld veraltet und wurde auf acht korrigiert.
+- Live-Lauf `--live-control` (Kodi 21.3, JSON-RPC 13.5.0): acht Navigationskommandos „Aktion bestätigt.“, `Player.GetActivePlayers` „Antwort erhalten.“, `Player.PlayPause` (Pause und Weiter) und `Player.Stop` bestätigt, danach kein aktiver Player; `Application.SetVolume` 50 sowie `increment`/`decrement` bestätigt, Wirkung über `Application.GetProperties` gegengeprüft; Eingabe 101 ohne Anfrage abgewiesen; nach dem Trennen war die Steuerung gesperrt; `guisettings.xml` bytegenau wiederhergestellt.
+
+### Grenzen und offene Punkte
+
+- Kodi 21.3 kennt `Application.GetVolume` nicht mehr (`-32601 Method not found`, nicht in `JSONRPC.Introspect`); die Abfrage meldet deshalb „keine Antwort.“ — ein Lautstärkewert wird nie angezeigt (M7-6 eingehalten).
+- Wiedergabequelle im Live-Lauf stammte aus `Player.Open` der Testvorbereitung (nicht Teil der Fassade); die Steuerknöpfe sind automatisiert über das ViewModel, nicht interaktiv in der laufenden Anwendung geprüft.
+- Ein Wiederaufbau belegt weiterhin keine Geräteidentität; M8 bleibt blockiert, bis M1–M7 abgenommen sind.
 

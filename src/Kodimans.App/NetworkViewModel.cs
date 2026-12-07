@@ -283,8 +283,14 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private string _sessionStatus = "Netzwerksitzung noch nicht verbunden.";
     private int _sessionNotificationCount;
     private readonly DiagnosticEventLog? _diagnostics;
+    private readonly Func<KodiHttpEndpoint, IKodiLiveControlTransport> _liveControlTransportFactory;
+    private IKodiLiveControlTransport? _liveTransport;
+    private KodiLiveControl? _liveControl;
+    private bool _liveControlBusy;
+    private string _liveControlStatus = "Live-Steuerung nicht verbunden.";
+    private string _liveVolumeValue = "";
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null, Func<KodiHttpEndpoint, IKodiLiveControlTransport>? liveControlTransportFactory = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
@@ -295,6 +301,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _sessionFactory = notificationSessionFactory ?? (() => new KodiNotificationSession());
         _sessionReconnectDelays = sessionReconnectDelays ?? [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
         _diagnostics = diagnosticLog;
+        _liveControlTransportFactory = liveControlTransportFactory ?? CreateDefaultLiveControlTransport;
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
         DiscoveredDevices = new ReadOnlyObservableCollection<NetworkDiscoveredDevice>(_discoveredDevices);
         SessionNotifications = new ReadOnlyObservableCollection<string>(_sessionNotifications);
@@ -327,6 +334,21 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         ConnectSessionCommand = new Command(async parameter => await ConnectSessionAsync(parameter), () => CanEdit && _session is null && !_sessionReconnecting);
         DisconnectSessionCommand = new Command(_ => DisconnectSession(), () => _session is not null || _sessionReconnecting);
         PingSessionCommand = new Command(async _ => await PingSessionAsync(), () => CanEdit && _sessionActive && !_sessionPingInProgress);
+        LiveUpCommand = LiveCommand(KodiLiveControlCommand.InputUp);
+        LiveDownCommand = LiveCommand(KodiLiveControlCommand.InputDown);
+        LiveLeftCommand = LiveCommand(KodiLiveControlCommand.InputLeft);
+        LiveRightCommand = LiveCommand(KodiLiveControlCommand.InputRight);
+        LiveSelectCommand = LiveCommand(KodiLiveControlCommand.InputSelect);
+        LiveBackCommand = LiveCommand(KodiLiveControlCommand.InputBack);
+        LiveHomeCommand = LiveCommand(KodiLiveControlCommand.InputHome);
+        LiveContextMenuCommand = LiveCommand(KodiLiveControlCommand.InputContextMenu);
+        LivePlayPauseCommand = LiveCommand(KodiLiveControlCommand.PlayerPlayPause);
+        LiveStopCommand = LiveCommand(KodiLiveControlCommand.PlayerStop);
+        LiveActivePlayersCommand = LiveCommand(KodiLiveControlCommand.PlayerGetActivePlayers);
+        LiveGetVolumeCommand = LiveCommand(KodiLiveControlCommand.ApplicationGetVolume);
+        LiveSetVolumeCommand = new Command(async _ => await SetLiveVolumeFromInputAsync(), () => CanLiveControl);
+        LiveVolumeUpCommand = LiveCommand(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Increment());
+        LiveVolumeDownCommand = LiveCommand(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Decrement());
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -383,6 +405,40 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     /// Sitzung aktiv ist; das Ergebnis wird ausschließlich als fester Text gemeldet.
     /// </summary>
     public ICommand PingSessionCommand { get; }
+
+    /// <summary>
+    /// Die dreizehn freigegebenen Live-Control-Kommandos sowie zwei Lautstärkeschritte. Jeder
+    /// Aufruf sendet genau eine HTTP-Anfrage an dasselbe Gerät; ohne aktive Sitzung sind alle
+    /// Kommandos gesperrt, und nach einem Wiederaufbau wird nichts nachgeholt (M7-3/M7-5).
+    /// </summary>
+    public ICommand LiveUpCommand { get; }
+    public ICommand LiveDownCommand { get; }
+    public ICommand LiveLeftCommand { get; }
+    public ICommand LiveRightCommand { get; }
+    public ICommand LiveSelectCommand { get; }
+    public ICommand LiveBackCommand { get; }
+    public ICommand LiveHomeCommand { get; }
+    public ICommand LiveContextMenuCommand { get; }
+    public ICommand LivePlayPauseCommand { get; }
+    public ICommand LiveStopCommand { get; }
+    public ICommand LiveActivePlayersCommand { get; }
+    public ICommand LiveGetVolumeCommand { get; }
+    public ICommand LiveSetVolumeCommand { get; }
+    public ICommand LiveVolumeUpCommand { get; }
+    public ICommand LiveVolumeDownCommand { get; }
+
+    /// <summary>Wahr, solange eine Sitzung aktiv und die Steuerung daran gebunden ist.</summary>
+    public bool LiveControlAvailable => _sessionActive && _liveControl is not null;
+    public bool IsLiveControlBusy => _liveControlBusy;
+
+    /// <summary>Fester Statustext der Steuerung; enthält nie Servertexte oder Zugangsdaten.</summary>
+    public string LiveControlStatus { get => _liveControlStatus; private set { _liveControlStatus = value; Changed(); } }
+
+    /// <summary>Ganzzahlige Zieleingabe für <see cref="LiveSetVolumeCommand"/> (0 bis 100).</summary>
+    public string LiveVolumeValue { get => _liveVolumeValue; set { _liveVolumeValue = value ?? ""; Changed(); } }
+
+    /// <summary>Steuerung nur bei aktiver Sitzung, gebundener Fassade und ohne laufende Aktion.</summary>
+    private bool CanLiveControl => CanEdit && _sessionActive && _liveControl is not null && !_liveControlBusy;
     public ReadOnlyObservableCollection<string> SessionNotifications { get; }
     public bool IsSessionActive => _sessionActive;
     public int SessionNotificationCount => _sessionNotificationCount;
@@ -763,6 +819,124 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         finally { _cancellation = null; _navigationInProgress = false; IsTesting = false; }
     }
 
+    private Command LiveCommand(KodiLiveControlCommand command, KodiVolumeArgument? volume = null) =>
+        new(async _ => await ExecuteLiveAsync(command, volume), () => CanLiveControl);
+
+    /// <summary>
+    /// Sendet genau eine freigegebene Aktion über die gebundene Fassade. Angezeigt wird
+    /// ausschließlich der feste Text aus <see cref="KodiLiveControlResult.DisplayText"/>; während
+    /// einer laufenden Aktion bleiben alle Kommandos gesperrt (M7-3).
+    /// </summary>
+    private async Task ExecuteLiveAsync(KodiLiveControlCommand command, KodiVolumeArgument? volume = null)
+    {
+        var control = _liveControl;
+        if (control is null || !_sessionActive) { LiveControlStatus = "Keine aktive Sitzung."; return; }
+        if (_liveControlBusy) { LiveControlStatus = "Eine Aktion läuft bereits."; return; }
+        _liveControlBusy = true;
+        Changed(nameof(IsLiveControlBusy));
+        CommandManager.InvalidateRequerySuggested();
+        LiveControlStatus = "Aktion wird gesendet …";
+        try
+        {
+            var result = await control.ExecuteAsync(command, volume);
+            LiveControlStatus = result.DisplayText;
+        }
+        catch (ObjectDisposedException) { LiveControlStatus = "Keine aktive Sitzung."; }
+        catch (Exception) { LiveControlStatus = "Ergebnis ungewiss."; }
+        finally
+        {
+            _liveControlBusy = false;
+            Changed(nameof(IsLiveControlBusy));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    /// <summary>Nimmt ausschließlich eine ganzzahlige Eingabe von 0 bis 100 als Zielwert an.</summary>
+    private async Task SetLiveVolumeFromInputAsync()
+    {
+        if (!int.TryParse(LiveVolumeValue.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
+            value is < 0 or > 100)
+        {
+            LiveControlStatus = "Lautstärke muss eine ganze Zahl von 0 bis 100 sein.";
+            return;
+        }
+
+        await ExecuteLiveAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Absolute(value));
+    }
+
+    /// <summary>
+    /// Bindet die Live-Control-Fassade an die aktive Sitzung. Die Kommandos gehen als einzelne
+    /// HTTP-Anfragen an denselben Host: bevorzugt über die eingegebene HTTP-Adresse, sonst über den
+    /// Standardport 8080. Ohne bestimmbare HTTP-Adresse bleibt die Steuerung gesperrt. Es werden
+    /// keine Zugangsdaten übernommen oder gespeichert (M7-7).
+    /// </summary>
+    private void AttachLiveControl(KodiWebSocketEndpoint sessionEndpoint)
+    {
+        DetachLiveControl();
+        var controlEndpoint = ResolveControlEndpoint(sessionEndpoint);
+        if (controlEndpoint is null)
+        {
+            LiveControlStatus = "Live-Steuerung nicht verfügbar: zum Sitzungsziel ließ sich keine HTTP-Adresse bestimmen.";
+            return;
+        }
+
+        try
+        {
+            _liveTransport = _liveControlTransportFactory(controlEndpoint);
+            _liveControl = new KodiLiveControl(_liveTransport, () => _sessionActive);
+            LiveControlStatus = "Live-Steuerung bereit: je Klick genau eine Anfrage, nur bei aktiver Sitzung und ohne Nachholen.";
+        }
+        catch (Exception)
+        {
+            DetachLiveControl();
+            LiveControlStatus = "Live-Steuerung nicht verfügbar: Transport konnte nicht eingerichtet werden.";
+            return;
+        }
+
+        Changed(nameof(LiveControlAvailable));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Löst die Steuerung von der Sitzung; eine laufende Aktion wird nicht wiederholt.</summary>
+    private void DetachLiveControl()
+    {
+        var wasAttached = _liveControl is not null || _liveTransport is not null;
+        _liveControl?.Dispose();
+        _liveControl = null;
+        (_liveTransport as IDisposable)?.Dispose();
+        _liveTransport = null;
+        _liveControlBusy = false;
+        if (wasAttached) LiveControlStatus = "Sitzung beendet. Live-Steuerung gesperrt.";
+        Changed(nameof(LiveControlAvailable));
+        Changed(nameof(IsLiveControlBusy));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>
+    /// Bestimmt die HTTP-Adresse für die Steuerung: die eingegebene Adresse, sofern ihr Host dem
+    /// Sitzungsziel entspricht, sonst der Standard-Webserver-Port 8080 am Sitzungshost. Die
+    /// Ableitung sendet nichts und belegt keine Erreichbarkeit.
+    /// </summary>
+    private KodiHttpEndpoint? ResolveControlEndpoint(KodiWebSocketEndpoint sessionEndpoint)
+    {
+        if (KodiHttpEndpoint.TryCreate(Address, out var entered) && entered is not null &&
+            string.Equals(entered.JsonRpcUri.Host, sessionEndpoint.Uri.Host, StringComparison.OrdinalIgnoreCase))
+            return entered;
+        try
+        {
+            var scheme = sessionEndpoint.Uri.Scheme == "wss" ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
+            var builder = new UriBuilder(scheme, sessionEndpoint.Uri.Host, 8080);
+            return KodiHttpEndpoint.TryCreate(builder.Uri.GetLeftPart(UriPartial.Authority), out var derived) ? derived : null;
+        }
+        catch (UriFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static IKodiLiveControlTransport CreateDefaultLiveControlTransport(KodiHttpEndpoint endpoint) =>
+        new KodiLiveControlHttpTransport(endpoint.JsonRpcUri.Authority, endpoint);
+
     /// <summary>
     /// Leitet die WebSocket-Adresse nur aus einer bereits gültigen HTTP(S)-Adresse ab. Der
     /// JSON-RPC-TCP-Dienst auf Port 9090 muss in Kodi ausdrücklich aktiviert sein; die
@@ -878,6 +1052,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             _sessionActive = true;
             RecordDiagnostic(DiagnosticEventCode.NetworkSessionConnected);
             Changed(nameof(IsSessionActive));
+            AttachLiveControl(endpoint);
             SessionStatus = "Sitzung verbunden. Der Server ist nicht als Kodi authentifiziert; Ping ist über die Sitzung möglich. Ein unerwartetes Ende wird ohne Anmeldung bis zu dreimal begrenzt wieder aufgebaut.";
             CommandManager.InvalidateRequerySuggested();
             context.Loop = RunSessionLoopAsync(context);
@@ -993,6 +1168,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             {
                 _session = null;
                 _sessionActive = false;
+                DetachLiveControl();
                 Changed(nameof(IsSessionActive));
                 if (context.StopRequested || context.Cancellation.IsCancellationRequested)
                 {
@@ -1175,6 +1351,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                     _sessionActive = true;
                     RecordDiagnostic(DiagnosticEventCode.NetworkSessionReconnectSucceeded);
                     Changed(nameof(IsSessionActive));
+                    AttachLiveControl(endpoint);
                     SessionStatus = $"Sitzung wieder aufgebaut (Versuch {attempt} von {total}, ohne Anmeldung). Meldungen aus der Unterbrechung wurden nicht nachgeliefert.";
                     CommandManager.InvalidateRequerySuggested();
                     context.Loop = RunSessionLoopAsync(context);

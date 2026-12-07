@@ -15,6 +15,7 @@ if (args.Contains("--live-reconnect")) return await Kodimans.App.Tests.LiveRecon
 if (args.Contains("--live-auth")) return await Kodimans.App.Tests.LiveAuthentication.RunAsync(args);
 if (args.Contains("--live-addons")) return await Kodimans.App.Tests.LiveAddons.RunAsync(args);
 if (args.Contains("--live-backup")) return await Kodimans.App.Tests.LiveBackup.RunAsync(args);
+if (args.Contains("--live-control")) return await Kodimans.App.Tests.LiveControl.RunAsync(args);
 
 var tests = new List<(string Name, Func<Task> Run)>();
 void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
@@ -1760,6 +1761,94 @@ tests.Add(("Diagnosejournal rotiert begrenzt und schreibt ausschließlich feste 
 }
 ));
 
+tests.Add(("Live-Steuerung ist ohne Sitzung gesperrt und wird mit festen Ergebnissen an sie gebunden", async () =>
+{
+    var transports = new List<FakeLiveControlTransport>();
+    var endpoints = new List<KodiHttpEndpoint>();
+    var network = new NetworkViewModel(new ConnectionProbe(),
+        notificationSessionFactory: () => new NotificationSession(),
+        sessionReconnectDelays: Array.Empty<TimeSpan>(),
+        liveControlTransportFactory: endpoint =>
+        {
+            endpoints.Add(endpoint);
+            var transport = new FakeLiveControlTransport();
+            transports.Add(transport);
+            return transport;
+        })
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+
+    Check(!network.LiveControlAvailable && !network.LiveUpCommand.CanExecute(null) && !network.LiveSetVolumeCommand.CanExecute(null),
+        "Live-Steuerung war ohne Sitzung freigegeben.");
+    network.LiveUpCommand.Execute(null);
+    Check(transports.Count == 0 && network.LiveControlStatus == "Live-Steuerung nicht verbunden.",
+        "Aktion ohne Sitzung wurde gesendet oder falsch gemeldet: " + network.LiveControlStatus);
+
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.IsSessionActive && network.LiveControlAvailable);
+    Check(transports.Count == 1, "Transport wurde nicht genau einmal gebunden: " + transports.Count);
+    Check(endpoints[0].JsonRpcUri.AbsoluteUri == "http://127.0.0.1:8080/jsonrpc",
+        "Steueradresse falsch abgeleitet: " + endpoints[0].JsonRpcUri);
+    Check(network.LiveUpCommand.CanExecute(null), "Kommandos blieben nach dem Aufbau gesperrt.");
+
+    network.LiveUpCommand.Execute(null);
+    await Until(() => network.LiveControlStatus == "Aktion bestätigt.");
+    Check(transports[0].Calls == 1 && transports[0].Last == KodiLiveControlCommand.InputUp && transports[0].LastVolume is null,
+        "Falsches Kommando gesendet: " + transports[0].Last);
+
+    transports[0].Result = KodiLiveControlTransportResult.NoActivePlayer;
+    network.LivePlayPauseCommand.Execute(null);
+    await Until(() => network.LiveControlStatus == "Kein aktiver Player.");
+
+    network.LiveVolumeValue = "101";
+    network.LiveSetVolumeCommand.Execute(null);
+    await Task.CompletedTask;
+    Check(transports[0].Calls == 2 && network.LiveControlStatus.Contains("0 bis 100"),
+        "Ungültige Lautstärke wurde gesendet: " + network.LiveControlStatus);
+
+    transports[0].Result = KodiLiveControlTransportResult.Accepted;
+    network.LiveVolumeValue = " 42 ";
+    network.LiveSetVolumeCommand.Execute(null);
+    await Until(() => transports[0].Calls == 3);
+    Check(transports[0].Last == KodiLiveControlCommand.ApplicationSetVolume &&
+        transports[0].LastVolume == KodiVolumeArgument.Absolute(42),
+        "Lautstärkeziel wurde nicht exakt übertragen.");
+
+    network.DisconnectSessionCommand.Execute(null);
+    await Until(() => !network.IsSessionActive);
+    Check(!network.LiveControlAvailable && !network.LiveUpCommand.CanExecute(null) && network.LiveControlStatus.Contains("gesperrt"),
+        "Live-Steuerung blieb nach Sitzungsende freigegeben: " + network.LiveControlStatus);
+    network.LiveUpCommand.Execute(null);
+    Check(transports[0].Calls == 3, "Aktion wurde nach Sitzungsende gesendet.");
+}
+));
+
+tests.Add(("Live-Steuerung sendet nie zwei Aktionen gleichzeitig", async () =>
+{
+    var pending = new TaskCompletionSource<KodiLiveControlTransportResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var transport = new FakeLiveControlTransport { OnSend = (_, _, _) => pending.Task };
+    var network = new NetworkViewModel(new ConnectionProbe(),
+        notificationSessionFactory: () => new NotificationSession(),
+        sessionReconnectDelays: Array.Empty<TimeSpan>(),
+        liveControlTransportFactory: _ => transport)
+    { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+    network.ConnectSessionCommand.Execute(null);
+    await Until(() => network.LiveControlAvailable);
+
+    network.LiveUpCommand.Execute(null);
+    await Until(() => transport.Calls == 1);
+    Check(!network.LiveUpCommand.CanExecute(null) && !network.LiveSetVolumeCommand.CanExecute(null),
+        "Weitere Aktion war während der laufenden freigegeben.");
+    network.LiveDownCommand.Execute(null);
+    Check(transport.Calls == 1 && network.LiveControlStatus.StartsWith("Aktion wird gesendet", StringComparison.Ordinal),
+        "Zweite Aktion wurde gesendet oder falsch gemeldet: " + network.LiveControlStatus);
+
+    pending.SetResult(KodiLiveControlTransportResult.Accepted);
+    await Until(() => network.LiveControlStatus == "Aktion bestätigt.");
+    Check(network.LiveUpCommand.CanExecute(null) && transport.Calls == 1,
+        "Kommandos blieben nach dem Abschluss gesperrt oder wurden wiederholt.");
+}
+));
+
 int failed = 0;
 
 foreach (var (name, run) in tests)
@@ -1870,6 +1959,23 @@ sealed class PlaybackService : IKodiPlaybackService
     public Func<KodiHttpEndpoint, KodiBasicCredentials?, CancellationToken, Task<KodiPlaybackStatus>> Run { get; set; } = (_, _, _) => throw new InvalidOperationException();
     public Task<KodiPlaybackStatus> ReadAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials, CancellationToken token)
     { Calls++; return Run(endpoint, credentials, token); }
+}
+
+sealed class FakeLiveControlTransport : IKodiLiveControlTransport
+{
+    public string DeviceId => "synthetic-live-device";
+    public int Calls { get; private set; }
+    public KodiLiveControlCommand? Last { get; private set; }
+    public KodiVolumeArgument? LastVolume { get; private set; }
+    public KodiLiveControlTransportResult Result { get; set; } = KodiLiveControlTransportResult.Accepted;
+    public Func<KodiLiveControlCommand, KodiVolumeArgument?, CancellationToken, Task<KodiLiveControlTransportResult>>? OnSend { get; set; }
+    public Task<KodiLiveControlTransportResult> SendAsync(KodiLiveControlCommand command, KodiVolumeArgument? volume, CancellationToken cancellationToken)
+    {
+        Calls++;
+        Last = command;
+        LastVolume = volume;
+        return OnSend is null ? Task.FromResult(Result) : OnSend(command, volume, cancellationToken);
+    }
 }
 
 sealed class PlaybackControlService : IKodiPlaybackControlService

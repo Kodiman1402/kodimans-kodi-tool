@@ -30,6 +30,9 @@ public enum KodiLiveControlState
     Busy,
     SessionInactive,
     InvalidParameter,
+    NoActivePlayer,
+    AmbiguousPlayers,
+    PlayerChanged,
     OutcomeUnknown,
 }
 
@@ -39,6 +42,9 @@ public enum KodiLiveControlTransportResult
     Accepted,
     Rejected,
     Unavailable,
+    NoActivePlayer,
+    AmbiguousPlayers,
+    PlayerChanged,
     OutcomeUnknown,
 }
 
@@ -82,8 +88,8 @@ public readonly struct KodiVolumeArgument : IEquatable<KodiVolumeArgument>
 }
 
 /// <summary>
-/// Abstrakter Transport, der ein freigegebenes Kommando an Kodi gibt. Die konkrete,
-/// HTTP-gebundene Umsetzung bleibt ein eigener Schritt; hier wird nur die Orchestrierung geprüft.
+/// Abstrakter Transport, der ein freigegebenes Kommando an Kodi gibt. Die produktive Umsetzung ist
+/// <see cref="KodiLiveControlHttpTransport"/>; Tests prüfen die Orchestrierung mit einem Ersatz.
 /// </summary>
 public interface IKodiLiveControlTransport
 {
@@ -164,6 +170,9 @@ public sealed class KodiLiveControl(IKodiLiveControlTransport transport, Func<bo
         KodiLiveControlTransportResult.Accepted => KodiLiveControlState.Accepted,
         KodiLiveControlTransportResult.Rejected => KodiLiveControlState.Rejected,
         KodiLiveControlTransportResult.Unavailable => KodiLiveControlState.Unavailable,
+        KodiLiveControlTransportResult.NoActivePlayer => KodiLiveControlState.NoActivePlayer,
+        KodiLiveControlTransportResult.AmbiguousPlayers => KodiLiveControlState.AmbiguousPlayers,
+        KodiLiveControlTransportResult.PlayerChanged => KodiLiveControlState.PlayerChanged,
         KodiLiveControlTransportResult.OutcomeUnknown => KodiLiveControlState.OutcomeUnknown,
         _ => KodiLiveControlState.OutcomeUnknown,
     };
@@ -182,6 +191,9 @@ public sealed class KodiLiveControl(IKodiLiveControlTransport transport, Func<bo
             KodiLiveControlState.Busy => "Eine Aktion läuft bereits.",
             KodiLiveControlState.SessionInactive => "Keine aktive Sitzung.",
             KodiLiveControlState.InvalidParameter => "Ungültiger Parameter.",
+            KodiLiveControlState.NoActivePlayer => "Kein aktiver Player.",
+            KodiLiveControlState.AmbiguousPlayers => "Mehrere aktive Player; keine Aktion gesendet.",
+            KodiLiveControlState.PlayerChanged => "Aktiver Player hat sich geändert; keine Aktion gesendet.",
             _ => "Ergebnis ungewiss.",
         };
     }

@@ -321,3 +321,12 @@ Verifikation: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0
 
 Ehrlich offen (nicht vorgetäuscht): konkreter HTTP-Transport für die dreizehn Kommandos inkl. Volume-Client, Anbindung an Sitzung und Oberfläche, Live-Nachweis M7-8. M7 bleibt **in Arbeit, nicht abgenommen**.
 
+## M7 Live Control – Transport, Sitzungsbindung und Live-Nachweis (07.12.2026)
+
+Neu: `KodiLiveControlHttpTransport` (Abbildung der dreizehn Kommandos auf `KodiNavigationHttpTransport`, `KodiPlaybackControlClient`, `KodiPlaybackStatusClient`, `KodiVolumeControlClient`; Wiedergabebefehle erst nach Prüfung auf genau einen aktiven Player), `KodiVolumeControlClient` (`Application.SetVolume` mit 0–100 oder Schritt, `Application.GetVolume` mit Methoden- und Berechtigungsprüfung) und die Bindung in `NetworkViewModel` (`LiveCommand`, `ExecuteLiveAsync` mit `SemaphoreSlim.Wait(0)`, `LiveSetVolumeFromInputAsync`, `LiveControlAvailable`, `LiveControlStatus`; Bindung nach Sitzungsaufbau, Lösung bei jedem Sitzungsende, Steueradresse aus dem Sitzungsziel). `MainWindow.xaml` enthält den Steuerblock und ein achtes Live-Feld; `tests/Kodimans.LiveRegion.Tests` erwartet acht Statusfelder.
+
+Verifikation: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → `EXIT=0`, **286 `PASS`/0 `FAIL`/5 `SKIP`** (Fernbedienungskern 32 `PASS`, davon 6 neu; zwei neue App-Diensttests). Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3, JSON-RPC 13.5.0): `EXIT=0`, 16 Kommandos — acht Navigationskommandos „Aktion bestätigt.“, `Player.GetActivePlayers` „Antwort erhalten.“, `Player.PlayPause` (Pause/Weiter) und `Player.Stop` an einem über die Testvorbereitung geöffneten Bild-Player, danach kein aktiver Player; `Application.SetVolume` 50, `increment`, `decrement` bestätigt und die Wirkung der 50 über `Application.GetProperties` gegengeprüft; Eingabe 101 ohne Anfrage abgewiesen; nach dem Trennen gesperrt; `guisettings.xml` bytegenau wiederhergestellt, SHA-256 vor und nach dem Lauf gleich.
+
+Grenze und offene Punkte: Kodi 21.3 hat `Application.GetVolume` entfernt (`-32601`, nicht in `JSONRPC.Introspect`), daher meldet die Abfrage „keine Antwort.“ ohne Servertext — ein Lautstärkewert wird nie angezeigt. Die Steuerknöpfe wurden automatisiert über das ViewModel, nicht interaktiv in der laufenden Anwendung geprüft; M7 ist **umgesetzt, aber nicht förmlich abgenommen**.
+
+

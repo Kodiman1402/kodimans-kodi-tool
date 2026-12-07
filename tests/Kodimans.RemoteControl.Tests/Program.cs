@@ -11,6 +11,8 @@ async Task Test(string name, Func<Task> run)
     catch (Exception ex) { failures++; Console.Error.WriteLine($"FAIL {name}: {ex.Message}"); }
 }
 void Check(bool condition) { if (!condition) throw new Exception("Assertion failed."); }
+KodiHttpEndpoint Endpoint(string value) => KodiHttpEndpoint.TryCreate(value, out var endpoint) && endpoint is not null
+    ? endpoint : throw new Exception("Ungültiger Endpunkt.");
 
 await Test("Nur bestätigte Aktion für das gebundene Gerät wird gesendet", async () =>
 {
@@ -362,6 +364,105 @@ await Test("M7 Live Control wiederholt Fehler nicht und verrät keine Einzelheit
     Check(!result.DisplayText.Contains("synthetic", StringComparison.Ordinal));
 });
 
+await Test("M7-8 Live-Control sendet je Navigationskommando genau die zugeordnete Aktion", async () =>
+{
+    var handler = new LiveHandler();
+    using var transport = new KodiLiveControlHttpTransport("device-a", Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
+    var expected = new Dictionary<KodiLiveControlCommand, string>
+    {
+        [KodiLiveControlCommand.InputLeft] = "Input.Left",
+        [KodiLiveControlCommand.InputRight] = "Input.Right",
+        [KodiLiveControlCommand.InputUp] = "Input.Up",
+        [KodiLiveControlCommand.InputDown] = "Input.Down",
+        [KodiLiveControlCommand.InputSelect] = "Input.Select",
+        [KodiLiveControlCommand.InputBack] = "Input.Back",
+        [KodiLiveControlCommand.InputHome] = "Input.Home",
+        [KodiLiveControlCommand.InputContextMenu] = "Input.ContextMenu",
+    };
+    foreach (var (command, method) in expected)
+    {
+        handler.Methods.Clear();
+        Check(await transport.SendAsync(command, null, default) == KodiLiveControlTransportResult.Accepted);
+        Check(handler.Methods.Count(name => name == method) == 1);
+        Check(handler.Methods.Count == 3);
+    }
+});
+
+await Test("M7-8 Live-Control prüft Player vor Wiedergabebefehlen und sendet nicht blind", async () =>
+{
+    var handler = new LiveHandler { Players = 0 };
+    using var transport = new KodiLiveControlHttpTransport("device-a", Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
+    Check(await transport.SendAsync(KodiLiveControlCommand.PlayerPlayPause, null, default) == KodiLiveControlTransportResult.NoActivePlayer);
+    handler.Methods.Clear(); handler.Players = 2;
+    Check(await transport.SendAsync(KodiLiveControlCommand.PlayerStop, null, default) == KodiLiveControlTransportResult.AmbiguousPlayers);
+    Check(handler.Methods.All(name => name is not ("Player.PlayPause" or "Player.Stop")));
+    handler.Methods.Clear(); handler.Players = 1;
+    Check(await transport.SendAsync(KodiLiveControlCommand.PlayerStop, null, default) == KodiLiveControlTransportResult.Accepted);
+    Check(handler.Methods.Count(name => name == "Player.Stop") == 1);
+    Check(handler.LastPlayerId == 1);
+});
+
+await Test("M7-8 Live-Control überträgt Lautstärke nur für Application.SetVolume", async () =>
+{
+    var handler = new LiveHandler();
+    using var transport = new KodiLiveControlHttpTransport("device-a", Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
+    Check(await transport.SendAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Absolute(42), default) == KodiLiveControlTransportResult.Accepted);
+    Check(handler.Methods.Count(name => name == "Application.SetVolume") == 1 && handler.LastAbsoluteVolume == 42);
+    handler.Methods.Clear();
+    Check(await transport.SendAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Decrement(), default) == KodiLiveControlTransportResult.Accepted);
+    Check(handler.LastVolumeToken == "decrement");
+    handler.Methods.Clear();
+    Check(await transport.SendAsync(KodiLiveControlCommand.ApplicationGetVolume, null, default) == KodiLiveControlTransportResult.Accepted);
+    Check(handler.Methods.Count(name => name == "Application.GetVolume") == 1);
+    handler.Methods.Clear();
+    try { await transport.SendAsync(KodiLiveControlCommand.InputUp, KodiVolumeArgument.Absolute(10), default); throw new Exception("Volume an Navigation akzeptiert"); }
+    catch (ArgumentException) { }
+    try { await transport.SendAsync(KodiLiveControlCommand.ApplicationSetVolume, null, default); throw new Exception("SetVolume ohne Angabe akzeptiert"); }
+    catch (ArgumentException) { }
+    Check(handler.Methods.Count == 0);
+});
+
+await Test("M7-8 Live-Control meldet fehlende Berechtigung ohne Aktion", async () =>
+{
+    var handler = new LiveHandler { DenyPermission = true };
+    using var transport = new KodiLiveControlHttpTransport("device-a", Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
+    Check(await transport.SendAsync(KodiLiveControlCommand.InputHome, null, default) == KodiLiveControlTransportResult.Unavailable);
+    Check(await transport.SendAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Absolute(5), default) == KodiLiveControlTransportResult.Unavailable);
+    Check(await transport.SendAsync(KodiLiveControlCommand.ApplicationGetVolume, null, default) == KodiLiveControlTransportResult.Unavailable);
+    Check(handler.Methods.All(name => name == "JSONRPC.Permission"));
+});
+
+await Test("M7-8 VolumeClient liest nur bestätigte Werte zwischen 0 und 100", async () =>
+{
+    var handler = new LiveHandler();
+    using var client = new KodiVolumeControlClient(Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
+    var read = await client.ReadAsync();
+    Check(read.State == KodiVolumeControlState.Accepted && read.Volume == 42);
+    handler.VolumeResult = "101";
+    var outOfRange = await client.ReadAsync();
+    Check(outOfRange.State == KodiVolumeControlState.OutcomeUnknown && outOfRange.Volume is null);
+    handler.VolumeResult = "\"laut\"";
+    Check((await client.ReadAsync()).State == KodiVolumeControlState.OutcomeUnknown);
+    handler.Methods.Clear(); handler.DenyPermission = true;
+    Check((await client.ReadAsync()).State == KodiVolumeControlState.Unavailable);
+    Check(handler.Methods.Count(name => name == "Application.GetVolume") == 0);
+});
+
+await Test("M7-8 VolumeClient setzt absolute Werte und Schritte, ohne Berechtigung nicht", async () =>
+{
+    var handler = new LiveHandler();
+    using var client = new KodiVolumeControlClient(Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
+    Check(await client.SetAsync(KodiVolumeArgument.Absolute(30)) == KodiVolumeControlState.Accepted);
+    Check(handler.LastAbsoluteVolume == 30);
+    Check(await client.SetAsync(KodiVolumeArgument.Increment()) == KodiVolumeControlState.Accepted);
+    Check(handler.LastVolumeToken == "increment");
+    Check(await client.SetAsync(KodiVolumeArgument.Decrement()) == KodiVolumeControlState.Accepted);
+    Check(handler.LastVolumeToken == "decrement");
+    handler.Methods.Clear(); handler.DenyPermission = true;
+    Check(await client.SetAsync(KodiVolumeArgument.Absolute(10)) == KodiVolumeControlState.Unavailable);
+    Check(handler.Methods.Count(name => name == "Application.SetVolume") == 0);
+});
+
 Console.WriteLine(failures == 0 ? "Alle Fernbedienungskern-Tests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 
@@ -419,6 +520,73 @@ sealed class PlaybackHandler(Func<string, JsonElement, CancellationToken, string
         var method = root.GetProperty("method").GetString()!;
         var json = result(method, root, token);
         return new(HttpStatusCode.OK) { Content = new StringContent($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{json}}}", Encoding.UTF8, "application/json") };
+    }
+}
+
+sealed class LiveHandler : HttpMessageHandler
+{
+    public int Players { get; set; } = 1;
+    public int PlayerId { get; set; } = 1;
+    public bool DenyPermission { get; set; }
+    public string VolumeResult { get; set; } = "42";
+    public List<string> Methods { get; } = new();
+    public int? LastAbsoluteVolume { get; private set; }
+    public string? LastVolumeToken { get; private set; }
+    public int? LastPlayerId { get; private set; }
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        using var doc = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+        var root = doc.RootElement;
+        var method = root.GetProperty("method").GetString()!;
+        Methods.Add(method);
+        var id = root.GetProperty("id").GetInt64();
+        string result = method switch
+        {
+            "JSONRPC.Permission" => DenyPermission
+                ? "{\"navigate\":false,\"controlplayback\":false,\"readdata\":false}"
+                : "{\"navigate\":true,\"controlplayback\":true,\"readdata\":true}",
+            "JSONRPC.Introspect" => Introspect(root),
+            "Player.GetActivePlayers" => "[" + string.Join(",", Enumerable.Range(0, Players)
+                .Select(index => $"{{\"playerid\":{PlayerId + index},\"type\":\"video\"}}")) + "]",
+            "Player.GetProperties" => "{\"speed\":1,\"percentage\":10.5,\"time\":{\"hours\":0,\"minutes\":0,\"seconds\":5,\"milliseconds\":0},\"totaltime\":{\"hours\":0,\"minutes\":1,\"seconds\":0,\"milliseconds\":0}}",
+            "Player.PlayPause" => Record($"{{\"speed\":0}}", root),
+            "Player.Stop" => Record("\"OK\"", root),
+            "Application.GetVolume" => VolumeResult,
+            "Application.SetVolume" => RecordVolume(VolumeResult, root),
+            _ => "\"OK\"",
+        };
+        return new(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{result}}}", Encoding.UTF8, "application/json")
+        };
+    }
+
+    private static string Introspect(JsonElement root)
+    {
+        var name = root.GetProperty("params").GetProperty("filter").GetProperty("id").GetString();
+        var permission = name == "Application.GetVolume" ? "ReadData"
+            : name is "Application.SetVolume" or "Player.PlayPause" or "Player.Stop" ? "ControlPlayback"
+            : "Navigate";
+        return $"{{\"methods\":{{\"{name}\":{{\"type\":\"method\",\"permission\":\"{permission}\"}}}}}}";
+    }
+
+    private string Record(string result, JsonElement root)
+    {
+        if (root.TryGetProperty("params", out var parameters) && parameters.TryGetProperty("playerid", out var id) &&
+            id.TryGetInt32(out var playerId))
+            LastPlayerId = playerId;
+        return result;
+    }
+
+    private string RecordVolume(string result, JsonElement root)
+    {
+        if (root.TryGetProperty("params", out var parameters) && parameters.TryGetProperty("volume", out var volume))
+        {
+            if (volume.ValueKind == JsonValueKind.Number && volume.TryGetInt32(out var absolute)) LastAbsoluteVolume = absolute;
+            else if (volume.ValueKind == JsonValueKind.String) LastVolumeToken = volume.GetString();
+        }
+        return result;
     }
 }
 
