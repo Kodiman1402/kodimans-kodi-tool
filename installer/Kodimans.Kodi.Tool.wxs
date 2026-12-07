@@ -23,8 +23,22 @@
       <Directory Id="INSTALLFOLDER" Name="Kodimans Kodi Tool" />
     </StandardDirectory>
 
-    <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="AppMenuFolder" Name="Kodimans Kodi Tool" />
+    <!-- Start-Menue im BENUTZERPROFIL (Roaming), bewusst NICHT ueber ProgramMenuFolder:
+         Unter ALLUSERS=1 (Scope=perMachine) zeigt ProgramMenuFolder auf das gemeinsame
+         All-Users-Startmenue (C:\ProgramData\...). Eine per-user-Komponente (HKCU-KeyPath)
+         wuerde dort nur TEILWEISE installiert (Registry ja, Ordner/Shortcut nein) - genau der
+         Fehler, der die .lnk verschwinden liess. AppDataFolder bleibt immer das Profil des
+         installierenden Benutzers, daher entstehen Ordner UND Verknuepfung zuverlaessig. -->
+    <StandardDirectory Id="AppDataFolder">
+      <Directory Id="Sm_Microsoft" Name="Microsoft">
+        <Directory Id="Sm_Windows" Name="Windows">
+          <Directory Id="Sm_StartMenu" Name="Start Menu">
+            <Directory Id="Sm_Programs" Name="Programs">
+              <Directory Id="AppMenuFolder" Name="Kodimans Kodi Tool" />
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
     </StandardDirectory>
 
     <Feature Id="Main" Title="Kodimans Kodi Tool" Level="1">
@@ -45,9 +59,11 @@
         <Exclude Files="$(var.PublishDir)\Kodimans.App.exe" />
       </Files>
 
-      <!-- Start-Menue-Verknuepfung. Die Komponente liegt SELBST im Startmenue-Ordner,
-           damit Windows Installer den Ordner anlegt und die Verknuepfung erstellt.
-           KeyPath = HKCU-Registrywert (ICE43-konform fuer nicht-advertisierte Shortcuts). -->
+      <!-- Start-Menue-Verknuepfung im Benutzerprofil (AppMenuFolder unter AppDataFolder).
+           Die Komponente ist durchgaengig per-user: Ordner im Benutzerprofil + HKCU-KeyPath
+           (Registry-KeyPath fuer nicht-advertisierte Shortcuts). Damit bleibt sie ICE-konform
+           (ICE38/43/57 sauber) und wird im per-machine-Lauf fuer den installierenden Benutzer
+           VOLLSTAENDIG installiert - Ordner und .lnk entstehen zuverlaessig. -->
       <Component Id="StartMenuShortcut" Guid="*" Directory="AppMenuFolder">
         <Shortcut Id="ShortcutKodimansKodiTool"
                   Directory="AppMenuFolder"
@@ -58,6 +74,14 @@
         <RegistryValue Root="HKCU" Key="Software\Kodiman\KodimansKodiTool"
                        Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
         <RemoveFolder Id="RemoveAppMenuFolder" Directory="AppMenuFolder" On="uninstall" />
+        <!-- ICE64: Zwischenordner im Benutzerprofil muessen in der RemoveFile-Tabelle stehen.
+             Es sind Standard-OS-Ordner (Microsoft\Windows\Start Menu\Programs). RemoveFolder
+             entfernt einen Ordner NUR, wenn er leer ist - diese Ordner enthalten stets andere
+             Eintraege, daher ein sicherer No-op, der nur die ICE64-Anforderung erfuellt. -->
+        <RemoveFolder Id="RemoveSmPrograms" Directory="Sm_Programs" On="uninstall" />
+        <RemoveFolder Id="RemoveSmStartMenu" Directory="Sm_StartMenu" On="uninstall" />
+        <RemoveFolder Id="RemoveSmWindows" Directory="Sm_Windows" On="uninstall" />
+        <RemoveFolder Id="RemoveSmMicrosoft" Directory="Sm_Microsoft" On="uninstall" />
       </Component>
     </ComponentGroup>
   </Fragment>
