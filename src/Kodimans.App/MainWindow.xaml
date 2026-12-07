@@ -11,7 +11,7 @@
         <SolidColorBrush x:Key="SidebarBrush" Color="#172334"/><SolidColorBrush x:Key="ButtonBrush" Color="#243247"/>
         <SolidColorBrush x:Key="MutedBrush" Color="#AAB9C9"/><SolidColorBrush x:Key="AccentBrush" Color="#54D9C1"/>
         <SolidColorBrush x:Key="CardBrush" Color="#1D2B3C"/><SolidColorBrush x:Key="DetailBrush" Color="#C6D3DF"/>
-        <SolidColorBrush x:Key="BorderBrush" Color="#465970"/>
+        <SolidColorBrush x:Key="BorderBrush" Color="#70869B"/>
         <Style TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource ButtonBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="12,9"/>

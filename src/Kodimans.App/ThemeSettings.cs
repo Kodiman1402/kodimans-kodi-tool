@@ -72,15 +72,11 @@ internal sealed class ThemeSettings : IThemeSettings
 
     public static void Apply(ResourceDictionary resources, AppTheme theme)
     {
-        var colors = theme == AppTheme.Dark
-            ? new[] { "#101722", "#E9F0F6", "#172334", "#243247", "#AAB9C9", "#54D9C1", "#1D2B3C", "#C6D3DF", "#465970" }
-            : new[] { "#F4F7FA", "#172435", "#E1E9F1", "#CCD9E7", "#354B60", "#006B5F", "#FFFFFF", "#354B60", "#65798C" };
-        var keys = new[] { "PageBrush", "TextBrush", "SidebarBrush", "ButtonBrush", "MutedBrush", "AccentBrush", "CardBrush", "DetailBrush", "BorderBrush" };
-        for (var i = 0; i < keys.Length; i++)
+        foreach (var entry in ThemePalette.For(theme))
         {
-            var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
+            var brush = new SolidColorBrush(entry.Color);
             brush.Freeze();
-            resources[keys[i]] = brush;
+            resources[entry.Key] = brush;
         }
     }
 }

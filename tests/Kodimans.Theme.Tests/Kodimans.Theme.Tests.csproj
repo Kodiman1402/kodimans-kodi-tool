@@ -7,7 +7,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Compile the production source directly while ThemeSettings remains internal. -->
+    <!-- Compile the production source directly while ThemeSettings and the palette stay internal. -->
     <Compile Include="../../src/Kodimans.App/ThemeSettings.cs" Link="ThemeSettings.cs" />
+    <Compile Include="../../src/Kodimans.App/ThemePalette.cs" Link="ThemePalette.cs" />
+    <Compile Include="../../src/Kodimans.App/ContrastRatio.cs" Link="ContrastRatio.cs" />
   </ItemGroup>
 </Project>
