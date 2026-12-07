@@ -10,7 +10,8 @@ void Test(string name, Action test)
     try { test(); Console.WriteLine($"PASS {name}"); }
     catch (Exception ex) { failures++; Console.Error.WriteLine($"FAIL {name}: {ex.Message}"); }
 }
-void Check(bool condition) { if (!condition) throw new Exception("Assertion failed."); }
+void Check(bool condition, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+{ if (!condition) throw new Exception($"Assertion failed (Zeile {line})."); }
 BackupManifestEntry Entry(string path, long size = 1, string? hash = null) => new(path, size, hash ?? new string('a', 64));
 ManifestValidationResult Validate(params BackupManifestEntry[] entries) => BackupManifestValidator.Validate(new(1, entries));
 
@@ -169,8 +170,153 @@ Test("M6-3 Manifest-Grenzen: 50 000 Einträge, 2 GiB je Datei, 20 GiB gesamt", (
     Check(Validate(tooBig).Error == ManifestValidationError.TotalSizeExceeded);
 });
 
+Test("M6-1 Zip-Slip: mindestens vier Varianten werden abgelehnt", () =>
+{
+    foreach (var path in new[] { "../escape.txt", "userdata/../../escape.txt", "/etc/passwd", "C:/Windows/win.ini", "//host/share/x", "userdata\\..\\escape.txt", "userdata/a/../../../x", "\\\\?\\C:\\x" })
+        Check(Validate(Entry(path)).Error == ManifestValidationError.InvalidPath);
+    Check(Validate(Entry("userdata/addon_data/plugin.test/settings.xml"), Entry("userdata/Database/MyVideos.db")).IsValid);
+});
+Test("M6-3 Zeitstempel: nur UTC-Offset wird akzeptiert, Add-on-Format bleibt ohne Feld", () =>
+{
+    var hash = new string('a', 64);
+    var utc = new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero);
+    Check(Validate(new BackupManifestEntry("userdata/a.xml", 1, hash)).IsValid);
+    Check(Validate(new BackupManifestEntry("userdata/a.xml", 1, hash, utc)).IsValid);
+    Check(Validate(new BackupManifestEntry("userdata/a.xml", 1, hash, utc.ToOffset(TimeSpan.FromHours(2)))).Error == ManifestValidationError.InvalidTimestamp);
+    Check(JsonSerializer.Serialize(new BackupManifestEntry("userdata/a.xml", 1, hash)) == JsonSerializer.Serialize(new { Path = "userdata/a.xml", SizeBytes = 1, Sha256 = hash }));
+});
+
+Test("M6-2/M6-3 Userdata-Backup: fester Umfang, UTC je Datei, Quelle unverändert", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, contents, stamps) = PrepareUserData(root);
+        var before = Directory.GetFiles(userData, "*", SearchOption.AllDirectories)
+            .ToDictionary(path => path, path => SHA256.HashData(File.ReadAllBytes(path)));
+        var destination = Path.Combine(root, "backup.zip");
+        var result = new UserDataBackupWriter().CreateAsync(userData, destination).GetAwaiter().GetResult();
+
+        var expected = new[] { "userdata/Database/MyVideos.db", "userdata/addon_data/plugin.test/Cache/keep.dat", "userdata/addon_data/plugin.test/settings.xml", "userdata/guisettings.xml", "userdata/keymaps/custom.xml" };
+        Check(result.Manifest.Entries.Select(entry => entry.Path).SequenceEqual(expected));
+        Check(result.FileCount == 5 && result.SkippedEntries == 0);
+        Check(result.TotalBytes == contents.Values.Sum(bytes => (long)bytes.Length));
+        Check(BackupManifestValidator.Validate(result.Manifest).IsValid);
+
+        foreach (var entry in result.Manifest.Entries)
+        {
+            var relative = entry.Path[UserDataBackupWriter.ArchivePrefix.Length..];
+            var source = Path.Combine(userData, relative.Replace('/', Path.DirectorySeparatorChar));
+            Check(File.Exists(source));
+            Check(entry.TimestampUtc == new DateTimeOffset(DateTime.SpecifyKind(stamps[relative], DateTimeKind.Utc)));
+            Check(entry.TimestampUtc!.Value.Offset == TimeSpan.Zero);
+            Check(entry.SizeBytes == contents[relative].Length);
+            Check(entry.Sha256 == Convert.ToHexString(SHA256.HashData(contents[relative])).ToLowerInvariant());
+        }
+
+        using var zip = ZipFile.OpenRead(destination);
+        Check(zip.Entries.Count == 6 && zip.GetEntry("manifest.json") is not null);
+        Check(!zip.Entries.Any(item => item.FullName.StartsWith("userdata/Cache", StringComparison.OrdinalIgnoreCase) ||
+                                       item.FullName.StartsWith("userdata/Thumbnails", StringComparison.OrdinalIgnoreCase)));
+        foreach (var entry in result.Manifest.Entries)
+        {
+            var relative = entry.Path[UserDataBackupWriter.ArchivePrefix.Length..];
+            using var archived = zip.GetEntry(entry.Path)!.Open();
+            using var copy = new MemoryStream();
+            archived.CopyTo(copy);
+            Check(copy.ToArray().SequenceEqual(contents[relative]));
+        }
+        using var manifestStream = zip.GetEntry("manifest.json")!.Open();
+        Check(BackupManifestValidator.Validate(JsonSerializer.Deserialize<BackupManifest>(manifestStream)).IsValid);
+        foreach (var (path, hash) in before)
+            Check(SHA256.HashData(File.ReadAllBytes(path)).SequenceEqual(hash));
+        Check(!Directory.EnumerateFiles(root, ".kodiman-userdata-backup-*").Any());
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+Test("M6-2 Userdata-Backup bricht bei Grenzen ab und räumt Teilarchive auf", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, contents, _) = PrepareUserData(root);
+        try { new UserDataBackupWriter(maximumFiles: 4).CreateAsync(userData, Path.Combine(root, "count.zip")).GetAwaiter().GetResult(); throw new Exception("Dateilimit ignoriert."); }
+        catch (IOException ex) { Check(ex.Message == "Sicherungsgrenze für die Dateianzahl überschritten."); }
+        var total = contents.Values.Sum(bytes => (long)bytes.Length);
+        try { new UserDataBackupWriter(maximumTotalBytes: total - 1).CreateAsync(userData, Path.Combine(root, "size.zip")).GetAwaiter().GetResult(); throw new Exception("Größenlimit ignoriert."); }
+        catch (IOException ex) { Check(ex.Message == "Sicherungsgrößenlimit überschritten."); }
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        try { new UserDataBackupWriter().CreateAsync(userData, Path.Combine(root, "cancelled.zip"), cancelled.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
+        catch (OperationCanceledException) { }
+        Check(!File.Exists(Path.Combine(root, "count.zip")) && !File.Exists(Path.Combine(root, "size.zip")) && !File.Exists(Path.Combine(root, "cancelled.zip")));
+        Check(!Directory.EnumerateFiles(root, ".kodiman-userdata-backup-*").Any());
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+Test("M6-2 Userdata-Backup lehnt fehlende Quelle, unsichere Ziele und leeren Umfang ab", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, _, _) = PrepareUserData(root);
+        var writer = new UserDataBackupWriter();
+        void Reject<T>(Action action) where T : Exception
+        { try { action(); throw new Exception("Eingabe nicht abgelehnt."); } catch (T) { } }
+        Reject<DirectoryNotFoundException>(() => writer.CreateAsync(Path.Combine(root, "missing"), Path.Combine(root, "a.zip")).GetAwaiter().GetResult());
+        Reject<ArgumentException>(() => writer.CreateAsync(userData, Path.Combine(root, "backup.txt")).GetAwaiter().GetResult());
+        Reject<ArgumentException>(() => writer.CreateAsync(userData, Path.Combine(userData, "inside.zip")).GetAwaiter().GetResult());
+        var existing = Path.Combine(root, "existing.zip");
+        File.WriteAllText(existing, "existing");
+        Reject<IOException>(() => writer.CreateAsync(userData, existing).GetAwaiter().GetResult());
+        Check(File.ReadAllText(existing) == "existing");
+        var empty = Path.Combine(root, "second", "userdata");
+        Directory.CreateDirectory(Path.Combine(empty, "Cache"));
+        File.WriteAllText(Path.Combine(empty, "Cache", "cache.db"), "cache");
+        Reject<IOException>(() => writer.CreateAsync(empty, Path.Combine(root, "empty.zip")).GetAwaiter().GetResult());
+        Check(!File.Exists(Path.Combine(root, "empty.zip")) && !File.Exists(Path.Combine(userData, "inside.zip")));
+        Check(!Directory.EnumerateFiles(root, ".kodiman-userdata-backup-*").Any());
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
+
+static (string UserData, Dictionary<string, byte[]> Contents, Dictionary<string, DateTime> Stamps) PrepareUserData(string root)
+{
+    var userData = Path.Combine(root, "portable_data", "userdata");
+    var contents = new Dictionary<string, byte[]>
+    {
+        ["Database/MyVideos.db"] = new byte[] { 1, 2, 3, 4, 5, 6, 7 },
+        ["addon_data/plugin.test/settings.xml"] = Encoding.UTF8.GetBytes("<settings><setting id=\"x\"/></settings>"),
+        ["addon_data/plugin.test/Cache/keep.dat"] = Encoding.UTF8.GetBytes("kept"),
+        ["guisettings.xml"] = Encoding.UTF8.GetBytes("<settings/>"),
+        ["keymaps/custom.xml"] = Encoding.UTF8.GetBytes("<keymap/>")
+    };
+    var stamps = new Dictionary<string, DateTime>();
+    var index = 0;
+    foreach (var (relative, bytes) in contents)
+    {
+        var path = Path.Combine(userData, relative.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+        var stamp = new DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc).AddMinutes(index++);
+        File.SetLastWriteTimeUtc(path, stamp);
+        stamps[relative] = stamp;
+    }
+    Directory.CreateDirectory(Path.Combine(userData, "Cache"));
+    File.WriteAllText(Path.Combine(userData, "Cache", "cache.db"), "cache");
+    Directory.CreateDirectory(Path.Combine(userData, "Thumbnails", "3"));
+    File.WriteAllText(Path.Combine(userData, "Thumbnails", "3", "abc.jpg"), "thumbnail");
+    return (userData, contents, stamps);
+}
+
+static string NewRoot()
+{
+    var root = Path.Combine(Path.GetTempPath(), "kodiman-backup-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    return root;
+}
+
 
 static MemoryStream CreateArchive(params (string Name, byte[] Contents)[] files)
 {

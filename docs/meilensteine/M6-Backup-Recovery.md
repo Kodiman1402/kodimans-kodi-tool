@@ -2,7 +2,7 @@
 
 Ziel: Ein nachvollziehbares Backup der ausdrücklich gewählten Kodi-Benutzerdaten erzeugen und in ein ausdrücklich bestätigtes Ziel wiederherstellen, mit Pfad-, Größen- und Integritätsprüfungen vor jedem Schreiben.
 
-Ausgangslage im Code: `BackupManifestValidator`, `RestorePreview`, `AddonManifestBackupWriter/Verifier` (eingeschränkter Writer für ausgewählte `addon.xml`, kein vollständiges Backup, **kein Restore**), keine Oberflächenanbindung. `SECURITY.md` schließt ein Release bis zum Nachweis der Schutzmaßnahmen aus.
+Ausgangslage im Code: `BackupManifestValidator`, `RestorePreview`, `AddonManifestBackupWriter/Verifier` (eingeschränkter Writer für ausgewählte `addon.xml`, kein vollständiges Backup, **kein Restore**), seit 07.12.2026 `UserDataBackupWriter` (vollständiges `userdata`-Backup ohne `Cache`/`Thumbnails`, **kein Restore**) und keine Oberflächenanbindung. `SECURITY.md` schließt ein Release bis zum Nachweis der Schutzmaßnahmen aus.
 
 ## Kriterien
 
@@ -28,10 +28,11 @@ Vorhanden (Kern, ohne Oberfläche):
 - `BackupManifestValidator`: lexikalische Prüfung des v1-Manifests (Pfade, Duplikate, Datei-/Verzeichnis-Kollision, SHA-256-Format, Größen). Die harten Grenzen wurden am 07.12.2026 auf die Kriterien angeglichen: **50 000 Einträge, 2 GiB je Datei, 20 GiB gesamt** (vorher 100 000 / 100 GiB / 1 TiB).
 - `RestorePreview`: reine Aggregation übergebener Kategorien/Beobachtungen (kein I/O, keine Autorisierung).
 - `AddonManifestBackupWriter`/`AddonManifestBackupVerifier`: eingeschränktes ZIP nur für ausgewählte `addon.xml` (1 024 Dateien / 32 MiB je Datei / 128 MiB gesamt), atomare Veröffentlichung, Prüfung von Größe und SHA-256; **kein vollständiges Backup, kein Restore**.
+- `UserDataBackupWriter` (07.12.2026): vollständiges Backup der festen `userdata`-Liste (rekursiv, ohne oberste `Cache`-/`Thumbnails`-Verzeichnisse), relative Archivnamen mit Präfix `userdata/` (Zip-Slip-Abwehr vor dem ersten Schreibvorgang), Manifest `manifest.json` mit **UTC-Zeitstempel je Datei**, SHA-256 und Größe, Grenzen 50 000/2 GiB/20 GiB, rein lesende Quellen mit Vor-/Nachvergleich, atomare Veröffentlichung ohne Überschreiben. **Kein Restore, keine Prozesserkennung, keine Oberfläche.**
 
 Offen (nächste Arbeitspakete):
-- **M6-1/M6-3** vollständiger Backup-Writer über die feste `userdata`-Liste (ohne Caches und `Thumbnails/`) mit Manifest inkl. **UTC-Zeitstempel je Datei** (Feld fehlt noch) und ZIP-Slip-Abwehr mit mindestens vier Varianten.
-- **M6-2** Kodi-Prozess-/Dateisperr-Erkennung beim Start; Prüfsummen der Quellen vor=nach.
+- **M6-1/M6-3** Kern vorhanden (`UserDataBackupWriter`, UTC-Zeitstempel, Zip-Slip-Test mit acht Varianten). Offen: sichtbare und bestätigbare Umfangsliste in der Oberfläche; ein strenger Verifier für **dieses** Manifestformat (der `AddonManifestBackupVerifier` akzeptiert nur das Add-on-Format).
+- **M6-2** Kodi-Prozess- und Dateisperr-Erkennung beim Start (Prüfsummen der Quellen vor=nach sind belegt, die Prozesserkennung fehlt).
 - **M6-4/M6-5** Restore mit Integritätsprüfung vor dem ersten Schreiben, Zielprüfung (Reparse best effort), Trockenlauf, Bestätigung je Konflikt.
 - **M6-6/M6-7** feste Fehlerfälle inkl. Statusdatei/Journal; Oberfläche mit Bestätigung und Umfangsanzeige.
 - **M6-8** Live-Lauf Backup → Manifest-Prüfung → Restore in ein leeres Verzeichnis gegen eine Wegwerfkopie.

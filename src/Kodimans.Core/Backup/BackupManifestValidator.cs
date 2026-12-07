@@ -1,15 +1,26 @@
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace Kodimans.Core.Backup;
 
 /// <summary>Proposed v1 metadata only; this type does not read or authenticate an archive.</summary>
 public sealed record BackupManifest(int FormatVersion, IReadOnlyList<BackupManifestEntry> Entries);
-public sealed record BackupManifestEntry(string Path, long SizeBytes, string Sha256);
+
+/// <summary>
+/// One relative archive entry. <paramref name="TimestampUtc"/> is optional so the restricted
+/// addon.xml format stays unchanged; a full userdata backup always writes it.
+/// </summary>
+public sealed record BackupManifestEntry(
+    string Path,
+    long SizeBytes,
+    string Sha256,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? TimestampUtc = null);
 
 public enum ManifestValidationError
 {
     None, MissingManifest, UnsupportedVersion, InvalidEntryCount, InvalidEntry,
-    InvalidPath, DuplicatePath, ConflictingPath, InvalidSize, TotalSizeExceeded, InvalidChecksum
+    InvalidPath, DuplicatePath, ConflictingPath, InvalidSize, TotalSizeExceeded, InvalidChecksum,
+    InvalidTimestamp
 }
 
 /// <summary>Index is zero-based; no untrusted entry contents are returned in errors.</summary>
@@ -50,6 +61,9 @@ public static class BackupManifestValidator
             if (total > MaximumTotalBytes - entry.SizeBytes) return new(ManifestValidationError.TotalSizeExceeded, index);
             total += entry.SizeBytes;
             if (!IsSha256(entry.Sha256)) return new(ManifestValidationError.InvalidChecksum, index);
+            // A timestamp is only accepted as a UTC instant; local offsets are rejected, not converted.
+            if (entry.TimestampUtc is { } timestamp && timestamp.Offset != TimeSpan.Zero)
+                return new(ManifestValidationError.InvalidTimestamp, index);
         }
 
         // A file cannot also be a parent directory of another manifest entry.

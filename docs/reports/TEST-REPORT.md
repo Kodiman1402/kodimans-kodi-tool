@@ -251,3 +251,21 @@ Live (`--live-addons`): 55 Manifeste → `Complete`, 55 Add-ons, 0 ausgelassen, 
 
 Nicht erneut geprüft: förmliche M5-Abnahme; Lauf gegen produktive Kodi-Add-ons (nur mit Autorisierung).
 
+## M6 Backup & Recovery — vollständiger `userdata`-Writer (07.12.2026)
+
+Neu: `UserDataBackupWriter` (`src/Kodimans.Core/Backup/`) sichert ein Kodi-Benutzerdatenverzeichnis vollständig als ZIP mit Manifest. Umfang fest und rekursiv, ausgeschlossen sind ausschließlich die obersten Verzeichnisse `Cache` und `Thumbnails`; Archivnamen relativ mit Präfix `userdata/`; Manifest `manifest.json` mit Pfad, Größe, SHA-256 und UTC-Zeitstempel je Datei; Grenzen 50 000/2 GiB/20 GiB; Quellen rein lesend mit Vor-/Nachvergleich; Veröffentlichung aus einer temporären Nachbardatei ohne Überschreiben.
+
+Synthetisch (`tests/Kodimans.Backup.Tests`, jetzt 18 Prüfungen, alle `PASS`):
+
+- **Zip-Slip (M6-1):** acht Varianten werden vom Manifestvalidator abgelehnt — `../escape.txt`, `userdata/../../escape.txt`, `/etc/passwd`, `C:/Windows/win.ini`, `//host/share/x`, `userdata\..\escape.txt`, `userdata/a/../../../x`, `\\?\C:\x`; zwei reguläre `userdata`-Pfade bleiben gültig. Die Prüfung läuft vor dem ersten Schreibvorgang.
+- **Zeitstempel (M6-3):** `BackupManifestEntry` mit UTC-Wert ist gültig, mit Offset `+02:00` ergibt `InvalidTimestamp`; ohne Zeitstempel bleibt die Serialisierung bytegleich zum bisherigen Add-on-Format (kein zusätzliches Feld).
+- **Vollständiger Lauf:** synthetisches `userdata` mit fünf Dateien (`Database/MyVideos.db`, `addon_data/plugin.test/settings.xml`, `addon_data/plugin.test/Cache/keep.dat`, `guisettings.xml`, `keymaps/custom.xml`) sowie `Cache/` und `Thumbnails/` auf oberster Ebene. Geprüft: Manifestreihenfolge ordinal und exakt, `FileCount`/`TotalBytes`/`SkippedEntries`, UTC-Zeitstempel je Datei gleich `File.GetLastWriteTimeUtc`, Größe und SHA-256 je Datei, sechs ZIP-Einträge (fünf Dateien + `manifest.json`) und keine `Cache`/`Thumbnails`-Einträge, Inhalte bytegleich, Manifest deserialisierbar und valide, Quellen-SHA-256 vor=nach unverändert, keine temporären Reste.
+- **Grenzen und Abbruch:** `maximumFiles: 4` bei fünf Dateien → „Sicherungsgrenze für die Dateianzahl überschritten.“; `maximumTotalBytes` um ein Byte zu klein → „Sicherungsgrößenlimit überschritten.“; vorab abgebrochenes Token → `OperationCanceledException`. Kein Ziel und kein Teilarchiv bleibt zurück.
+- **Eingaben:** fehlende Quelle → `DirectoryNotFoundException`; Ziel ohne `.zip` → `ArgumentException`; Ziel innerhalb des gesicherten Verzeichnisses → `ArgumentException`; vorhandenes Ziel → `IOException` und der Inhalt bleibt „existing“; Umfang nur aus `Cache` → `IOException` („Der Sicherungsumfang ist leer.“).
+
+Nebenbefund: Der ZIP-DOS-Zeitstempel ist zeitzonenlos; `ZipArchiveEntry.LastWriteTime` interpretiert ihn lokal, sodass eine UTC-Zusicherung über den Eintrag falsch wäre (im ersten Lauf mit einer Stunde Abweichung sichtbar). Der Eintrag wird deshalb nicht gesetzt; normativ ist allein `TimestampUtc` im Manifest.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **262 `PASS`/0 `FAIL`** (vorher 257); `dotnet test` → 273 Unit-Tests und 1 UI-Starttest, 0 Fehler; `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht geprüft: Live-Lauf gegen eine echte Kodi-`userdata` (nur mit ausdrücklicher Autorisierung; M6-8 verlangt eine Wegwerfkopie), Kodi-Prozess- und Sperrerkennung (nicht implementiert), Restore, Verhalten auf einem Dateisystem mit Reparse Points als Quelldatei (im Test nicht erzeugbar; Verweise werden übersprungen und gezählt), Ablehnung eines tatsächlich vorhandenen ungültigen Dateinamens (Windows verhindert das Anlegen; die Regel ist über den Validator abgedeckt).
+
