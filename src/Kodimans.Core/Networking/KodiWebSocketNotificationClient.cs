@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace Kodimans.Core.Networking;
 
@@ -36,25 +37,30 @@ public sealed record KodiNotificationReadResult(KodiNotificationReadOutcome Outc
 }
 
 /// <summary>
-/// Liest JSON-RPC-Notifications über eine ausdrücklich aufgebaute WebSocket-Sitzung.
+/// Liest JSON-RPC-Notifications und führt einzelne JSON-RPC-Anfragen über eine
+/// ausdrücklich aufgebaute WebSocket-Sitzung aus.
 /// </summary>
 /// <remarks>
 /// Grenzen: genau eine Sitzung je Instanz, höchstens 64 KiB je Nachricht, kein
-/// Wiederaufbau, keine Wiederverbindung, kein Senden von Anfragen und keine
-/// Discovery. Der Server wird nicht als Kodi authentifiziert; Transportfehler,
-/// Binärframes und Übergröße beenden die Sitzung, Textnachrichten ohne passende
-/// Form werden verworfen. Ausnahmetexte, Nutzdaten und
-/// Zugangsdaten werden weder protokolliert noch in Ergebnissen weitergegeben.
-/// Optional übergebene Basic-Zugangsdaten gelten für einen Verbindungsaufbau und
-/// liegen während des Aufbaus temporär als Kopfzeile im Arbeitsspeicher; die
-/// verwalteten Zeichenketten können anschließend nicht sicher überschrieben werden.
+/// Wiederaufbau, keine Wiederverbindung und keine Discovery. Anfragen laufen
+/// ausschließlich serialisiert über <see cref="SendRequestAsync"/>; während einer
+/// Anfrage eintreffende Notifications werden mit dem Ergebnis zurückgegeben. Der
+/// Server wird nicht als Kodi authentifiziert; Transportfehler, Binärframes und
+/// Übergröße beenden die Sitzung, Textnachrichten ohne passende Form werden
+/// verworfen. Ausnahmetexte, Nutzdaten und Zugangsdaten werden weder protokolliert
+/// noch in Ergebnissen weitergegeben. Optional übergebene Basic-Zugangsdaten gelten
+/// für einen Verbindungsaufbau und liegen während des Aufbaus temporär als Kopfzeile
+/// im Arbeitsspeicher; die verwalteten Zeichenketten können anschließend nicht sicher
+/// überschrieben werden.
 /// </remarks>
 public sealed class KodiWebSocketNotificationClient : IAsyncDisposable
 {
     public const int MaximumMessageBytes = 64 * 1024;
 
     private readonly TimeSpan timeout;
+    private readonly SemaphoreSlim receiveGate = new(1, 1);
     private ClientWebSocket? socket;
+    private long lastRequestId = Random.Shared.NextInt64(1, 1_000_000);
 
     public KodiWebSocketNotificationClient(TimeSpan? timeout = null)
     {
@@ -122,45 +128,129 @@ public sealed class KodiWebSocketNotificationClient : IAsyncDisposable
     {
         var current = socket ?? throw new InvalidOperationException("Es besteht keine WebSocket-Sitzung.");
         cancellationToken.ThrowIfCancellationRequested();
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
+        await receiveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ReceiveCoreAsync(current, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            receiveGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Sendet genau eine parameterlose Anfrage und wartet auf die Antwort mit passender
+    /// ID. Anfragen laufen serialisiert; während der Anfrage eintreffende Notifications
+    /// werden mit dem Ergebnis zurückgegeben, statt verloren zu gehen. Es gibt keine
+    /// automatische Wiederholung: Nach einem Zeitlimit bleibt offen, ob der Server die
+    /// Anfrage ausgeführt hat. Ein Zeitlimit oder eine abgebrochene Anfrage beendet die
+    /// Sitzung, weil <see cref="ClientWebSocket"/> ein abgebrochenes Empfangen nicht
+    /// fortsetzbar macht; danach ist ein neuer Verbindungsaufbau nötig.
+    /// </summary>
+    public async Task<KodiJsonRpcCallResult> SendRequestAsync(string method, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(method);
+        if (!KodiNotificationParser.IsValidMethodName(method))
+        {
+            throw new ArgumentException("Der Methodenname ist ungültig.", nameof(method));
+        }
+
+        var current = socket ?? throw new InvalidOperationException("Es besteht keine WebSocket-Sitzung.");
+        cancellationToken.ThrowIfCancellationRequested();
+        var id = Interlocked.Increment(ref lastRequestId);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new { jsonrpc = "2.0", method, id });
+        var notifications = new List<KodiNotification>();
+        await receiveGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (current.State != WebSocketState.Open)
+            {
+                return new(KodiJsonRpcCallOutcome.NotConnected);
+            }
+
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(timeout);
+            try
+            {
+                await current.SendAsync(payload, WebSocketMessageType.Text, endOfMessage: true, limit.Token).ConfigureAwait(false);
+                while (true)
+                {
+                    var message = await ReadMessageAsync(current, limit.Token).ConfigureAwait(false);
+                    switch (message.Outcome)
+                    {
+                        case KodiNotificationReadOutcome.ClosedByServer:
+                            await CloseQuietlyAsync().ConfigureAwait(false);
+                            return new(KodiJsonRpcCallOutcome.ClosedByServer) { Notifications = notifications };
+                        case KodiNotificationReadOutcome.InvalidMessage:
+                            await AbortAsync().ConfigureAwait(false);
+                            return new(KodiJsonRpcCallOutcome.InvalidMessage) { Notifications = notifications };
+                        case KodiNotificationReadOutcome.MessageTooLarge:
+                            await AbortAsync().ConfigureAwait(false);
+                            return new(KodiJsonRpcCallOutcome.MessageTooLarge) { Notifications = notifications };
+                    }
+
+                    if (KodiJsonRpcResponseParser.TryParse(message.Payload, id, out var response))
+                    {
+                        return new(response!.Outcome, response.ErrorCode, response.ResultText) { Notifications = notifications };
+                    }
+
+                    if (KodiNotificationParser.TryParse(message.Payload, out var notification))
+                    {
+                        notifications.Add(notification!);
+                    }
+
+                    // Fremde Antwort-IDs und formal unpassende Texte werden verworfen.
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                await AbortAsync().ConfigureAwait(false);
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                // Zeitlimit: Das Ergebnis bleibt ungewiss; die Sitzung ist nach dem Abbruch nicht mehr nutzbar.
+                await AbortAsync().ConfigureAwait(false);
+                return new(KodiJsonRpcCallOutcome.Timeout) { Notifications = notifications };
+            }
+            catch (Exception ex) when (ex is WebSocketException or IOException or ObjectDisposedException or SocketException or InvalidOperationException)
+            {
+                await AbortAsync().ConfigureAwait(false);
+                return new(KodiJsonRpcCallOutcome.TransportError) { Notifications = notifications };
+            }
+        }
+        finally
+        {
+            receiveGate.Release();
+        }
+    }
+
+    private async Task<KodiNotificationReadResult> ReceiveCoreAsync(WebSocket current, CancellationToken cancellationToken)
+    {
         try
         {
             while (true)
             {
-                var result = await current.ReceiveAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false);
-                if (result.MessageType == WebSocketMessageType.Close)
+                var message = await ReadMessageAsync(current, cancellationToken).ConfigureAwait(false);
+                switch (message.Outcome)
                 {
-                    await CloseQuietlyAsync().ConfigureAwait(false);
-                    return new(KodiNotificationReadOutcome.ClosedByServer, null);
+                    case KodiNotificationReadOutcome.ClosedByServer:
+                        await CloseQuietlyAsync().ConfigureAwait(false);
+                        return new(KodiNotificationReadOutcome.ClosedByServer, null);
+                    case KodiNotificationReadOutcome.InvalidMessage:
+                    case KodiNotificationReadOutcome.MessageTooLarge:
+                        await AbortAsync().ConfigureAwait(false);
+                        return new(message.Outcome, null);
                 }
 
-                if (result.MessageType != WebSocketMessageType.Text)
-                {
-                    await AbortAsync().ConfigureAwait(false);
-                    return new(KodiNotificationReadOutcome.InvalidMessage, null);
-                }
-
-                if (buffer.Length + result.Count > MaximumMessageBytes)
-                {
-                    await AbortAsync().ConfigureAwait(false);
-                    return new(KodiNotificationReadOutcome.MessageTooLarge, null);
-                }
-
-                buffer.Write(chunk, 0, result.Count);
-                if (!result.EndOfMessage)
-                {
-                    continue;
-                }
-
-                if (KodiNotificationParser.TryParse(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), out var notification))
+                if (KodiNotificationParser.TryParse(message.Payload, out var notification))
                 {
                     return KodiNotificationReadResult.FromNotification(notification!);
                 }
 
                 // Kodi erzeugt z. B. über JSONRPC.NotifyAll freie Methodennamen (Other.<Text>).
                 // Formal unpassende Textnachrichten werden deshalb verworfen, ohne die Sitzung zu beenden.
-                buffer.SetLength(0);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -176,6 +266,41 @@ public sealed class KodiWebSocketNotificationClient : IAsyncDisposable
         {
             await AbortAsync().ConfigureAwait(false);
             return new(KodiNotificationReadOutcome.TransportError, null);
+        }
+    }
+
+    private readonly record struct ReadMessage(KodiNotificationReadOutcome Outcome, ReadOnlyMemory<byte> Payload);
+
+    /// <summary>Liest genau eine Textnachricht vollständig; Transportfehler werden geworfen.</summary>
+    private static async Task<ReadMessage> ReadMessageAsync(WebSocket current, CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[8192];
+        while (true)
+        {
+            var result = await current.ReceiveAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false);
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                return new(KodiNotificationReadOutcome.ClosedByServer, ReadOnlyMemory<byte>.Empty);
+            }
+
+            if (result.MessageType != WebSocketMessageType.Text)
+            {
+                return new(KodiNotificationReadOutcome.InvalidMessage, ReadOnlyMemory<byte>.Empty);
+            }
+
+            if (buffer.Length + result.Count > MaximumMessageBytes)
+            {
+                return new(KodiNotificationReadOutcome.MessageTooLarge, ReadOnlyMemory<byte>.Empty);
+            }
+
+            buffer.Write(chunk, 0, result.Count);
+            if (!result.EndOfMessage)
+            {
+                continue;
+            }
+
+            return new(KodiNotificationReadOutcome.Notification, buffer.ToArray());
         }
     }
 
