@@ -18,7 +18,7 @@ Diese Dateien legen fest, wann ein Meilenstein als abgenommen gilt. Sie schließ
 | Meilenstein | Kriterien | Status |
 | --- | --- | --- |
 | M4 Diagnose | `M4-Diagnose.md` | nachgewiesen (M4-1 … M4-8): Tests in `Kodimans.Health.Tests`/`Kodimans.App.Tests`, Live-Lauf 07.12.2026 in `docs/reports/TEST-REPORT.md`; Rotation/Dauerlast nachgetestet; förmliche Nutzerabnahme über `M4-ABNAHME.md` offen |
-| M5 Add-ons | `M5-Addons.md` | Kriterien festgelegt, Umsetzung offen |
+| M5 Add-ons | `M5-Addons.md` | weitgehend nachgewiesen (M5-1 … M5-8, Live-Nachweis 07.12.2026 in `TEST-REPORT.md`); drei benannte Abweichungen offen: Anzeigename, Kodi-Versions-Suffixe, Graph-/Manifest-Grenzwerte |
 | M6 Backup & Recovery | `M6-Backup-Recovery.md` | Kriterien festgelegt, Umsetzung offen |
 | M7 Live Control | `M7-Live-Control.md` | Kriterien festgelegt, Umsetzung offen |
 | M8 Release | `M8-Release.md` | Kriterien festgelegt, blockiert bis M1–M7 abgenommen |

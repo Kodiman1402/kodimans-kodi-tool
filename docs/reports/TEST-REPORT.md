@@ -227,3 +227,15 @@ Nicht geprüft: Live-Abbruch am laufenden Programm (Lauf blieb unter 0,5 s; das 
 
 Live-Durchklick der Diagnose am laufenden Fenster (Debug-Build, 07.12.2026, per UI Automation; das Lesen der erkannten echten `kodi.log` war ausdrücklich vom Nutzer freigegeben): Auf „Local Kodi Explorer“ erkannte „Bekannte Orte und Auswahl prüfen“ eine echte Kodi-Benutzerdatenablage (`…\AppData\Roaming\Kodi\userdata`, Version unbekannt, `UserDataOnly`; Live-Status „Prüfung abgeschlossen: 1 Ergebnis(se), 2 Hinweis(e).“). Die anfangs gesperrte Schaltfläche „Kodi-Log diagnostizieren“ wurde dadurch aktiv (`Enabled=False` → `True`). Ein Klick las rein lesend `kodi.log` (66.482 Bytes) in 493 ms: Status „Kodi-Log-Diagnose abgeschlossen; Gesamtzustand je Datei beachten.“, Ausgabe „Kodi-Log 1: vollständig gelesen; Zeilen: 552; erkannte Marker: 547.“ und genau eine Befundzeile „Befund Warnungsmarker (Warnung): 4.“ — ohne Logzeilen, Pfade, Benutzernamen oder Ursachenaussage; der Nullbefund-Fall wurde nicht als Gesundmeldung dargestellt. Die Datei blieb bytegenau unverändert (SHA-256 `1F81DF33…F8BB76A` vor und nach gleich, mtime unverändert; kein Kodi-Prozess aktiv). Ein Live-Abbruch war nicht auslösbar, weil der Lauf unter 0,5 s blieb; das Abbruchverhalten ist durch die `ShellViewModel`-Tests mit blockierendem Dienst rigoros belegt. Button-Verdrahtung, CanExecute-Gate und Live-Statusbind (`LiveRegionTextBlock`↔`ScanStatus`) sind damit am echten Fenster erbracht; ein Screenreader-/Live-Region-Höreindruck wurde nicht geprüft.
 
+
+## M5 Add-ons — Live-Nachweis Inventar (07.12.2026)
+
+Harness `--live-addons` (`tests/Kodimans.App.Tests/LiveAddons.cs`) liest rein lesend `test-environment/Kodi/addons` und vergleicht ein SHA-256-Aggregat der `addon.xml` vor und nach dem Lauf.
+
+- Ergebnis: 55 Manifeste → Zustand `Complete`, 55 Add-ons, 0 ausgelassen, 0 ohne Versionsangabe, 62 Abhängigkeiten gesamt.
+- `addon.xml` bytegenau unverändert (SHA-256-Aggregat vor=nach), `PASS`.
+- Beispiele: `audioencoder.kodi.builtin.aac` (1.0.2), `game.controller.default` (1.0.46), `kodi.binary.global.gui` (5.15.0), `kodi.binary.global.filesystem` (1.1.9).
+- Messstand: Release-Build 0 Warnungen/0 Fehler; `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht geprüft: Lauf gegen produktive Kodi-Add-ons (nur mit Autorisierung), Verhalten mit echten Repositories sowie Zyklen über das synthetische `AddonDependencyGraph`-Modell hinaus.
+
