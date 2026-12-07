@@ -2,7 +2,7 @@
 
 Ziel: Ein nachvollziehbares Backup der ausdrücklich gewählten Kodi-Benutzerdaten erzeugen und in ein ausdrücklich bestätigtes Ziel wiederherstellen, mit Pfad-, Größen- und Integritätsprüfungen vor jedem Schreiben.
 
-Ausgangslage im Code: `BackupManifestValidator`, `RestorePreview`, `AddonManifestBackupWriter/Verifier` (eingeschränkter Writer für ausgewählte `addon.xml`, kein vollständiges Backup, **kein Restore**), seit 07.12.2026 `UserDataBackupWriter` (vollständiges `userdata`-Backup ohne `Cache`/`Thumbnails`, **kein Restore**) und keine Oberflächenanbindung. `SECURITY.md` schließt ein Release bis zum Nachweis der Schutzmaßnahmen aus.
+Ausgangslage im Code: `BackupManifestValidator`, `RestorePreview`, `AddonManifestBackupWriter/Verifier` (eingeschränkter Writer für ausgewählte `addon.xml`, kein vollständiges Backup, **kein Restore**), seit 07.12.2026 `UserDataBackupWriter` (vollständiges `userdata`-Backup ohne `Cache`/`Thumbnails`) und `UserDataBackupVerifier` (strenger Lesezugriff auf dieses Manifestformat, ohne Extraktion), **kein Restore** und keine Oberflächenanbindung. `SECURITY.md` schließt ein Release bis zum Nachweis der Schutzmaßnahmen aus.
 
 ## Kriterien
 
@@ -29,9 +29,10 @@ Vorhanden (Kern, ohne Oberfläche):
 - `RestorePreview`: reine Aggregation übergebener Kategorien/Beobachtungen (kein I/O, keine Autorisierung).
 - `AddonManifestBackupWriter`/`AddonManifestBackupVerifier`: eingeschränktes ZIP nur für ausgewählte `addon.xml` (1 024 Dateien / 32 MiB je Datei / 128 MiB gesamt), atomare Veröffentlichung, Prüfung von Größe und SHA-256; **kein vollständiges Backup, kein Restore**.
 - `UserDataBackupWriter` (07.12.2026): vollständiges Backup der festen `userdata`-Liste (rekursiv, ohne oberste `Cache`-/`Thumbnails`-Verzeichnisse), relative Archivnamen mit Präfix `userdata/` (Zip-Slip-Abwehr vor dem ersten Schreibvorgang), Manifest `manifest.json` mit **UTC-Zeitstempel je Datei**, SHA-256 und Größe, Grenzen 50 000/2 GiB/20 GiB, rein lesende Quellen mit Vor-/Nachvergleich, atomare Veröffentlichung ohne Überschreiben. **Kein Restore, keine Prozesserkennung, keine Oberfläche.**
+- `UserDataBackupVerifier` (07.12.2026): strenger Verifier für **dieses** Manifestformat, ohne Extraktion. Er verlangt genau `manifest.json`, dass jeder Archivname mit `userdata/` beginnt und die Schreibweise exakt dem Manifest entspricht (Groß-/Kleinschreibungs-Aliase werden abgelehnt), das Wurzelobjekt exakt `FormatVersion` + `Entries`, je Eintrag exakt `Path`, `SizeBytes`, `Sha256`, `TimestampUtc` mit **explizitem UTC-Offset** (`Z` oder `+00:00`; lokale Offsets werden abgelehnt, nicht umgerechnet), Abgleich von Größe und SHA-256 je Datei sowie die M6-Grenzen aus dem Manifest. Er liefert nur einen festen Status (`Verified`/`Invalid`/`LimitExceeded`/`Unavailable`) und einen Zähler — keine Namen, Daten oder Meldungen; ZIP64 ist erlaubt (anders als beim Add-on-Verifier, weil ein legitimes `userdata`-Archiv über 4 GiB ZIP64 benötigt), symbolische Links werden über die externen Attribute abgelehnt. SHA-256 belegt Korruption, nicht Authentizität; der Aufrufer öffnet den Stream sicher und stabil.
 
 Offen (nächste Arbeitspakete):
-- **M6-1/M6-3** Kern vorhanden (`UserDataBackupWriter`, UTC-Zeitstempel, Zip-Slip-Test mit acht Varianten). Offen: sichtbare und bestätigbare Umfangsliste in der Oberfläche; ein strenger Verifier für **dieses** Manifestformat (der `AddonManifestBackupVerifier` akzeptiert nur das Add-on-Format).
+- **M6-1/M6-3** Kern vorhanden (`UserDataBackupWriter`, UTC-Zeitstempel, Zip-Slip-Test mit acht Varianten, `UserDataBackupVerifier` für dieses Manifestformat). Offen: sichtbare und bestätigbare Umfangsliste in der Oberfläche; Anbindung des Verifiers an einen Restore.
 - **M6-2** Kodi-Prozess- und Dateisperr-Erkennung beim Start (Prüfsummen der Quellen vor=nach sind belegt, die Prozesserkennung fehlt).
 - **M6-4/M6-5** Restore mit Integritätsprüfung vor dem ersten Schreiben, Zielprüfung (Reparse best effort), Trockenlauf, Bestätigung je Konflikt.
 - **M6-6/M6-7** feste Fehlerfälle inkl. Statusdatei/Journal; Oberfläche mit Bestätigung und Umfangsanzeige.

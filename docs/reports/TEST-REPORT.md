@@ -269,3 +269,18 @@ Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **
 
 Nicht geprüft: Live-Lauf gegen eine echte Kodi-`userdata` (nur mit ausdrücklicher Autorisierung; M6-8 verlangt eine Wegwerfkopie), Kodi-Prozess- und Sperrerkennung (nicht implementiert), Restore, Verhalten auf einem Dateisystem mit Reparse Points als Quelldatei (im Test nicht erzeugbar; Verweise werden übersprungen und gezählt), Ablehnung eines tatsächlich vorhandenen ungültigen Dateinamens (Windows verhindert das Anlegen; die Regel ist über den Validator abgedeckt).
 
+## M6 Backup & Recovery — strenger `userdata`-Verifier (07.12.2026)
+
+Neu: `UserDataBackupVerifier` (`src/Kodimans.Core/Backup/`) liest ein vom `UserDataBackupWriter` erzeugtes Archiv **ohne Extraktion** und prüft es streng gegen dieses Manifestformat (der `AddonManifestBackupVerifier` akzeptiert nur das Add-on-Format). Rückgabe ist nur ein fester Status (`Verified`/`Invalid`/`LimitExceeded`/`Unavailable`) und ein Zähler — keine Namen, Daten oder Meldungen.
+
+Synthetisch (`tests/Kodimans.Backup.Tests`, jetzt 22 Prüfungen, alle `PASS`):
+
+- **Echter Writer-Lauf (M6-3/M6-4):** `UserDataBackupWriter` erzeugt ein Archiv aus fünf Dateien; der Verifier meldet `Verified` mit `FilesVerified == 5`, und die Quellen sind nach dem Lesen SHA-256-gleich.
+- **Manipulation und Umfang (M6-4):** manipulierter Inhalt, fehlender Manifesteintrag, überzähliger Archiveintrag, Eintrag außerhalb `userdata/` (`addons/`) und ein Nicht-ZIP ergeben `Invalid`.
+- **Strikte Manifestfelder (M6-3):** unbekanntes Wurzel-/Eintragsfeld, doppeltes Wurzelfeld, fehlendes `TimestampUtc`, Offset `+02:00`, falscher Typ und ein Zeitstempel ohne Zonenangabe werden abgelehnt; das korrekte Manifest ergibt `Verified`.
+- **Grenzen und Abbruch:** ein Manifest über 16 MiB ergibt `LimitExceeded`; ein vorab abgebrochenes Token löst `OperationCanceledException` aus.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **266 `PASS`/0 `FAIL`** (vorher 262); `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht geprüft: Live-Lauf des Verifiers gegen ein echtes Kodi-`userdata`-Archiv, Anbindung an einen Restore (nicht implementiert), Verhalten bei ZIP64-Archiven über 4 GiB (die Grenzenprüfung und die ZIP64-Freigabe sind implementiert, aber nicht mit einem realen Übergrößenarchiv belegt), Dateisysteme mit Reparse Points als Archiveintrag (symbolische Links werden über die externen Attribute abgelehnt; im Test nicht erzeugbar). M6 bleibt **nicht** abgenommen.
+

@@ -19,3 +19,13 @@ Die Prüfung arbeitet ausschließlich mit bereits bereitgestellten Objekten. Sie
 
 Nicht enthalten: Kodi-Prozess- und Sperrerkennung, Restore, Oberfläche, Journal oder Statusdatei, Verschlüsselung. Dateiinhalte werden nicht auf Geheimnisse geprüft; SHA-256 belegt keine Authentizität. Das Ergebnis ist keine Freigabe zur Wiederherstellung.
 
+## Strenger `userdata`-Verifier
+
+`UserDataBackupVerifier.VerifyAsync(stream, cancellationToken)` liest ein mit `UserDataBackupWriter` erzeugtes Archiv **ohne Extraktion** und prüft es streng gegen das Writer-Format. Rückgabe ist `UserDataBackupVerification` mit einem festen Status (`Verified`, `Invalid`, `LimitExceeded`, `Unavailable`) und der Anzahl geprüfter Dateien — **keine** Archivnamen, Inhalte oder Ausnahmetexte.
+
+- **Form:** Das Archiv muss genau `manifest.json` enthalten (`ManifestEntryName`), jeder Archivname muss mit `userdata/` beginnen (`ArchivePrefix`) und exakt der Manifest-Schreibweise entsprechen. Der Nachschlag ist ohne Groß-/Kleinschreibung, ein Alias wie `Manifest.json` oder `userdata/X` wird aber abgelehnt, nicht stillschweigend zugeordnet.
+- **Manifest:** Das Wurzelobjekt enthält exakt `FormatVersion` und `Entries`; jeder Eintrag exakt `Path`, `SizeBytes`, `Sha256` und `TimestampUtc`. Unbekannte Felder, doppelte Felder, fehlende Pflichtfelder und falsche Typen ergeben `Invalid`. `TimestampUtc` muss ein expliziter UTC-Zeitpunkt sein (`Z` oder `+00:00`, Offset null); lokale Offsets werden abgelehnt statt umgerechnet. Der `BackupManifestValidator` prüft zusätzlich Pfade, Duplikate und SHA-256-Format.
+- **Inhalt:** Für jeden Manifesteintrag müssen ein passender Archiveintrag mit gleicher Länge existieren und der per `IncrementalHash` (SHA-256) berechnete Hash muss übereinstimmen (`CryptographicOperations.FixedTimeEquals`). Größe, Dateizahl und Gesamtumfang werden gegen die M6-Grenzen geprüft.
+- **Grenzen:** Manifest ≤ 16 MiB (`MaximumManifestBytes`), Archiv ≤ Gesamtgrenze + 64 MiB (`MaximumArchiveBytes`), Erweiterungsverhältnis ≤ 1000 (`MaximumExpansionRatio`), 50 000 Einträge, 2 GiB je Datei, 20 GiB gesamt. ZIP64 ist **erlaubt** (anders als beim Add-on-Verifier, weil ein legitimes `userdata`-Archiv über 4 GiB ZIP64 benötigt); symbolische Links werden über die externen Attribute abgelehnt.
+- **Aufrufer:** Ein Stream, der nicht lesbar oder nicht suchbar ist, ergibt `Unavailable`; Abbruch wird weitergereicht. Der Aufrufer öffnet den Stream sicher und sorgt für einen stabilen Schnappschuss. SHA-256 belegt Korruption, nicht Authentizität.
+

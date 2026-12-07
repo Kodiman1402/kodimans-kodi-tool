@@ -278,6 +278,90 @@ Test("M6-2 Userdata-Backup lehnt fehlende Quelle, unsichere Ziele und leeren Umf
     }
     finally { Directory.Delete(root, recursive: true); }
 });
+Test("M6-3/M6-4 Userdata-Verifier: Writer-Backup wird verifiziert, Quellen bleiben unverändert", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, _, _) = PrepareUserData(root);
+        var before = Directory.GetFiles(userData, "*", SearchOption.AllDirectories)
+            .ToDictionary(path => path, path => SHA256.HashData(File.ReadAllBytes(path)));
+        var destination = Path.Combine(root, "backup.zip");
+        var result = new UserDataBackupWriter().CreateAsync(userData, destination).GetAwaiter().GetResult();
+        using var file = File.OpenRead(destination);
+        var verification = new UserDataBackupVerifier().VerifyAsync(file).GetAwaiter().GetResult();
+        Check(verification.State == UserDataBackupVerificationState.Verified);
+        Check(verification.FilesVerified == 5 && result.FileCount == 5);
+        foreach (var (path, hash) in before)
+            Check(SHA256.HashData(File.ReadAllBytes(path)).SequenceEqual(hash));
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+Test("M6-4 Userdata-Verifier: Manipulation, fehlende, überzählige und fremde Einträge abgelehnt", () =>
+{
+    var verifier = new UserDataBackupVerifier();
+    var data = Encoding.UTF8.GetBytes("payload");
+    var hash = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    byte[] Manifest(string path) => Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+    {
+        FormatVersion = 1,
+        Entries = new[] { new { Path = path, SizeBytes = data.Length, Sha256 = hash, TimestampUtc = "2026-12-07T10:00:00+00:00" } }
+    }));
+    using (var control = CreateArchive(("manifest.json", Manifest("userdata/x.txt")), ("userdata/x.txt", data)))
+        Check(verifier.VerifyAsync(control).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Verified);
+    var altered = data.ToArray(); altered[0] ^= 1;
+    using (var tampered = CreateArchive(("manifest.json", Manifest("userdata/x.txt")), ("userdata/x.txt", altered)))
+        Check(verifier.VerifyAsync(tampered).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Invalid);
+    using (var extra = CreateArchive(("manifest.json", Manifest("userdata/x.txt")), ("userdata/x.txt", data), ("userdata/extra.txt", data)))
+        Check(verifier.VerifyAsync(extra).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Invalid);
+    using (var missing = CreateArchive(("manifest.json", Manifest("userdata/missing.txt")), ("userdata/present.txt", data)))
+        Check(verifier.VerifyAsync(missing).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Invalid);
+    using (var foreign = CreateArchive(("manifest.json", Manifest("addons/x.txt")), ("addons/x.txt", data)))
+        Check(verifier.VerifyAsync(foreign).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Invalid);
+    using (var notZip = new MemoryStream(Encoding.UTF8.GetBytes("not a zip")))
+        Check(verifier.VerifyAsync(notZip).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Invalid);
+});
+Test("M6-3 Userdata-Verifier: strikte Manifestfelder und UTC-Pflicht", () =>
+{
+    var verifier = new UserDataBackupVerifier();
+    var data = new byte[] { 42 };
+    var hash = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    string Entry(bool withTimestamp = true, string timestamp = "\"2026-12-07T10:00:00+00:00\"", string extra = "") =>
+        "{\"Path\":\"userdata/x\",\"SizeBytes\":1,\"Sha256\":\"" + hash + "\"" +
+        (withTimestamp ? ",\"TimestampUtc\":" + timestamp : "") + extra + "}";
+    string Root(string entry, string extra = "") => "{\"FormatVersion\":1,\"Entries\":[" + entry + "]" + extra + "}";
+    void Reject(string manifest)
+    {
+        using var archive = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(manifest)), ("userdata/x", data));
+        Check(verifier.VerifyAsync(archive).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Invalid);
+    }
+    using (var ok = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(Root(Entry()))), ("userdata/x", data)))
+        Check(verifier.VerifyAsync(ok).GetAwaiter().GetResult().State == UserDataBackupVerificationState.Verified);
+    Reject(Root(Entry(), ",\"Extra\":1"));
+    Reject("{\"FormatVersion\":1,\"FormatVersion\":1,\"Entries\":[" + Entry() + "]}");
+    Reject(Root(Entry(extra: ",\"Extra\":1")));
+    Reject(Root(Entry(withTimestamp: false)));
+    Reject(Root(Entry(timestamp: "\"2026-12-07T10:00:00+02:00\"")));
+    Reject(Root(Entry(timestamp: "123")));
+    Reject(Root(Entry(timestamp: "\"2026-12-07T10:00:00\"")));
+});
+Test("M6-3 Userdata-Verifier: Manifestgrenze und Abbruch", () =>
+{
+    var verifier = new UserDataBackupVerifier();
+    using (var large = CreateArchive(("manifest.json", new byte[UserDataBackupVerifier.MaximumManifestBytes + 1]), ("userdata/x", new byte[1])))
+        Check(verifier.VerifyAsync(large).GetAwaiter().GetResult().State == UserDataBackupVerificationState.LimitExceeded);
+    var data = new byte[] { 1 };
+    var hash = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    var manifest = JsonSerializer.Serialize(new
+    {
+        FormatVersion = 1,
+        Entries = new[] { new { Path = "userdata/x", SizeBytes = 1, Sha256 = hash, TimestampUtc = "2026-12-07T10:00:00+00:00" } }
+    });
+    using var archive = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(manifest)), ("userdata/x", data));
+    using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+    try { verifier.VerifyAsync(archive, cancelled.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
+    catch (OperationCanceledException) { }
+});
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 
