@@ -46,9 +46,10 @@ public static class KodiLogDiagnosticsReader
         FileStream stream;
         try
         {
-            // Read-only and shared: a running Kodi instance is never blocked or modified.
-            stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
-                ReadBufferBytes, FileOptions.SequentialScan);
+            // Read-only and shared; Delete is shared too so a concurrent log rotation
+            // (rename) by a running Kodi instance is not blocked by the diagnose.
+            stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, ReadBufferBytes, FileOptions.SequentialScan);
         }
         catch (FileNotFoundException) { return Unobserved(LogObservationState.Missing); }
         catch (DirectoryNotFoundException) { return Unobserved(LogObservationState.Missing); }

@@ -274,6 +274,59 @@ Test("Eine mitten im Schreiben endende Datei ergibt einen Teilbefund", () =>
     Check(result.Assessment.RecognizedMarkers == 1 && result.Assessment.Findings.Count == 0);
 });
 
+Test("Ein Umbenennen während eines offenen Lesehandles gelingt (Rotation)", () =>
+{
+    var path = WriteLog(LogLine("info") + LogLine("error"));
+    var moved = path + ".rotated";
+    // Gleiche Freigabe wie KodiLogDiagnosticsReader: Delete ist mitfreigegeben, damit eine
+    // laufende Kodi-Instanz die Datei trotz offenem Lesehandle umbenennen (rotieren) darf.
+    using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+    {
+        File.Move(path, moved);
+        Check(!File.Exists(path) && File.Exists(moved));
+    }
+
+    temporaryFiles.Add(moved);
+    var result = KodiLogDiagnosticsReader.Read(moved);
+    Check(result.Assessment.State == LogObservationState.Read);
+    Check(result.Assessment.LinesExamined == 2 && result.Assessment.RecognizedMarkers == 2);
+});
+
+Test("Dauerlast: gleichzeitiges Anhängen während wiederholter Läufe bleibt konsistent", () =>
+{
+    var path = WriteLog(LogLine("info"));
+    var block = new UTF8Encoding(false).GetBytes(LogLine("warning"));
+    using var stop = new CancellationTokenSource();
+    var writer = Task.Run(() =>
+    {
+        using var stream = new FileStream(path, FileMode.Append, FileAccess.Write,
+            FileShare.ReadWrite | FileShare.Delete);
+        while (!stop.IsCancellationRequested)
+        {
+            stream.Write(block, 0, block.Length);
+            stream.Flush();
+            Thread.Sleep(1);
+        }
+    });
+
+    var previousLines = 0;
+    var rounds = 0;
+    var deadline = Environment.TickCount64 + 1_500;
+    while (Environment.TickCount64 < deadline)
+    {
+        var result = KodiLogDiagnosticsReader.Read(path);
+        Check(result.Assessment.State is LogObservationState.Read or LogObservationState.PartiallyRead);
+        Check(result.SkippedLines <= 1);
+        Check(result.Assessment.LinesExamined >= previousLines);
+        previousLines = result.Assessment.LinesExamined;
+        rounds++;
+    }
+
+    stop.Cancel();
+    Check(writer.Wait(TimeSpan.FromSeconds(5)) && writer.IsCompletedSuccessfully);
+    Check(rounds > 5 && previousLines > 1);
+});
+
 Test("Diagnoseergebnis führt keine Zeichenketten und damit keine Logtexte", () =>
 {
     Check(ContainsNoText(typeof(KodiLogDiagnosticsResult)));

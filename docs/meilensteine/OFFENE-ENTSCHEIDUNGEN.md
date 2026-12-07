@@ -13,7 +13,7 @@ Prüfplan für einen Linux-Host (Ubuntu 24.04, reproduzierbar):
 3. `dotnet run --project tests/Kodimans.App.Tests -c Debug -- --live-reconnect --kodi-dir <pfad>`; der Harness prüft die Ports 8080/9090 und den fremden Prozess bereits plattformneutral, erwartet aber heute `kodi.exe` und Windows-Pfadgrenzen.
 4. Erst nach einem erfolgreichen Lauf darf „Linux unterstützt“ irgendwo behauptet werden; bis dahin bleibt die Aussage auf Windows 11 x64 beschränkt.
 
-Was die Anwendung selbst angeht: `KodiWebSocketEndpoint`, die Parser, die Sitzung und das Journal sind plattformneutral (keine Windows-APIs außer `DpapiCredentialStore` in `Kodimans.Infrastructure`, das ausschließlich `net10.0-windows` zielt). Der Live-Harness ist die einzige Stelle mit Windows-Annahmen (`kodi.exe`, Pfadprüfung innerhalb `test-environment`, Prozessnamen).
+Was die Anwendung selbst angeht: `KodiWebSocketEndpoint`, die Parser, die Sitzung und das Journal sind plattformneutral (keine Windows-APIs außer `DpapiCredentialStore` in `Kodimans.Infrastructure`, das ausschließlich `net10.0-windows` zielt). Der Live-Harness ist die einzige Stelle mit Windows-Annahmen (`kodi.exe`, Pfadprüfung innerhalb `test-environment`, Prozessnamen). Statische Gegenprüfung am 07.12.2026 über `src/Kodimans.Core` (alle `.cs`, ohne `obj`/`bin`) auf `Microsoft.Win32`, `Registry`, `DllImport`, `Environment.SpecialFolder`, `\Windows` und Pfadtrenner: ein einziger Treffer, `Path.DirectorySeparatorChar` in `Backup/AddonManifestBackupWriter.cs` — plattformneutral (liefert unter Linux `/`). Diagnose-Leser und Add-on-Regeln enthalten keine Windows-spezifische API.
 
 **Entscheidung nötig:** (a) Harness plattformfähig machen und Linux-Lauf auf einem echten Linux-Host nachholen, (b) Aussage dauerhaft auf Windows begrenzen und im README so ausweisen, (c) WSL-Installation autorisieren und dort einen eingeschränkten Nachweis führen (bleibt VM-Nachweis, kein Desktop-Nachweis).
 
@@ -24,3 +24,9 @@ Stand: `NetworkViewModel` führt genau eine Sitzung (`SessionContext`, Sperre ü
 Umsetzung mehrerer Sitzungen bedeutet: Sitzungsliste statt Einzelfeld, Auswahl und Trennung je Sitzung, Wiederaufbau je Sitzung mit eigener Generation, zugeordnete Journalfolge, neue Sperrlogik (welche Aktion gilt welcher Sitzung), Umbau von Oberfläche und Tests. Sicherheitsfolgen: mehrere gleichzeitige Verbindungen zu möglicherweise verschiedenen Geräten, mehrere Endpunkte im Journal-Kontext (der Code bleibt gleich, aber die Zuordnung fehlt), zusätzliche Zustände im Fehlerpfad.
 
 **Entscheidung nötig:** (a) Grenze festschreiben (eine Sitzung je Fenster, zweites Fenster als Weg zu einem zweiten Gerät) und in README/ARCHITECTURE als Entscheidung führen, (b) Umbau auf mehrere Sitzungen als eigenes Arbeitspaket mit Kriterien und Sicherheitsprüfung, (c) Zwischenweg: mehrere Fenster erlauben, je Fenster eine Sitzung, mit gemeinsamer Geräteablage und Hinweis auf Parallelzugriff.
+
+## 3. Akustische Live-Region-Ansage (Sprachausgabe)
+
+Stand 07.12.2026: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automationsname sind belegt (`tests/Kodimans.LiveRegion.Tests`, acht Prüfungen, dazu zwei Ereignisse in der laufenden Release-Anwendung). Eine akustische Ansage durch eine reale Sprachausgabe (etwa NVDA oder die Windows-Sprachausgabe) ist **nicht** belegt: In dieser Umgebung empfangen PowerShell-UIA-Clients keine Ereignisse, und eine Sprachausgabe lässt sich nicht automatisiert „hören“. Das ist eine Messgrenze der Umgebung, keine Produktlücke.
+
+**Entscheidung nötig:** (a) manuellen Hörtest durch den Nutzer mit aktivem Screenreader als Abnahmeschritt protokollieren, (b) `AutomationEvents.LiveRegionChanged` als technischen Nachweis akzeptieren und die akustische Wirkung dauerhaft als „nicht geprüft“ führen.
