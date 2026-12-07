@@ -226,6 +226,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _diagnosticLog.Record(DiagnosticEventCode.LocalScanFailed);
     }
 
+    private static string AddonLabel(KodiAddonInfo addon) =>
+        addon.Name is { Length: > 0 } ? $"{addon.Name} ({addon.Id})" : addon.Id;
+
+
     private async Task AnalyzeAddonsAsync()
     {
         if (IsScanning || _installations.Count == 0) return;
@@ -248,7 +252,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                 var state = result.State switch { AddonInventoryState.Complete => "ohne bekannte Auslassungen gelesen", AddonInventoryState.Partial => "teilweise gelesen", _ => "nicht verfügbar" };
                 lines.Add($"{installation.AddonsDirectory}: {state}; {result.Addons.Count} Add-ons, {result.Skipped} ausgelassen. " + string.Join(" ", result.Notices));
                 foreach (var addon in result.Addons.Take(200))
-                    lines.Add($"  {addon.Id} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
+                    lines.Add($"  {AddonLabel(addon)} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
                 if (result.Addons.Count > 200) lines.Add("  Anzeige auf 200 Add-ons begrenzt.");
                 if (result.State != AddonInventoryState.Unavailable)
                 {
@@ -297,12 +301,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                         foreach (var cycle in graph.Cycles.Take(20))
                             lines.Add($"    Zyklische Gruppe: {string.Join(", ", cycle.Take(20))}{(cycle.Count > 20 ? " …" : "")}");
                         if (graph.Cycles.Count > 20) lines.Add("    Anzeige zyklischer Gruppen auf 20 begrenzt.");
-                        lines.Add("  Mindestversionsvergleich nur für eindeutige IDs und einfache numerische Punktversionen; Varianten und fehlende Werte bleiben unbekannt. Keine Aussage über Aktivierung oder Kompatibilität.");
+                        lines.Add("  Mindestversionsvergleich nur für eindeutige IDs nach Kodi-Regeln (numerische Segmente, Suffixe, Epoche und Revision); ungültige, fehlende oder abweichende Angaben bleiben unbekannt. Keine Aussage über Aktivierung oder Kompatibilität.");
                         foreach (var version in analysis.Versions.Take(100))
                         {
                             var verdict = version.State switch
                             {
-                                AddonMinimumVersionState.AtLeastMinimum => "Mindestversion numerisch erreicht",
+                                AddonMinimumVersionState.AtLeastMinimum => "Mindestversion erreicht",
                                 AddonMinimumVersionState.BelowMinimum => "unter Mindestversion",
                                 _ => "Mindestversion unbekannt"
                             };

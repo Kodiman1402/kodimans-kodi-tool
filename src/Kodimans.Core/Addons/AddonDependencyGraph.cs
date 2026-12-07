@@ -18,8 +18,8 @@ public sealed record AddonDependencyGraphResult(bool InventoryPartial, IReadOnly
 /// </summary>
 public static class AddonDependencyGraph
 {
-    public const int MaximumNodes = 5000;
-    public const int MaximumEdges = 100_000;
+    public const int MaximumNodes = 2000;
+    public const int MaximumEdges = 10_000;
     public const int MaximumDependenciesPerNode = 512;
     private static readonly Regex IdPattern = new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,255}\z",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);

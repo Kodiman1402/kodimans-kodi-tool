@@ -594,5 +594,15 @@ Ehrliche Bestandsaufnahme: Der Meilenstein war im Code weiter als die README beh
 
 Neu (M5-8): Live-Harness `--live-addons` (`tests/Kodimans.App.Tests/LiveAddons.cs`), rein lesend gegen `test-environment/Kodi/addons`. Ergebnis: 55 Manifeste → `Complete`, 55 Add-ons, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten; SHA-256-Aggregat der `addon.xml` vor=nach (PASS). Release-Build 0/0, Format sauber.
 
-Damit sind M5-1 bis M5-8 im Kern belegt. Offen sind drei benannte Abweichungen: (1) Anzeigename wird nicht aus `addon.xml` gelesen; (2) Kodi-Versions-Suffixe (`~`, `:`) ergeben `Unknown` statt Regelurteil; (3) Grenzwerte weichen ab (Manifest 1 MiB statt 256 KiB; Graph 5 000/100 000 statt 2 000/10 000). Status je Kriterium in `docs/meilensteine/M5-Addons.md`. Nächste Schritte: diese drei Punkte angleichen, dann förmliche M5-Abnahme.
+Damit sind M5-1 bis M5-8 im Kern belegt. Die drei benannten Abweichungen wurden am 07.12.2026 angeglichen: (1) Anzeigename wird jetzt aus `addon.xml` gelesen (max. 128 Zeichen, Steuerzeichen verworfen) und in Oberfläche/Inventar gezeigt; (2) der Versionsvergleich folgt den Kodi-Regeln (`~`-Suffixe, `:`-Epoche, `-`-Revision), ungültige/fehlende Angaben bleiben `Unknown`; (3) Grenzwerte vereinheitlicht auf Manifest 256 KiB und Graph 2 000 Knoten/10 000 Kanten. Nächster Schritt: förmliche M5-Abnahme.
+
+## M5 Add-ons: Anzeigename, Kodi-Versionsregeln und Grenzwerte angeglichen (07.12.2026)
+
+Drei zuvor benannte Abweichungen wurden behoben und mit Tests belegt.
+
+1. Anzeigename: `KodiAddonInventoryAnalyzer` liest jetzt das optionale `name`-Attribut der `<addon>`-Wurzel (nur bei Tiefe 0, auf 128 Zeichen begrenzt, Steuerzeichen verworfen) in `KodiAddonInfo.Name`. Oberfläche und Live-Harness zeigen `Name (id)`, falls vorhanden. Ein Test prüft das gelesene Attribut und das Verwerfen von Steuerzeichen.
+2. Kodi-Versionsregeln: `AddonMinimumVersion.Compare` folgt jetzt den Kodi-Regeln — numerische Punktsegmente, `~`-Suffix (kleiner als die Basisversion), `:`-Epoche (gewinnt vor dem Strichvergleich) und `-`-Revision. Ungültige, fehlende oder unpassende Angaben bleiben `Unknown`. Neue Tests decken Suffix, Epoche und Revision ab; das sichtbare Urteil lautet „Mindestversion erreicht“, wenn die Regel erfüllt ist.
+3. Grenzwerte: Manifest-Obergrenze 1 MiB → 256 KiB; `AddonDependencyGraph` 5 000/100 000 → 2 000 Knoten/10 000 Kanten (Kette im Test 2 000 Knoten/1 999 Kanten). Der UI-Wächter nutzt die Konstanten bereits dynamisch.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **256 PASS, 0 FAIL** (vorher 254); `dotnet format --verify-no-changes` ohne Befund; Live-`--live-addons` unverändert `Complete` (55 Manifeste, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten, SHA-256 vor=nach). Offen: förmliche M5-Abnahme.
 

@@ -117,6 +117,16 @@ try
         Check(result.Notices.Any(x => x.Contains("Versionsangabe fehlt")), "Fehlende Mindestversion nicht erläutert");
         Check(before.SequenceEqual(SHA256.HashData(File.ReadAllBytes(path))), "Manifest verändert");
     });
+    await Run("Add-ons: Anzeigename gelesen und unzulässige Namen verworfen", async () =>
+    {
+        var root = Dir("addon-name");
+        FileAt(Path.Combine(root, "named", "addon.xml"), "<addon id=\"plugin.named\" name=\"Beispiel Add-on\" version=\"1.0\"><requires /></addon>");
+        FileAt(Path.Combine(root, "control", "addon.xml"), "<addon id=\"plugin.control\" name=\"Zeile&#10;Umbruch\" version=\"1.0\"><requires /></addon>");
+        var result = await addonAnalyzer.AnalyzeAsync(root);
+        Check(result.Addons.Single(a => a.Id == "plugin.named").Name == "Beispiel Add-on", "Anzeigename nicht gelesen");
+        Check(result.Addons.Single(a => a.Id == "plugin.control").Name is null, "Steuerzeichen im Anzeigenamen nicht verworfen");
+    });
+
     await Run("Add-ons: fehlende Manifeste und Versionen werden eingeordnet", async () =>
     {
         var root = Dir("addon-missing-metadata");

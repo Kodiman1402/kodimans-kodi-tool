@@ -274,10 +274,10 @@ tests.Add(("Add-on-Inventar zeigt begrenzte Metadaten", async () =>
     var item = installation with { AddonsDirectory = @"C:\synthetic\addons" };
     detector.Run = (_, _) => Task.FromResult(new KodiDetectionResult(new[] { item }, Array.Empty<KodiDetectionIssue>()));
     addons.Run = (_, _) => Task.FromResult(new KodiAddonInventory(AddonInventoryState.Complete,
-        new[] { new KodiAddonInfo("plugin.video.example", "1.0", Array.Empty<KodiAddonDependency>()) }, 0, Array.Empty<string>()));
+        new[] { new KodiAddonInfo("plugin.video.example", "1.0", Array.Empty<KodiAddonDependency>(), "Beispiel-Add-on") }, 0, Array.Empty<string>()));
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
-    Check(vm.ScanResults.Contains("plugin.video.example") && vm.ScanResults.Contains("1.0"), "Inventar fehlt");
+    Check(vm.ScanResults.Contains("plugin.video.example") && vm.ScanResults.Contains("1.0") && vm.ScanResults.Contains("Beispiel-Add-on"), "Inventar oder Anzeigename fehlt");
 }
 ));
 tests.Add(("Add-on-Graph zeigt Inventarlücken und Zyklen mit Einschränkung", async () =>
@@ -308,7 +308,7 @@ tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbeh
             new KodiAddonInfo("a", "1.0", new[] {
                 new KodiAddonDependency("b", "1.0.0", false),
                 new KodiAddonDependency("c", "2.0", true),
-                new KodiAddonDependency("d", "1.0~beta", false),
+                new KodiAddonDependency("d", "1.0 beta", false),
                 new KodiAddonDependency("e", "1.0", false),
                 new KodiAddonDependency("absent", "1.0", false) }),
             new KodiAddonInfo("b", "1.0", Array.Empty<KodiAddonDependency>()),
@@ -320,9 +320,9 @@ tests.Add(("Mindestversionen nur bei eindeutiger ID und ohne Kompatibilitätsbeh
     var vm = Fresh(); vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
     vm.AnalyzeAddonsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanResults.Contains("a → b: erforderlich, unter Mindestversion") &&
-          vm.ScanResults.Contains("a → c: optional, Mindestversion numerisch erreicht") &&
+          vm.ScanResults.Contains("a → c: optional, Mindestversion erreicht") &&
           vm.ScanResults.Contains("a → d: erforderlich, Mindestversion unbekannt"), "Versionsstände falsch");
-    Check(!vm.ScanResults.Contains("a → e: erforderlich, Mindestversion numerisch") &&
+    Check(!vm.ScanResults.Contains("a → e: erforderlich, Mindestversion erreicht") &&
           vm.ScanResults.Contains("a → e: erforderlich, ID mehrfach im Inventar") &&
           vm.ScanResults.Contains("a → absent: erforderlich, nicht im Benutzerinventar") &&
           vm.ScanResults.Contains("Keine Aussage über Aktivierung oder Kompatibilität"), "Mehrdeutigkeit oder Grenze fehlt");

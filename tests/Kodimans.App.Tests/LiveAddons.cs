@@ -47,7 +47,10 @@ internal static class LiveAddons
         var dependencies = result.Addons.Sum(a => (long)a.Dependencies.Count);
         Console.WriteLine($"Ohne Versionsangabe: {withoutVersion}; Abhängigkeiten gesamt: {dependencies}");
         foreach (var addon in result.Addons.OrderBy(a => a.Id, StringComparer.Ordinal).Take(10))
-            Console.WriteLine($"  {addon.Id} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
+        {
+            var label = addon.Name is { Length: > 0 } ? $"{addon.Name} ({addon.Id})" : addon.Id;
+            Console.WriteLine($"  {label} · Version {addon.Version ?? "unbekannt"} · {addon.Dependencies.Count} Abhängigkeiten");
+        }
 
         var unchanged = before == after && countBefore == countAfter;
         Console.WriteLine(unchanged

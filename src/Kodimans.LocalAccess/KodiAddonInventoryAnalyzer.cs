@@ -5,7 +5,7 @@ namespace Kodimans.LocalAccess;
 
 public enum AddonInventoryState { Complete, Partial, Unavailable }
 public sealed record KodiAddonDependency(string Id, string? MinimumVersion, bool Optional);
-public sealed record KodiAddonInfo(string Id, string? Version, IReadOnlyList<KodiAddonDependency> Dependencies);
+public sealed record KodiAddonInfo(string Id, string? Version, IReadOnlyList<KodiAddonDependency> Dependencies, string? Name = null);
 public sealed record KodiAddonInventory(AddonInventoryState State, IReadOnlyList<KodiAddonInfo> Addons,
     int Skipped, IReadOnlyList<string> Notices);
 
@@ -17,8 +17,9 @@ public sealed record KodiAddonInventory(AddonInventoryState State, IReadOnlyList
 public sealed class KodiAddonInventoryAnalyzer
 {
     private const int MaxDirectories = 5000;
-    private const int MaxBytes = 1024 * 1024;
+    private const int MaxBytes = 256 * 1024;
     private const int MaxDependencies = 512;
+    private const int MaxNameLength = 128;
     private static readonly Regex IdPattern = new(@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,255}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
     private static readonly Regex VersionPattern = new(@"\A[A-Za-z0-9][A-Za-z0-9.+_~:-]{0,127}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
@@ -117,7 +118,7 @@ public sealed class KodiAddonInventoryAnalyzer
             IgnoreComments = true
         };
         using var reader = XmlReader.Create(contents, settings);
-        string? id = null, version = null;
+        string? id = null, version = null, name = null;
         var dependencies = new List<KodiAddonDependency>();
         var rootSeen = false;
         var inRequires = false;
@@ -134,6 +135,11 @@ public sealed class KodiAddonInventoryAnalyzer
                 if (id is null || !IdPattern.IsMatch(id)) return null;
                 version = reader.GetAttribute("version");
                 if (version is not null && !VersionPattern.IsMatch(version)) return null;
+                // Display name is optional local metadata; keep it only if bounded and free of control
+                // characters so it cannot break the single-line inventory view.
+                name = reader.GetAttribute("name");
+                if (name is not null && (name.Length > MaxNameLength || name.Any(char.IsControl))) name = null;
+
             }
             else if (reader.Depth == 1)
             {
@@ -151,6 +157,6 @@ public sealed class KodiAddonInventoryAnalyzer
                 dependencies.Add(new(dependencyId, minimumVersion, optional == "true"));
             }
         }
-        return rootSeen && id is not null ? new(id, version, dependencies.AsReadOnly()) : null;
+        return rootSeen && id is not null ? new(id, version, dependencies.AsReadOnly(), name) : null;
     }
 }

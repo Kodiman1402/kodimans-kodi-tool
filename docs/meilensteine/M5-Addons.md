@@ -2,7 +2,7 @@
 
 Ziel: Den lokalen Add-on-Bestand lesend erfassen, Versionen und Abhängigkeiten prüfen und Konflikte benennen, ohne Add-on-Code auszuführen und ohne den Bestand zu verändern.
 
-Ausgangslage im Code: `KodiAddonInventoryAnalyzer` (`Kodimans.LocalAccess`) liest direkte Unterordner des erkannten Add-on-Pfads und wertet `addon.xml` mit einem begrenzten Parser aus; `AddonDependencyGraph` und `AddonMinimumVersion` (`Kodimans.Core.Addons`) prüfen Abhängigkeiten und Mindestversionen; die Oberfläche (`ShellViewModel.AnalyzeAddonsAsync`) zeigt höchstens 200 Datensätze mit sichtbarem Hinweis. Die Versionsregeln sind bewusst konservativ (siehe Umsetzungsstand).
+Ausgangslage im Code: `KodiAddonInventoryAnalyzer` (`Kodimans.LocalAccess`) liest direkte Unterordner des erkannten Add-on-Pfads und wertet `addon.xml` mit einem begrenzten Parser aus; `AddonDependencyGraph` und `AddonMinimumVersion` (`Kodimans.Core.Addons`) prüfen Abhängigkeiten und Mindestversionen; die Oberfläche (`ShellViewModel.AnalyzeAddonsAsync`) zeigt höchstens 200 Datensätze mit sichtbarem Hinweis. Die Versionsregeln folgen den Kodi-Regeln; ungültige oder fehlende Angaben bleiben bewusst `Unknown`.
 
 ## Kriterien
 
@@ -26,16 +26,16 @@ Ausgangslage im Code: `KodiAddonInventoryAnalyzer` (`Kodimans.LocalAccess`) lies
 
 | Kriterium | Stand | Nachweis / Lücke |
 | --- | --- | --- |
-| M5-1 Inventar | umgesetzt: direkte Unterordner, `id` und `version`, `requires/import`; kein Add-on-Code geladen/ausgeführt | `KodiAddonInventoryAnalyzer`; **Lücke: Anzeigename wird nicht gelesen** |
-| M5-2 Manifeste | umgesetzt: begrenzter `XmlReader` (DTD prohibiert, kein Resolver), fehlend/ungültig/übergroß → Auslass mit Hinweis, keine Ausnahme | Tests in `Kodimans.LocalAccess.Tests` (DTD/Entity, übergroß, fehlendes Manifest). **Abweichung: Grenze 1 MiB statt 256 KiB; Tiefe > 8 nicht explizit geprüft (iterativer Reader ignoriert alles unterhalb `depth 2`, daher rekursionsfrei)** |
-| M5-3 Versionsvergleich | teilweise: numerischer Segmentvergleich, ungleiche Segmentzahl streng, Suffixe → `Unknown` | `AddonMinimumVersion` (2 Tests). **Lücke: Kodi-Sonderregeln für Suffixe (`~`, `:`) fehlen** |
-| M5-4 Abhängigkeitsgraph | umgesetzt: iterativ (Kosaraju), Zyklen als Fund, doppelte IDs mehrdeutig, optionale Kanten, Grenzen; UI meldet „unter Mindestversion“ | `AddonDependencyGraph` (5000-Kette, Zyklen, Grenzen). **Abweichung: 5 000/100 000 statt 2 000/10 000** |
+| M5-1 Inventar | umgesetzt: direkte Unterordner, `id`, `version`, Anzeigename (max. 128 Zeichen, Steuerzeichen verworfen) und `requires/import`; kein Add-on-Code geladen/ausgeführt | `KodiAddonInventoryAnalyzer`; Anzeigename in Inventar/Oberfläche |
+| M5-2 Manifeste | umgesetzt: begrenzter `XmlReader` (DTD prohibiert, kein Resolver), fehlend/ungültig/übergroß → Auslass mit Hinweis, keine Ausnahme | Tests in `Kodimans.LocalAccess.Tests` (DTD/Entity, übergroß, fehlendes Manifest). Grenze 256 KiB; Tiefe > 8 nicht explizit geprüft (iterativer Reader ignoriert alles unterhalb `depth 2`, daher rekursionsfrei) |
+| M5-3 Versionsvergleich | umgesetzt: Kodi-Regeln (numerische Segmente, `~`-Suffixe, `:`-Epoche, `-`-Revision); ungültige/fehlende Angaben → `Unknown` | `AddonMinimumVersion` (3 Tests: numerisch, Suffixe/Epoche/Revision, ungültig) |
+| M5-4 Abhängigkeitsgraph | umgesetzt: iterativ (Kosaraju), Zyklen als Fund, doppelte IDs mehrdeutig, optionale Kanten, Grenzen 2 000 Knoten/10 000 Kanten; UI meldet „unter Mindestversion“ | `AddonDependencyGraph` (2000-Kette, Zyklen, Grenzen) |
 | M5-5 Reparse | umgesetzt best effort (Vorfahren + Kind), als nicht atomar dokumentiert | Reparse-Tests in `Kodimans.LocalAccess.Tests` (ohne Recht teils übersprungen) |
 | M5-6 Oberfläche | umgesetzt: 200er-Grenze mit sichtbarem Hinweis „Anzeige auf 200 Add-ons begrenzt.“, `InstallationOnly`/`SubProfile` ohne Datenpfad ausgeblendet, feste Konflikttexte, Status über Live-Region | `ShellViewModel.AnalyzeAddonsAsync`; App-Tests |
 | M5-7 Unveränderlichkeit | umgesetzt: SHA-256 vor/nach für Manifeste, Profile und Logs | Tests in `Kodimans.LocalAccess.Tests` („… verändert“) |
 | M5-8 Live-Nachweis | **durchgeführt 07.12.2026** gegen `test-environment/Kodi/addons`: 55 Manifeste → `Complete`, 55 Add-ons, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten; `addon.xml` bytegenau unverändert | Harness `--live-addons` (`tests/Kodimans.App.Tests/LiveAddons.cs`), Ergebnis in `TEST-REPORT.md` |
 
-Damit sind M5-1 bis M5-8 im Kern belegt. Offen sind die drei oben benannten Abweichungen (Anzeigename, Versions-Suffixe, Grenzwerte); sie sind vor der förmlichen Abnahme anzugleichen.
+Damit sind M5-1 bis M5-8 im Kern belegt. Die zuvor benannten Abweichungen (Anzeigename, Kodi-Versions-Suffixe, Grenzwerte Manifest 256 KiB / Graph 2 000 Knoten / 10 000 Kanten) sind am 07.12.2026 angeglichen. Offen ist nur noch die förmliche M5-Abnahme (Checkliste, Nutzerbestätigung).
 
 ## Nicht Teil dieses Meilensteins
 

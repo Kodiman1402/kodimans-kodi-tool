@@ -35,15 +35,15 @@ Test("Zyklen, Selbstreferenz und optionale Kanten terminieren deterministisch", 
 
 Test("Tiefe Kette erfordert keine rekursive Traversierung", () =>
 {
-    var items = Enumerable.Range(0, 5000).Select(i => Node($"a{i:D4}", i == 4999 ? [] : [Dep($"a{i + 1:D4}")])).ToArray();
+    var items = Enumerable.Range(0, 2000).Select(i => Node($"a{i:D4}", i == 1999 ? [] : [Dep($"a{i + 1:D4}")])).ToArray();
     var result = AddonDependencyGraph.Analyze(items, false);
-    Check(result.Edges.Count == 4999 && result.Cycles.Count == 0);
+    Check(result.Edges.Count == 1999 && result.Cycles.Count == 0);
 });
 
 Test("Ungültige Eingaben und Grenzen werden abgewiesen", () =>
 {
     try { AddonDependencyGraph.Analyze([Node("../bad")], false); throw new Exception("Ungültige ID akzeptiert."); } catch (ArgumentException) { }
-    try { AddonDependencyGraph.Analyze(Enumerable.Repeat(Node("a"), 5001).ToArray(), false); throw new Exception("Limit ignoriert."); } catch (ArgumentOutOfRangeException) { }
+    try { AddonDependencyGraph.Analyze(Enumerable.Repeat(Node("a"), 2001).ToArray(), false); throw new Exception("Limit ignoriert."); } catch (ArgumentOutOfRangeException) { }
     try { AddonDependencyGraph.Analyze([Node("a", Enumerable.Repeat(Dep("b"), 513).ToArray())], false); throw new Exception("Limit ignoriert."); } catch (ArgumentOutOfRangeException) { }
 });
 
@@ -63,9 +63,23 @@ Test("Kodi Mindestversionen: numerisch und unterschiedliche Komponentenlänge", 
     Check(AddonMinimumVersion.Compare("0.0", "0.00") == AddonMinimumVersionState.AtLeastMinimum);
 });
 
-Test("Nicht unterstützte Kodi-Versionsvarianten bleiben unbekannt", () =>
+Test("Kodi Mindestversionen: Suffixe, Epoche und Revision", () =>
 {
-    foreach (var version in new string?[] { null, "", " 1.2", "1..2", ".1", "1.", "1.2~beta", "1:1.2", "1.0-1", "+1", "١.٢", "1234567890", string.Join('.', Enumerable.Repeat("1", 17)) })
+    Check(AddonMinimumVersion.Compare("1.2~beta", "1.2") == AddonMinimumVersionState.BelowMinimum);
+    Check(AddonMinimumVersion.Compare("1.2", "1.2~beta") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("1.2~beta2", "1.2~beta1") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("1.2~", "1.2") == AddonMinimumVersionState.BelowMinimum);
+    Check(AddonMinimumVersion.Compare("1:1.0", "2.0") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("1.0", "1:0.0") == AddonMinimumVersionState.BelowMinimum);
+    Check(AddonMinimumVersion.Compare("1.0-2", "1.0-1") == AddonMinimumVersionState.AtLeastMinimum);
+    Check(AddonMinimumVersion.Compare("1.0", "1.0-1") == AddonMinimumVersionState.BelowMinimum);
+    Check(AddonMinimumVersion.Compare("0.1.0~beta3+git010cab3", "0.1.0~beta3") == AddonMinimumVersionState.AtLeastMinimum);
+});
+
+
+Test("Ungültige oder nicht abbildbare Kodi-Versionen bleiben unbekannt", () =>
+{
+    foreach (var version in new string?[] { null, "", " 1.2", "1.2 ", "\u0661.\u0662", "1.2,3", "1.2 beta", "1a:2.0", "1.0-x-y", new string('9', 129) })
     {
         Check(AddonMinimumVersion.Compare(version, "1.2") == AddonMinimumVersionState.Unknown);
         Check(AddonMinimumVersion.Compare("1.2", version) == AddonMinimumVersionState.Unknown);

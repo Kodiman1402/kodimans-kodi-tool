@@ -239,3 +239,15 @@ Harness `--live-addons` (`tests/Kodimans.App.Tests/LiveAddons.cs`) liest rein le
 
 Nicht geprüft: Lauf gegen produktive Kodi-Add-ons (nur mit Autorisierung), Verhalten mit echten Repositories sowie Zyklen über das synthetische `AddonDependencyGraph`-Modell hinaus.
 
+## M5 Add-ons — Anzeigename, Versionsregeln, Grenzwerte (07.12.2026)
+
+Drei zuvor dokumentierte Abweichungen behoben:
+- Anzeigename aus `addon.xml` (max. 128 Zeichen, Steuerzeichen verworfen) in `KodiAddonInfo.Name`; Oberfläche/Harness zeigen `Name (id)`.
+- `AddonMinimumVersion` folgt den Kodi-Regeln (numerische Segmente, `~`-Suffix, `:`-Epoche, `-`-Revision); ungültige/fehlende Angaben → `Unknown`.
+- Grenzwerte: Manifest 256 KiB, Graph 2 000 Knoten/10 000 Kanten.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **256 PASS, 0 FAIL** (vorher 254); `dotnet format --verify-no-changes` ohne Befund.
+Live (`--live-addons`): 55 Manifeste → `Complete`, 55 Add-ons, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten; `addon.xml` SHA-256 vor=nach (`PASS`).
+
+Nicht erneut geprüft: förmliche M5-Abnahme; Lauf gegen produktive Kodi-Add-ons (nur mit Autorisierung).
+
