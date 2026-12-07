@@ -149,9 +149,11 @@ internal static class Program
         var fields = Regex.Matches(xaml, "<local:LiveRegionTextBlock\\b[^>]*>", RegexOptions.Singleline)
             .Select(match => match.Value)
             .ToArray();
-        Check(fields.Length == 6, $"Erwartet werden 6 Statusfelder, gefunden wurden {fields.Length}");
+        Check(fields.Length == 7, $"Erwartet werden 7 Statusfelder, gefunden wurden {fields.Length}");
         Check(fields.Any(field => field.Contains("Network.SessionStatus", StringComparison.Ordinal)),
             "Der Sitzungsstatus ist kein Live-Feld");
+        Check(fields.Any(field => field.Contains("BackupStatus", StringComparison.Ordinal)),
+            "Der Sicherungsstatus ist kein Live-Feld");
         foreach (var field in fields)
         {
             Check(field.Contains("AutomationProperties.LiveSetting=\"Polite\"", StringComparison.Ordinal),

@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Kodimans.Core.Addons;
+using Kodimans.Core.Backup;
 using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Health;
 using Kodimans.LocalAccess;
@@ -22,6 +23,16 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiLogAnalyzer _logAnalyzer;
     private readonly DiagnosticEventLog _diagnosticLog;
     private readonly IKodiLogDiagnostics _logDiagnostics;
+    private readonly UserDataBackupService _backupService;
+    private readonly UserDataBackupVerifier _backupVerifier = new();
+    private readonly UserDataRestoreService _restoreService;
+    private CancellationTokenSource? _backupCancellation;
+    private bool _isBackupBusy;
+    private string _backupStatus = "Noch keine Sicherung oder Wiederherstellung geprüft.";
+    private string _backupDetails = "";
+    private UserDataRestorePlan? _restorePlan;
+    private string? _restoreArchive;
+    private string? _restoreDestination;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -44,10 +55,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _logAnalyzer = logAnalyzer ?? new LocalKodiLogAnalyzer(new KodiLogAnalyzer());
         _diagnosticLog = diagnosticLog ?? new DiagnosticEventLog();
         _logDiagnostics = logDiagnostics ?? new KodiLogDiagnostics();
+        _backupService = new UserDataBackupService(log: _diagnosticLog);
+        _restoreService = new UserDataRestoreService(log: _diagnosticLog);
         Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
         ShowNetworkCommand = new Command(() => SetPage("network"));
+        ShowBackupCommand = new Command(() => SetPage("backup"));
         ShowAboutCommand = new Command(() => SetPage("about"));
         ScanCommand = new Command(async () => await ScanAsync(), () => !IsScanning);
         SelectFolderCommand = new Command(SelectFolder, () => !IsScanning);
@@ -61,6 +75,11 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         AnalyzeLogsCommand = new Command(async () => await AnalyzeLogsAsync(), () => !IsScanning && _installations.Any(x => GetLogDataDirectory(x) is not null));
         AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Any(x => x.AddonsDirectory is not null));
         DiagnoseLogCommand = new Command(async () => await DiagnoseLogAsync(), () => !IsScanning && _installations.Any(x => GetLogDataDirectory(x) is not null));
+        CreateBackupCommand = new Command(async () => await CreateBackupAsync(), () => !IsScanning && !IsBackupBusy && _installations.Any(x => x.UserDataDirectory is not null));
+        VerifyBackupCommand = new Command(async () => await VerifyBackupAsync(), () => !IsScanning && !IsBackupBusy);
+        PreviewRestoreCommand = new Command(async () => await PreviewRestoreAsync(), () => !IsScanning && !IsBackupBusy);
+        RestoreBackupCommand = new Command(async () => await RestoreBackupAsync(), () => !IsScanning && !IsBackupBusy && _restorePlan is not null);
+        CancelBackupCommand = new Command(CancelBackup, () => IsBackupBusy && _backupCancellation is { IsCancellationRequested: false });
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -86,25 +105,43 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand AnalyzeLogsCommand { get; }
     public ICommand AnalyzeAddonsCommand { get; }
     public ICommand DiagnoseLogCommand { get; }
+    public ICommand ShowBackupCommand { get; }
+    public ICommand CreateBackupCommand { get; }
+    public ICommand VerifyBackupCommand { get; }
+    public ICommand PreviewRestoreCommand { get; }
+    public ICommand RestoreBackupCommand { get; }
+    public ICommand CancelBackupCommand { get; }
+    public bool IsBackup => _page == "backup";
+    public bool IsBackupBusy
+    {
+        get => _isBackupBusy;
+        private set { _isBackupBusy = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); }
+    }
+    public string BackupStatus { get => _backupStatus; private set { _backupStatus = value; OnPropertyChanged(); } }
+    public string BackupDetails { get => _backupDetails; private set { _backupDetails = value; OnPropertyChanged(); } }
     public bool IsExplorer => _page == "explorer";
     public bool IsNetwork => _page == "network";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
     public string ScanResults { get => _scanResults; private set { _scanResults = value; OnPropertyChanged(); } }
-    public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", _ => "Willkommen" };
-    public string PageSubtitle => _page switch { "about" => "Kodimans Kodi Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", _ => "Deine Kodi-Werkzeuge an einem Ort" };
-    public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
+    public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", "backup" => "Sicherung & Wiederherstellung", _ => "Willkommen" };
+    public string PageSubtitle => _page switch { "about" => "Kodimans Kodi Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", "backup" => "Benutzerdaten als ZIP sichern, prüfen und wiederherstellen", _ => "Deine Kodi-Werkzeuge an einem Ort" };
+    public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", "backup" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch
     {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
         "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Die Netzwerksuche ist einmalig und rein lesend; gemeldete Dienste übernehmen Sie ausdrücklich als Adresse. Profile speichern Namen und Adresse lokal; Zugangsdaten gelten jeweils nur für die Anfrage. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
+        "backup" => "Gesichert werden alle Dateien des erkannten Benutzerdatenordners außer Cache und Thumbnails der obersten Ebene; Verweise werden nicht verfolgt, Dateiinhalte nicht auf Geheimnisse geprüft. Vor dem Start werden ein laufendes Kodi und exklusiv belegte Dateien erkannt; bei einem Treffer wird die Sicherung verweigert. Die Wiederherstellung prüft zuerst das gesamte Archiv samt SHA-256, bietet einen Trockenlauf und verlangt für jeden Konflikt eine Bestätigung. SHA-256 belegt Unversehrtheit, nicht Echtheit.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft."
     };
-    public string DetailTitle => _page == "about" ? "Datenschutz und Betrieb" : "Entwicklungsstand";
-    public string DetailText => _page == "about"
-        ? "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation."
-        : "Geräteverwaltung, Diagnose, Add-on-Analyse, Backup und Fernbedienung werden ergänzt. Die lokale Erkennung deckt noch nicht alle Installationsarten ab.";
+    public string DetailTitle => _page switch { "about" => "Datenschutz und Betrieb", "backup" => "Hinweise zu Wiederherstellung und Journal", _ => "Entwicklungsstand" };
+    public string DetailText => _page switch
+    {
+        "about" => "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation.",
+        "backup" => "Jede Datei wird über eine temporäre Nachbardatei atomar veröffentlicht; ein Abbruch oder Fehler hinterlässt kein halb geschriebenes Ziel. Identische vorhandene Dateien bleiben unverändert. Verweigerungen, Abbrüche und Fehler werden mit festen Codes im Journal vermerkt. Kodi sollte während Sicherung und Wiederherstellung geschlossen sein.",
+        _ => "Geräteverwaltung, Diagnose, Add-on-Analyse, Backup und Fernbedienung werden ergänzt. Die lokale Erkennung deckt noch nicht alle Installationsarten ab."
+    };
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -741,6 +778,248 @@ public sealed class ShellViewModel : INotifyPropertyChanged
             $"Prozess: {process}. Das verwendete Benutzerprofil ist dadurch nicht nachgewiesen.\n" +
             $"Freier Speicher des Laufwerks: {free}\nSpeicherbeobachtung (Schwellen 1 und 5 GiB): {spaceNote}; Momentaufnahme, kein Gesundheitsurteil.\nKonfigurationsdateien, letzte Änderung (lokale Zeit): {modified}";
     }
+    private async Task CreateBackupAsync()
+    {
+        if (IsScanning || IsBackupBusy) return;
+        var source = _installations.FirstOrDefault(x => x.UserDataDirectory is not null)?.UserDataDirectory;
+        if (source is null)
+        {
+            BackupStatus = "Keine Installation mit Benutzerdatenordner geprüft.";
+            BackupDetails = "Bitte im Local Kodi Explorer eine Installation prüfen und erneut versuchen.";
+            return;
+        }
+        var target = PickSaveFile("Zielsicherung wählen", "userdata-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".zip");
+        if (target is null) return;
+        using var cancellation = new CancellationTokenSource();
+        _backupCancellation = cancellation;
+        IsBackupBusy = true;
+        BackupStatus = "Sicherung läuft …";
+        BackupDetails = "Vorprüfung auf laufendes Kodi und gesperrte Dateien; danach werden alle Dateien außer Cache und Thumbnails gesichert.";
+        try
+        {
+            var operation = await _backupService.CreateAsync(source, target, cancellation.Token);
+            BackupStatus = operation.Status switch
+            {
+                UserDataBackupOperationStatus.Completed => $"Sicherung abgeschlossen: {operation.Backup!.FileCount} Dateien, {operation.Backup.TotalBytes:N0} Bytes.",
+                UserDataBackupOperationStatus.RefusedKodiRunning => "Sicherung verweigert: Kodi läuft.",
+                UserDataBackupOperationStatus.RefusedSourceBusy => "Sicherung verweigert: Eine Datei ist gesperrt.",
+                _ => "Sicherung verweigert: Quelle nicht verfügbar."
+            };
+            BackupDetails = operation.Status switch
+            {
+                UserDataBackupOperationStatus.Completed =>
+                    $"Archiv: {target}\nAusgelassene Verweise: {operation.Backup!.SkippedEntries}.\nDie SHA-256-Werte belegen Unversehrtheit, nicht Echtheit. Die Vorprüfung war eine Momentaufnahme.",
+                UserDataBackupOperationStatus.RefusedKodiRunning => "Kodi bitte schließen und erneut starten. Es wurde kein Ziel angelegt.",
+                UserDataBackupOperationStatus.RefusedSourceBusy => "Bitte Kodi schließen und erneut versuchen. Es wurde kein Ziel angelegt.",
+                _ => "Bitte Pfad und Zugriffsrechte prüfen. Es wurde kein Ziel angelegt."
+            };
+            if (operation.Status == UserDataBackupOperationStatus.Completed) _restorePlan = null;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            BackupStatus = "Sicherung abgebrochen.";
+            BackupDetails = "Es wurde kein Ziel veröffentlicht; temporäre Dateien wurden entfernt.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            BackupStatus = "Sicherung fehlgeschlagen.";
+            BackupDetails = "Bitte Zielpfad, freien Speicher und Zugriffsrechte prüfen; ein festes Ereignis steht im Journal.";
+        }
+        catch (Exception)
+        {
+            BackupStatus = "Sicherung unerwartet fehlgeschlagen.";
+            BackupDetails = "Es wurde kein Ziel veröffentlicht. Bitte erneut versuchen.";
+        }
+        finally { _backupCancellation = null; IsBackupBusy = false; }
+    }
+
+    private async Task VerifyBackupAsync()
+    {
+        if (IsScanning || IsBackupBusy) return;
+        var archive = PickOpenFile("Sicherungsarchiv prüfen", "ZIP-Archiv (*.zip)|*.zip");
+        if (archive is null) return;
+        using var cancellation = new CancellationTokenSource();
+        _backupCancellation = cancellation;
+        IsBackupBusy = true;
+        BackupStatus = "Archivprüfung läuft …";
+        BackupDetails = "Geprüft werden Manifest, Pfade, Längen, SHA-256 und Grenzen; es wird nichts entpackt oder geschrieben.";
+        try
+        {
+            using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var verification = await _backupVerifier.VerifyAsync(stream, cancellation.Token);
+            BackupStatus = verification.State switch
+            {
+                UserDataBackupVerificationState.Verified => $"Archivprüfung bestanden: {verification.FilesVerified} Dateien.",
+                UserDataBackupVerificationState.Invalid => "Archivprüfung fehlgeschlagen: Format ungültig oder Inhalt weicht ab.",
+                UserDataBackupVerificationState.LimitExceeded => "Archivprüfung abgebrochen: Anzahl- oder Größenlimit überschritten.",
+                _ => "Archivprüfung nicht möglich: Datei nicht lesbar."
+            };
+            BackupDetails = $"Archiv: {archive}\nEin bestandener Hashvergleich belegt Unversehrtheit, nicht Echtheit des Archivs.";
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { BackupStatus = "Archivprüfung abgebrochen."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            BackupStatus = "Archivprüfung fehlgeschlagen: Datei nicht lesbar.";
+            BackupDetails = "Bitte Pfad und Zugriffsrechte prüfen.";
+        }
+        finally { _backupCancellation = null; IsBackupBusy = false; }
+    }
+
+    private async Task PreviewRestoreAsync()
+    {
+        if (IsScanning || IsBackupBusy) return;
+        var archive = PickOpenFile("Sicherungsarchiv für die Wiederherstellung wählen", "ZIP-Archiv (*.zip)|*.zip");
+        if (archive is null) return;
+        var destination = PickFolder("Zielordner für die Wiederherstellung wählen");
+        if (destination is null) return;
+        IsBackupBusy = true;
+        BackupStatus = "Trockenlauf läuft …";
+        BackupDetails = "Das gesamte Archiv wird geprüft; es wird nichts geschrieben.";
+        try
+        {
+            using var stream = new FileStream(archive, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var inspection = await _restoreService.InspectAsync(stream, destination);
+            if (inspection.Status != UserDataRestoreInspectionStatus.Ready || inspection.Plan is not { } plan)
+            {
+                _restorePlan = null;
+                _restoreArchive = null;
+                _restoreDestination = null;
+                BackupStatus = inspection.Status == UserDataRestoreInspectionStatus.RefusedIntegrity
+                    ? "Trockenlauf verweigert: Archiv ungültig oder Grenze überschritten."
+                    : "Trockenlauf verweigert: Zielordner nicht geeignet.";
+                BackupDetails = "Es wurde nichts geschrieben.";
+                return;
+            }
+            _restorePlan = plan;
+            _restoreArchive = archive;
+            _restoreDestination = destination;
+            BackupStatus = $"Trockenlauf: {plan.EntryCount} Einträge, {plan.TotalBytes:N0} Bytes; neu {plan.NewFiles}, identisch {plan.IdenticalFiles}, Konflikte {plan.ConflictingFiles}.";
+            var lines = new List<string> { $"Archiv: {archive}", $"Ziel: {destination}", "Es wurde nichts geschrieben." };
+            if (plan.ConflictingFiles > 0)
+            {
+                lines.Add("Konflikte (relative Archivnamen, höchstens 20 angezeigt):");
+                lines.AddRange(plan.Conflicts.Take(20).Select(path => "  " + path));
+                if (plan.ConflictsTruncated) lines.Add($"  … und {plan.ConflictingFiles - plan.Conflicts.Count} weitere.");
+                lines.Add("Die Wiederherstellung verlangt eine ausdrückliche Bestätigung dieser Konflikte.");
+            }
+            BackupDetails = string.Join("\n", lines);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            _restorePlan = null;
+            _restoreArchive = null;
+            _restoreDestination = null;
+            BackupStatus = "Trockenlauf fehlgeschlagen.";
+            BackupDetails = "Archiv oder Zielordner nicht lesbar; bitte Pfade und Rechte prüfen.";
+        }
+        finally { IsBackupBusy = false; CommandManager.InvalidateRequerySuggested(); }
+    }
+
+    private async Task RestoreBackupAsync()
+    {
+        if (IsScanning || IsBackupBusy || _restorePlan is not { } plan ||
+            _restoreArchive is null || _restoreDestination is null) return;
+        var writeCount = plan.NewFiles + plan.ConflictingFiles;
+        var text = plan.ConflictingFiles > 0
+            ? $"{writeCount} Datei(en) werden wiederhergestellt, davon {plan.ConflictingFiles} Konflikt(e) überschrieben:\n\n" +
+              string.Join("\n", plan.Conflicts.Take(20)) +
+              (plan.ConflictsTruncated ? "\n… (Liste begrenzt)" : "") +
+              "\n\nNur bestätigen, wenn die Liste geprüft wurde. Kodi muss geschlossen sein."
+            : $"{writeCount} neue Datei(en) werden wiederhergestellt. Kodi muss geschlossen sein.";
+        if (!Confirm("Wiederherstellung bestätigen", text, plan.ConflictingFiles > 0))
+        {
+            BackupStatus = "Wiederherstellung nicht bestätigt.";
+            BackupDetails = "Es wurde nichts geschrieben.";
+            return;
+        }
+        using var cancellation = new CancellationTokenSource();
+        _backupCancellation = cancellation;
+        IsBackupBusy = true;
+        BackupStatus = "Wiederherstellung läuft …";
+        BackupDetails = "Die Integrität wurde geprüft; jede Datei wird atomar veröffentlicht.";
+        try
+        {
+            using var stream = new FileStream(_restoreArchive, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var result = await _restoreService.RestoreAsync(stream, _restoreDestination,
+                new(plan.ConflictingFiles, true), cancellation.Token);
+            BackupStatus = result.Status switch
+            {
+                UserDataRestoreStatus.Completed => $"Wiederherstellung abgeschlossen: {result.FilesWritten} Datei(en), {result.BytesWritten:N0} Bytes.",
+                UserDataRestoreStatus.RefusedConflicts => "Wiederherstellung verweigert: Konflikte nicht vollständig bestätigt.",
+                UserDataRestoreStatus.RefusedIntegrity => "Wiederherstellung verweigert: Archiv ungültig oder Grenze überschritten.",
+                UserDataRestoreStatus.RefusedKodiRunning => "Wiederherstellung verweigert: Kodi läuft.",
+                UserDataRestoreStatus.RefusedDestination => "Wiederherstellung verweigert: Ziel nicht geeignet oder gesperrt.",
+                _ => "Wiederherstellung fehlgeschlagen."
+            };
+            BackupDetails = result.Status == UserDataRestoreStatus.Completed
+                ? $"Übersprungene identische Dateien: {result.FilesSkipped}; Konflikte: {result.ConflictsObserved}. Ein Abbruch hinterlässt kein halb geschriebenes Ziel."
+                : "Es wurde keine vollständige Wiederherstellung gemeldet; ein festes Ereignis steht im Journal.";
+            if (result.Status == UserDataRestoreStatus.Completed) _restorePlan = null;
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            BackupStatus = "Wiederherstellung abgebrochen.";
+            BackupDetails = "Bereits veröffentlichte Dateien sind vollständig; temporäre Dateien wurden entfernt.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or InvalidOperationException)
+        {
+            BackupStatus = "Wiederherstellung fehlgeschlagen.";
+            BackupDetails = "Bitte Zielpfad, freien Speicher und Zugriffsrechte prüfen; ein festes Ereignis steht im Journal.";
+        }
+        finally { _backupCancellation = null; IsBackupBusy = false; CommandManager.InvalidateRequerySuggested(); }
+    }
+
+    public void CancelBackup()
+    {
+        if (_backupCancellation is not { IsCancellationRequested: false } cancellation) return;
+        cancellation.Cancel();
+        BackupStatus = "Abbruch angefordert …";
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private static string? PickOpenFile(string title, string filter)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+        return ShowDialog(dialog) ? dialog.FileName : null;
+    }
+
+    private static string? PickSaveFile(string title, string fileName)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = title,
+            Filter = "ZIP-Archiv (*.zip)|*.zip",
+            DefaultExt = ".zip",
+            AddExtension = true,
+            FileName = fileName,
+            OverwritePrompt = true
+        };
+        return ShowDialog(dialog) ? dialog.FileName : null;
+    }
+
+    private static string? PickFolder(string title)
+    {
+        var dialog = new OpenFolderDialog { Title = title };
+        return ShowDialog(dialog) ? dialog.FolderName : null;
+    }
+
+    private static bool ShowDialog(CommonDialog dialog)
+    {
+        var owner = System.Windows.Application.Current?.MainWindow;
+        return owner is null || !owner.IsLoaded ? dialog.ShowDialog() == true : dialog.ShowDialog(owner) == true;
+    }
+
+    private static bool Confirm(string title, string text, bool warning)
+    {
+        var owner = System.Windows.Application.Current?.MainWindow;
+        var image = warning ? System.Windows.MessageBoxImage.Warning : System.Windows.MessageBoxImage.Question;
+        var result = owner is null
+            ? System.Windows.MessageBox.Show(text, title, System.Windows.MessageBoxButton.YesNo, image)
+            : System.Windows.MessageBox.Show(owner, text, title, System.Windows.MessageBoxButton.YesNo, image);
+        return result == System.Windows.MessageBoxResult.Yes;
+    }
+
     public void CancelScan()
     {
         if (_scanCancellation is not { IsCancellationRequested: false } cancellation) return;
@@ -759,7 +1038,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private void SetPage(string page)
     {
         _page = page;
-        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

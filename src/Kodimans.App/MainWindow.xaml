@@ -57,6 +57,7 @@
                     <Button Content="Dashboard" Command="{Binding ShowDashboardCommand}"/>
                     <Button Content="Local Kodi Explorer" Command="{Binding ShowExplorerCommand}"/>
                     <Button Content="Kodi-Verbindung" Command="{Binding ShowNetworkCommand}"/>
+                    <Button Content="Sicherung &amp; Wiederherstellung" Command="{Binding ShowBackupCommand}"/>
                     <Button Content="Über das Programm" Command="{Binding ShowAboutCommand}"/>
                     <Button x:Name="ThemeButton" Content="Heller Modus" Click="ToggleTheme_Click"/>
                     <local:LiveRegionTextBlock x:Name="ThemeStatus" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"/>
@@ -176,6 +177,21 @@
                             </Style>
                         </TextBox.Style>
                     </TextBox>
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsBackup, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="Benutzerdaten sichern" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Verwendet den erkannten Benutzerdatenordner aus dem Local Kodi Explorer. Kodi muss geschlossen sein; die Vorprüfung auf Prozesse und Sperren ist eine Momentaufnahme." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <Button Content="Sicherung erstellen" Command="{Binding CreateBackupCommand}" Margin="0,0,10,6"/>
+                        <Button Content="Archiv prüfen" Command="{Binding VerifyBackupCommand}" Margin="0,0,10,6"/>
+                        <Button Content="Trockenlauf prüfen" Command="{Binding PreviewRestoreCommand}" Margin="0,0,10,6"/>
+                        <Button Content="Wiederherstellen" Command="{Binding RestoreBackupCommand}" Margin="0,0,10,6"/>
+                        <Button Content="Aktion abbrechen" Command="{Binding CancelBackupCommand}"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding BackupStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding BackupStatus}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                    <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Sicherungsaktion läuft" Visibility="{Binding IsBackupBusy, Converter={StaticResource BoolVisibility}}"/>
+                    <TextBox AutomationProperties.Name="Details zu Sicherung und Wiederherstellung" Text="{Binding BackupDetails, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="72" MaxHeight="320" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" Padding="12" Margin="0,10,0,0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"/>
+                    <TextBlock Text="Ein Konflikt ist eine vorhandene Datei mit abweichendem Inhalt; vor dem Überschreiben wird die angezeigte Liste ausdrücklich bestätigt. Identische Dateien bleiben unverändert. Ein Abbruch hinterlässt kein halb geschriebenes Ziel." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
                 </StackPanel>
                 <Border Background="{DynamicResource CardBrush}" CornerRadius="8" Padding="22" Margin="0,0,0,16">
                     <StackPanel>

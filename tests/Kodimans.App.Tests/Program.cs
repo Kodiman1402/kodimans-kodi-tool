@@ -14,6 +14,7 @@ using Kodimans.LocalAccess;
 if (args.Contains("--live-reconnect")) return await Kodimans.App.Tests.LiveReconnect.RunAsync(args);
 if (args.Contains("--live-auth")) return await Kodimans.App.Tests.LiveAuthentication.RunAsync(args);
 if (args.Contains("--live-addons")) return await Kodimans.App.Tests.LiveAddons.RunAsync(args);
+if (args.Contains("--live-backup")) return await Kodimans.App.Tests.LiveBackup.RunAsync(args);
 
 var tests = new List<(string Name, Func<Task> Run)>();
 void Check(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }

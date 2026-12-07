@@ -284,3 +284,22 @@ Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **
 
 Nicht geprüft: Live-Lauf des Verifiers gegen ein echtes Kodi-`userdata`-Archiv, Anbindung an einen Restore (nicht implementiert), Verhalten bei ZIP64-Archiven über 4 GiB (die Grenzenprüfung und die ZIP64-Freigabe sind implementiert, aber nicht mit einem realen Übergrößenarchiv belegt), Dateisysteme mit Reparse Points als Archiveintrag (symbolische Links werden über die externen Attribute abgelehnt; im Test nicht erzeugbar). M6 bleibt **nicht** abgenommen.
 
+
+## M6 Backup & Recovery — Vorprüfung, Wiederherstellung und Live-Nachweis (07.12.2026)
+
+Neu: `KodiBackupPreflight`/`UserDataBackupService` verweigern den Start bei laufendem Kodi oder exklusiv belegter Datei; `UserDataRestoreService` prüft das gesamte Archiv **vor dem ersten Schreibvorgang**, bietet einen Trockenlauf und verlangt je Konflikt eine Bestätigung; die Oberfläche hat die Seite „Sicherung & Wiederherstellung“; zehn neue feste Journalcodes.
+
+Synthetisch (`tests/Kodimans.Backup.Tests`, jetzt 27 Prüfungen, alle `PASS`):
+
+- **Vorprüfung (M6-2):** simulierte Prozesserkennung ergibt `RefusedKodiRunning` ohne Zielanlage; eine exklusiv geöffnete Quelldatei ergibt `RefusedSourceBusy`; nach dem Schließen `Completed` mit fünf Dateien; Journal enthält `UserDataBackupRefused` beziehungsweise `UserDataBackupCompleted`.
+- **Restore (M6-4/M6-5):** Trockenlauf fünf neu/keine Konflikte; Wiederherstellung schreibt fünf Dateien bytegleich; zweiter Trockenlauf null neu/fünf identisch; ein geänderter Inhalt ergibt genau einen Konflikt (`userdata/guisettings.xml`, Liste nicht gekürzt); ohne Bestätigung, mit falscher Zahl oder ohne Zustimmung wird nichts geschrieben; mit exakter Zahl wird nur die Konfliktdatei überschrieben, die vier identischen Dateien behalten ihre Schreibzeit.
+- **Integrität und Abbruch (M6-4/M6-6):** manipuliertes Manifest ergibt `RefusedIntegrity` ohne Datei; ein vorab abgebrochenes Token `OperationCanceledException` ohne Datei; eine exklusiv gehaltene Zieldatei ergibt `RefusedDestination` ohne Schreibaktion (Inhalt unverändert, Journal `UserDataRestoreRefused`).
+- **ZIP64 (M6-3):** ein Archiv mit 65 600 Einträgen enthält die ZIP64-Endstruktur (`PK\x06\x06`) und wird gelesen, danach als `LimitExceeded` gemeldet.
+
+Live (`--live-backup` in `tests/Kodimans.App.Tests`, `EXIT=0`): Wegwerfkopie der portablen Testinstallation, 13 Dateien, 2 818 325 Bytes; Sicherung `Completed`, Verifier `Verified`, Trockenlauf `Ready` (13 neu), Wiederherstellung `Completed` (13 geschrieben), zweiter Lauf `Completed` mit 0 geschrieben/13 identisch; SHA-256-Aggregat der wiederhergestellten Dateien gleich der Sicherung, Wegwerfquelle bytegenau unverändert, keine `*.tmp`-Reste; Journal `UserDataBackupStarted, UserDataBackupCompleted, UserDataRestoreStarted, UserDataRestoreCompleted`.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **271 `PASS`/0 `FAIL`** (vorher 266); `dotnet format --verify-no-changes` ohne Befund; die Live-Region-Quelltextprüfung erwartet jetzt sieben Statusfelder.
+
+Nicht geprüft: fehlender Speicherplatz (nicht simuliert), ein reales ZIP64-Archiv über 4 GiB, Reparse Points als Ziel (im Test nicht erzeugbar), interaktive Bedienung der neuen Seite (nur Logik- und Quelltexttests), produktive Kodi-Daten (bewusst unberührt). M6 bleibt **nicht** abgenommen.
+
+

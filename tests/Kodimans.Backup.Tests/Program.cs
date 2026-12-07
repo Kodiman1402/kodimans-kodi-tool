@@ -500,6 +500,34 @@ Test("M6-3 ZIP64: mehr als 65 535 Einträge werden gelesen und als Grenzübersch
     Check(verification.State == UserDataBackupVerificationState.LimitExceeded);
 });
 
+Test("M6-6 Restore verweigert gesperrte Zieldatei ohne Schreibaktion", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, _, _) = PrepareUserData(root);
+        var backupPath = Path.Combine(root, "backup.zip");
+        new UserDataBackupWriter().CreateAsync(userData, backupPath).GetAwaiter().GetResult();
+        var destination = Path.Combine(root, "restore");
+        Directory.CreateDirectory(destination);
+        var target = Path.Combine(destination, "guisettings.xml");
+        File.WriteAllText(target, "fremd");
+        var journal = new CapturingJournal();
+        var service = new UserDataRestoreService(preflight: new KodiBackupPreflight(new FakeKodiProcessProbe(false)),
+            log: new DiagnosticEventLog(journal: journal));
+        using (new FileStream(target, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            using var stream = File.OpenRead(backupPath);
+            var result = service.RestoreAsync(stream, destination, new(1, true)).GetAwaiter().GetResult();
+            Check(result.Status == UserDataRestoreStatus.RefusedDestination && result.FilesWritten == 0);
+        }
+        Check(File.ReadAllText(target) == "fremd");
+        Check(!Directory.EnumerateFileSystemEntries(destination).Any(item => Path.GetFileName(item) != "guisettings.xml"));
+        Check(journal.Codes.Contains(DiagnosticEventCode.UserDataRestoreRefused));
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 

@@ -650,3 +650,32 @@ Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **
 
 Nicht erledigt und ausdrücklich offen: Kodi-Prozess- und Dateisperr-Erkennung (M6-2); Restore mit Integritätsprüfung vor dem ersten Schreiben, Trockenlauf und Bestätigung je Konflikt, inklusive Anbindung dieses Verifiers (M6-4/M6-5); feste Fehlerfälle mit Statusdatei/Journal und Oberfläche (M6-6/M6-7); Live-Lauf gegen eine Wegwerfkopie (M6-8); Live-Lauf des Verifiers gegen ein echtes Kodi-`userdata`-Archiv. Damit ist M6 **nicht** abgenommen. Kriterienstand in `docs/meilensteine/M6-Backup-Recovery.md`.
 
+
+## M6 vierter Increment: Vorprüfung, Restore, Journal und Oberfläche (07.12.2026)
+
+### Neu im Code
+
+- `src/Kodimans.Core/Backup/KodiBackupPreflight.cs` – Prozess- und Sperrprüfung vor dem Start: `IKodiProcessProbe`/`SystemKodiProcessProbe` (Prozessname `kodi`), exklusive Leseprobe auf höchstens 512 Dateien der obersten Ebene, feste Zustände `Ready`/`KodiRunning`/`SourceBusy`/`Unavailable`; keine Schreibaktion, Quelle bleibt unverändert. Nicht entscheidbare Prüfungen gelten als `Unavailable` (keine Freigabe).
+- `src/Kodimans.Core/Backup/UserDataBackupService.cs` – ruft die Vorprüfung vor dem Writer auf, verweigert mit festem Zustand ohne Zielanlage und schreibt die neuen Journalcodes.
+- `src/Kodimans.Core/Backup/UserDataManifestReader.cs` – interner, strikter Manifestleser (16-MiB-Grenze, exakte Länge, `MaxDepth` 8, exakte Felder, UTC-Pflicht), gemeinsam für Verifier und Restore.
+- `src/Kodimans.Core/Backup/UserDataRestoreService.cs` – `InspectAsync` (Trockenlauf ohne Schreiben, Zähler plus höchstens 200 relative Konfliktnamen) und `RestoreAsync` (vollständige Verifikation vor dem ersten Schreiben, exakte Konfliktzahl als Bestätigung, temporäre Nachbardatei je Datei mit erneuter Hashprüfung und atomarer Veröffentlichung, identische Dateien unverändert, feste Zustände, Journal).
+- `src/Kodimans.Core/Diagnostics/DiagnosticEventLog.cs` – zehn neue Codes (`UserDataBackupStarted/Completed/Cancelled/Refused/Failed`, `UserDataRestoreStarted/Completed/Cancelled/Refused/Failed`) mit fester Schweregradzuordnung.
+- `src/Kodimans.Core/Backup/UserDataBackupVerifier.cs` – reine Anzahlüberschreitung meldet jetzt `LimitExceeded` (vorher `Invalid`) und nutzt den gemeinsamen Manifestleser; ZIP64 bleibt erlaubt.
+- Oberfläche: neue Seite „Sicherung & Wiederherstellung“ in `ShellViewModel`/`MainWindow.xaml` mit Erstellen, Archiv prüfen, Trockenlauf, Wiederherstellen, Abbrechen, Umfangs- und Konfliktanzeige, Bestätigungsdialog und Live-Statusfeld (jetzt sieben Statusfelder).
+- Live-Harness `--live-backup` in `tests/Kodimans.App.Tests/LiveBackup.cs`.
+
+### Nachweise
+
+- `tests/Kodimans.Backup.Tests`: 27 Prüfungen (vorher 22), alle `PASS`; neu: Vorprüfung mit injizierter Prozesserkennung und gesperrter Quelle, Restore-Trockenlauf/-Konfliktbestätigung/-Abbruch, manipuliertes Archiv, gesperrte Zieldatei, ZIP64 mit 65 600 Einträgen.
+- Live (`--live-backup`, `EXIT=0`): Wegwerfkopie der portablen Testinstallation, 13 Dateien/2 818 325 Bytes, Sicherung `Completed`, Verifier `Verified`, Trockenlauf `Ready`, Wiederherstellung `Completed` (13 geschrieben), zweiter Lauf 0 geschrieben/13 identisch, SHA-256-Aggregat gleich, Quelle unverändert, keine `*.tmp`-Reste; Journal `UserDataBackupStarted → UserDataBackupCompleted → UserDataRestoreStarted → UserDataRestoreCompleted`.
+- `scripts/test.ps1`: Exit 0, **271 `PASS`/0 `FAIL`** (vorher 266); Live-Region-Quelltextprüfung auf sieben Statusfelder erweitert; `dotnet format --verify-no-changes` ohne Befund; Release-Build 0 Warnungen.
+
+### Grenzen und offene Punkte
+
+- M6 ist **nicht abgenommen**; die Abnahme-Prüfung steht aus.
+- Ein reales ZIP64-Archiv über 4 GiB wurde nicht erzeugt; der ZIP64-Lesepfad ist nur über 65 600 Einträge belegt.
+- Fehlender Speicherplatz ist nicht simuliert; ein fehlendes Archiv auf Dateisystemebene meldet der Aufrufer (der Dienst erhält einen Stream).
+- Die Zielprüfung auf Reparse Points bleibt best effort und ist nicht atomar; Reparse-Point-Ziele sind im Test nicht erzeugbar.
+- Die neue Seite ist nicht interaktiv bedient (nur Logik- und Quelltexttests); produktive Kodi-Daten wurden bewusst nicht berührt.
+- Nächste Schritte: M6-Abnahme vorbereiten (Nachweise oben), danach M7 Live Control auf Basis der vorhandenen Fernbedienungskern-Tests.
+
