@@ -2,7 +2,7 @@
 
 Ziel: Aus einer vorhandenen Kodi-Installation einen belastbaren, ausschließlich lesenden Diagnosebefund erzeugen, der in der Oberfläche sichtbar ist und keine Rückschlüsse auf Ursachen behauptet, die nicht belegt sind.
 
-Ausgangslage im Code: `Kodimans.Core.Diagnostics` enthält `DiagnosticEventLog` und `ApplicationErrorClassifier`, `Kodimans.Core.Health` die Regelwerke `LogObservationRules` und `LocalObservationRules`. Die Regeln verarbeiten typisierte Logzähler und sind laut `ARCHITECTURE.md` noch nicht in die Oberfläche integriert.
+Ausgangslage im Code: `Kodimans.Core.Diagnostics` enthält `DiagnosticEventLog` und `ApplicationErrorClassifier`, `Kodimans.Core.Health` die Regelwerke `LogObservationRules`, `LocalObservationRules` und den Leser `KodiLogDiagnosticsReader`. Seit dem 07.12.2026 ist der Leser über den lokalen Explorer an die Oberfläche angebunden (`ShellViewModel.DiagnoseLogCommand`), die Journal-Codes sind angeschlossen und es liegt ein Live-Nachweis gegen die portable Testinstallation vor.
 
 ## Kriterien
 
@@ -34,9 +34,9 @@ Automatische Ursachenanalyse, automatische Reparatur, Änderung von Kodi-Einstel
 | M4-2 Grenzen | umgesetzt (64 MiB / 500 000 Zeilen / 8 192 Zeichen, harte Obergrenzen, injizierbar) | Tests „Überlange Zeilen und ein Zeilenlimit“ und „ungültige Grenzen“ |
 | M4-3 Unvertrauenswürdige Eingabe | umgesetzt für UTF-8, Binärinhalt, Überlänge, Limit, abgeschnittene letzte Zeile, leere Datei | vier Tests in `Kodimans.Health.Tests` |
 | M4-4 Regelausgabe | umgesetzt (nur Enum und Zahl, Reflexionstest auf Inhaltsfreiheit) | Test „Diagnoseergebnis führt keine Zeichenketten“ |
-| M4-5 Oberfläche | **offen** — keine Aktion, keine Anzeige, keine Live-Region | – |
-| M4-6 Journal | Codes vorhanden und mit festen Schweregraden geprüft, **nicht** an eine Aktion angeschlossen | Test „Journalcodes der Log-Diagnose haben feste Schweregrade“ |
-| M4-7 Tests | teilweise erfüllt: Treffer/Nichttreffer, Grenzfälle, Abbruch, fehlende Datei; Oberflächen- und Journalfälle fehlen | `scripts/test.ps1` 245 `PASS`/0 `FAIL` |
-| M4-8 Live-Nachweis | **offen** — in diesem Inkrement kein Lauf gegen eine echte `kodi.log` | – |
+| M4-5 Oberfläche | umgesetzt: Befehl „Kodi-Log diagnostizieren“ im lokalen Explorer (`ShellViewModel.DiagnoseLogCommand`, Button in `MainWindow.xaml`), höchstens eine feste Befundzeile je Code, Zustand über die Live-Region (`ScanStatus` als `LiveRegionTextBlock`), Abbruch über „Prüfung abbrechen“, während des Laufs sind alle übrigen Aktionen gesperrt | App-Diensttests „Kodi-Log-Diagnose meldet feste Befunde ohne Pfade oder Logzeilen“ und „Kodi-Log-Diagnose ist während des Laufs gesperrt und abbrechbar“ |
+| M4-6 Journal | an die Aktion angeschlossen: `KodiLogDiagnosticsStarted` vor dem Lauf, genau ein Abschluss (`Completed`/`Partial`/`Failed`), Abbruch nur mit `Started`, keine Pfade, Zahlen oder Freitexte | App-Diensttests „…feste Befunde…“ (Start+Completed), „…Teilbefund…“, „…fehlende Datei als Fehlschlag“, „…Dienstfehler ohne Geheimnisse“ |
+| M4-7 Tests | erfüllt: Kernregeln (Health) plus Oberflächen-/Journalfälle (App); Treffer/Nichttreffer, Grenzfälle, Abbruch, fehlende Datei, Dienstfehler, Sperre und Geheimnisschutz abgedeckt | `scripts/test.ps1` **250 `PASS`/0 `FAIL`** |
+| M4-8 Live-Nachweis | erfüllt: Lauf gegen die portable Testinstallation `test-environment/Kodi` (Kodi 21.3), zusätzlich `test-environment/Kodi-20.5`; Ergebnis im `docs/reports/TEST-REPORT.md` | TEST-REPORT, Abschnitt „M4 Diagnose — Oberfläche, Journal und Live-Nachweis“ |
 
-M4 ist damit **nicht** abgenommen. Es fehlen M4-5, der Anschluss von M4-6 an eine Aktion und M4-8.
+M4 gilt damit mit den genannten Nachweisen als erfüllt; die förmliche Abnahme bleibt ein eigener Schritt. Netzwerkdiagnose bleibt gemäß Abgrenzung bei M3/M7.

@@ -21,6 +21,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ILocalKodiSourcesAnalyzer _sourcesAnalyzer;
     private readonly ILocalKodiLogAnalyzer _logAnalyzer;
     private readonly DiagnosticEventLog _diagnosticLog;
+    private readonly IKodiLogDiagnostics _logDiagnostics;
     private string _page = "dashboard";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
@@ -31,7 +32,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ObservableCollection<string> _selectedFolders = new();
     private string? _selectedFolder;
 
-    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null, DiagnosticEventLog? diagnosticLog = null, IKodiConnectionProbe? connectionProbe = null)
+    public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null, DiagnosticEventLog? diagnosticLog = null, IKodiConnectionProbe? connectionProbe = null, IKodiLogDiagnostics? logDiagnostics = null)
     {
         SelectedFolders = new ReadOnlyObservableCollection<string>(_selectedFolders);
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
@@ -42,6 +43,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _sourcesAnalyzer = sourcesAnalyzer ?? new LocalKodiSourcesAnalyzer(new KodiSourcesAnalyzer());
         _logAnalyzer = logAnalyzer ?? new LocalKodiLogAnalyzer(new KodiLogAnalyzer());
         _diagnosticLog = diagnosticLog ?? new DiagnosticEventLog();
+        _logDiagnostics = logDiagnostics ?? new KodiLogDiagnostics();
         Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(() => SetPage("explorer"));
@@ -58,6 +60,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         AnalyzeSourcesCommand = new Command(async () => await AnalyzeSourcesAsync(), () => !IsScanning && _installations.Any(x => x.UserDataDirectory is not null));
         AnalyzeLogsCommand = new Command(async () => await AnalyzeLogsAsync(), () => !IsScanning && _installations.Any(x => GetLogDataDirectory(x) is not null));
         AnalyzeAddonsCommand = new Command(async () => await AnalyzeAddonsAsync(), () => !IsScanning && _installations.Any(x => x.AddonsDirectory is not null));
+        DiagnoseLogCommand = new Command(async () => await DiagnoseLogAsync(), () => !IsScanning && _installations.Any(x => GetLogDataDirectory(x) is not null));
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -82,6 +85,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand AnalyzeSourcesCommand { get; }
     public ICommand AnalyzeLogsCommand { get; }
     public ICommand AnalyzeAddonsCommand { get; }
+    public ICommand DiagnoseLogCommand { get; }
     public bool IsExplorer => _page == "explorer";
     public bool IsNetwork => _page == "network";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
@@ -383,6 +387,98 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         { ScanStatus = "Logübersicht abgebrochen; keine Ergebnisse übernommen."; }
         catch (Exception)
         { ScanStatus = "Logübersicht fehlgeschlagen."; }
+        finally { _scanCancellation = null; IsScanning = false; }
+    }
+
+    private async Task DiagnoseLogAsync()
+    {
+        if (IsScanning || _installations.Count == 0) return;
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        IsScanning = true;
+        ScanResults = _scanBaseResults;
+        ScanStatus = "Kodi-Log-Diagnose wird gelesen …";
+        _diagnosticLog.Record(DiagnosticEventCode.KodiLogDiagnosticsStarted);
+        try
+        {
+            var lines = new List<string>
+            {
+                "Kodi-Log-Diagnose: liest ausschließlich kodi.log im erkannten Benutzerdaten-Pfad, rein lesend und begrenzt (Vorgabe 64 MiB und 500.000 Zeilen). Ausgegeben werden nur feste Anzahlangaben je Befundcode; keine Logzeilen, Pfade, Benutzernamen oder Ursachen. Ein Nullbefund ist keine Gesundmeldung."
+            };
+            var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var fatal = 0;
+            var error = 0;
+            var warning = 0;
+            var filesRead = 0;
+            var anyPartial = false;
+            var anyUnreadable = false;
+            var index = 0;
+            foreach (var installation in _installations)
+            {
+                var dataDirectory = GetLogDataDirectory(installation);
+                if (dataDirectory is null) continue;
+                if (!seenPaths.Add(Path.TrimEndingDirectorySeparator(dataDirectory))) continue;
+                index++;
+                var logPath = Path.Combine(dataDirectory, "kodi.log");
+                // Der Leser arbeitet synchron; ein Hintergrundtask hält die Oberfläche bedienbar und abbrechbar.
+                var result = await Task.Run(() => _logDiagnostics.Read(logPath, cancellation.Token), cancellation.Token);
+                cancellation.Token.ThrowIfCancellationRequested();
+                var assessment = result.Assessment;
+                var state = assessment.State switch
+                {
+                    LogObservationState.Read => "vollständig gelesen",
+                    LogObservationState.PartiallyRead => "teilweise gelesen",
+                    LogObservationState.Missing => "nicht vorhanden",
+                    LogObservationState.Unavailable => "nicht verfügbar",
+                    LogObservationState.Cancelled => "abgebrochen",
+                    _ => "nicht geprüft"
+                };
+                if (assessment.State is LogObservationState.Missing or LogObservationState.Unavailable)
+                {
+                    lines.Add($"Kodi-Log {index}: {state}; keine Diagnose.");
+                    anyUnreadable = true;
+                    continue;
+                }
+                filesRead++;
+                lines.Add($"Kodi-Log {index}: {state}; Zeilen: {assessment.LinesExamined}; erkannte Marker: {assessment.RecognizedMarkers}.");
+                if (assessment.State == LogObservationState.PartiallyRead) anyPartial = true;
+                if (result.SkippedLines > 0 || result.LimitReached)
+                    lines.Add($"  Teilbefund: {result.SkippedLines} Zeile(n) übersprungen{(result.LimitReached ? ", Lesegrenze erreicht" : "")}.");
+                foreach (var finding in assessment.Findings)
+                {
+                    switch (finding.Code)
+                    {
+                        case LogFindingCode.FatalMarkers: fatal += finding.Count; break;
+                        case LogFindingCode.ErrorMarkers: error += finding.Count; break;
+                        case LogFindingCode.WarningMarkers: warning += finding.Count; break;
+                    }
+                }
+            }
+            if (filesRead > 0)
+            {
+                // Höchstens eine feste Zeile je Befundcode – unabhängig von der Trefferzahl.
+                if (fatal > 0) lines.Add($"Befund Fatalmarker (Fehler): {fatal}.");
+                if (error > 0) lines.Add($"Befund Fehlermarker (Fehler): {error}.");
+                if (warning > 0) lines.Add($"Befund Warnungsmarker (Warnung): {warning}.");
+                if (fatal == 0 && error == 0 && warning == 0)
+                    lines.Add("Keine Warnungs-, Fehler- oder Fatalmarker im untersuchten Ausschnitt erkannt; kein Gesundheitsurteil.");
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            ScanResults = _scanBaseResults + "\n\n" + string.Join("\n", lines);
+            ScanStatus = "Kodi-Log-Diagnose abgeschlossen; Gesamtzustand je Datei beachten.";
+            _diagnosticLog.Record(anyUnreadable
+                ? DiagnosticEventCode.KodiLogDiagnosticsFailed
+                : anyPartial
+                    ? DiagnosticEventCode.KodiLogDiagnosticsPartial
+                    : DiagnosticEventCode.KodiLogDiagnosticsCompleted);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { ScanStatus = "Kodi-Log-Diagnose abgebrochen; keine Ergebnisse übernommen."; }
+        catch (Exception)
+        {
+            ScanStatus = "Kodi-Log-Diagnose fehlgeschlagen.";
+            _diagnosticLog.Record(DiagnosticEventCode.KodiLogDiagnosticsFailed);
+        }
         finally { _scanCancellation = null; IsScanning = false; }
     }
 

@@ -568,3 +568,18 @@ Messstand: Release-Build 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.sln
 
 Nicht erledigt und ausdrücklich offen: M4-5 (Oberfläche: Auswahl der Logdatei, Anzeige der Befunde, Live-Region, Sperren während des Laufs), der Anschluss der vier Journalcodes an eine Aktion, M4-8 (Live-Lauf gegen eine echte `kodi.log`). Damit ist M4 **nicht** abgenommen. Stand je Kriterium in `docs/meilensteine/M4-Diagnose.md`.
 
+
+## M4 zweites Inkrement: Oberfläche, Journal-Anschluss und Live-Nachweis (07.12.2026)
+
+Neu in der Oberfläche: `ShellViewModel.DiagnoseLogCommand` mit Button „Kodi-Log diagnostizieren“ in `MainWindow.xaml` (lokaler Explorer, neben „Logübersicht anzeigen“). Der Befehl liest je erkanntem Benutzerdaten-Pfad ausschließlich `kodi.log` über den bestehenden `KodiLogDiagnosticsReader`, ausgeführt auf `Task.Run` und mit `_scanCancellation` abbrechbar. Die Ausgabe ist auf höchstens eine feste Zeile je Befundcode begrenzt, nennt keine Pfade, Logzeilen oder Ursachen, kennzeichnet Teilbefunde und fehlende Dateien fest und wertet einen Nullbefund nicht als Gesundmeldung. Der Zustand erscheint in `ScanStatus`, das als `LiveRegionTextBlock` an eine `Polite`-Live-Region gebunden ist; während des Laufs sind `ScanCommand`, `AnalyzeLogsCommand` und `DiagnoseLogCommand` gesperrt, „Prüfung abbrechen“ bricht ab.
+
+Journal: Start (`KodiLogDiagnosticsStarted`) vor dem Lauf, danach genau ein Abschluss `Completed`/`Partial`/`Failed`; Abbruch nur mit `Started`, ohne Abschluss. Keine Pfade, Zahlen oder Freitexte im Journal.
+
+Tests: fünf neue App-Diensttests in `tests/Kodimans.App.Tests/Program.cs` (Fake-`IKodiLogDiagnostics`): feste Befundzeilen ohne Pfadleck und Journalfolge Start→Completed; Teilbefund → `Partial`; fehlende Datei → `Failed`; Sperre/Abbruch ohne Befundübernahme, nur `Started`; Dienstfehler → `Failed` ohne Geheimnisse, Befehl danach nutzbar. Alle `PASS`.
+
+Live-Nachweis M4-8 (nur lesend, ausdrücklich bereitgestellte Testordner): Leser gegen `test-environment/Kodi/portable_data/kodi.log` (Kodi 21.3, 65 766 Bytes) → `Read`, 542 Zeilen, 537 erkannte Marker, Befund `WarningMarkers: 4`, 0 übersprungen; gegen `test-environment/Kodi-20.5/portable_data/kodi.log` (Kodi 20.5, 66 692 Bytes) → `Read`, 541 Zeilen, 540 erkannte Marker, Befund `WarningMarkers: 2`, 0 übersprungen. Keine Änderung an den Dateien (Leser öffnet `FileAccess.Read`/`FileShare.ReadWrite`).
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `dotnet test` → 273 Unit-Tests und 1 UI-Starttest, 0 Fehler; `scripts/test.ps1` → **250 `PASS`/0 `FAIL`** (vorher 245); `dotnet format --verify-no-changes` ohne Befund.
+
+Offen/nicht geprüft: interaktiver Klicktest und Abbruch am laufenden Fenster; Lauf gegen produktive Kodi-Daten nur mit ausdrücklicher Autorisierung; Rotation/Teilreads einer gleichzeitig beschriebenen Datei über längere Zeit; Plattformen außerhalb Windows. Förmliche Abnahme M4 bleibt ein eigener Schritt; Kriterienstand in `docs/meilensteine/M4-Diagnose.md`.
+

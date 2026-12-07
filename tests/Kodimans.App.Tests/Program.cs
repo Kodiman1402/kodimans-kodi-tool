@@ -4,6 +4,7 @@ using System.Threading.Channels;
 
 using Kodimans.App;
 using Kodimans.Core.Diagnostics;
+using Kodimans.Core.Health;
 using Kodimans.Core.Networking;
 using Kodimans.Core.RemoteControl;
 using Kodimans.LocalAccess;
@@ -37,6 +38,8 @@ var installation = new KodiInstallation(KodiInstallationKind.Portable, @"C:\synt
 KodiDetectionResult Success() => new(new[] { installation }, Array.Empty<KodiDetectionIssue>());
 DirectorySizeResult Size(long bytes) => new(null, DirectorySizeState.Complete, bytes, 1, 0, Array.Empty<string>());
 KodiDirectorySizes Sizes(long bytes) => new(Size(bytes), Size(0), Size(0));
+KodiLogDiagnosticsResult Diag(LogObservationState state, int lines, int recognized, int warn, int err, int fatal, int skipped = 0, bool limit = false)
+    => new(LogObservationRules.Evaluate(new LogObservation(state, lines, recognized, warn, err, fatal)), 0, skipped, limit);
 var detector = new Detector();
 var sizes = new SizeAnalyzer();
 var profiles = new ProfileAnalyzer();
@@ -511,6 +514,89 @@ tests.Add(("Logübersicht verwirft Ergebnisse bei Abbruch und Dienstfehler", asy
     logs.Run = (_, _) => Task.FromException<IReadOnlyList<KodiLogSummary>>(new IOException("SYNTHETIC_SECRET"));
     vm.AnalyzeLogsCommand.Execute(null); await Until(() => !vm.IsScanning);
     Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains("SYNTHETIC_SECRET") && vm.AnalyzeLogsCommand.CanExecute(null), "Fehlerbehandlung falsch");
+}
+));
+tests.Add(("Kodi-Log-Diagnose meldet feste Befunde ohne Pfade oder Logzeilen", async () =>
+{
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var events = new DiagnosticEventLog();
+    var diag = new LogDiagnostics();
+    string? captured = null;
+    diag.Run = (path, _) => { captured = path; return Diag(LogObservationState.Read, 100, 50, 3, 4, 2); };
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events, logDiagnostics: diag);
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.DiagnoseLogCommand.Execute(null); await Until(() => !vm.IsScanning);
+    var logPath = Path.Combine(@"C:\synthetic\Kodi\portable_data", "kodi.log");
+    Check(captured == logPath, "Diagnose las den falschen Pfad oder keinen Log im Datenstamm");
+    Check(vm.ScanResults.Contains("Befund Fatalmarker (Fehler): 2.") &&
+        vm.ScanResults.Contains("Befund Fehlermarker (Fehler): 4.") && vm.ScanResults.Contains("Befund Warnungsmarker (Warnung): 3."), "Festes Befundformat fehlt");
+    Check(vm.ScanResults.Contains("Kodi-Log 1: vollständig gelesen"), "Zustandszeile fehlt");
+    Check(!vm.ScanResults.Contains(logPath), "Protokollpfad wurde ausgegeben");
+    Check(vm.ScanStatus.Contains("abgeschlossen"), "Abschlussstatus fehlt");
+    var diagnostics = events.Snapshot().Select(x => x.Code).Where(x => x is DiagnosticEventCode.KodiLogDiagnosticsStarted
+        or DiagnosticEventCode.KodiLogDiagnosticsCompleted or DiagnosticEventCode.KodiLogDiagnosticsPartial
+        or DiagnosticEventCode.KodiLogDiagnosticsFailed).ToArray();
+    Check(diagnostics.SequenceEqual(new[] { DiagnosticEventCode.KodiLogDiagnosticsStarted, DiagnosticEventCode.KodiLogDiagnosticsCompleted }), "Journalfolge falsch");
+}
+));
+tests.Add(("Kodi-Log-Diagnose kennzeichnet Teilbefund und journalisiert ihn", async () =>
+{
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var events = new DiagnosticEventLog();
+    var diag = new LogDiagnostics();
+    diag.Run = (_, _) => Diag(LogObservationState.PartiallyRead, 100, 50, 0, 0, 1, skipped: 5, limit: true);
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events, logDiagnostics: diag);
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.DiagnoseLogCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("Kodi-Log 1: teilweise gelesen") && vm.ScanResults.Contains("Teilbefund: 5 Zeile(n) übersprungen, Lesegrenze erreicht."), "Teilbefundzeile fehlt");
+    Check(vm.ScanResults.Contains("Befund Fatalmarker (Fehler): 1."), "Teilbefund wurde nicht gezählt");
+    Check(events.Snapshot().Last().Code == DiagnosticEventCode.KodiLogDiagnosticsPartial, "Teilbefund nicht als Teilbefund journalisiert");
+}
+));
+tests.Add(("Kodi-Log-Diagnose meldet fehlende Datei als Fehlschlag", async () =>
+{
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var events = new DiagnosticEventLog();
+    var diag = new LogDiagnostics();
+    diag.Run = (_, _) => Diag(LogObservationState.Missing, 0, 0, 0, 0, 0);
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events, logDiagnostics: diag);
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.DiagnoseLogCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanResults.Contains("Kodi-Log 1: nicht vorhanden; keine Diagnose."), "Fehlende Datei falsch dargestellt");
+    Check(!vm.ScanResults.Contains("Befund Fatalmarker") && !vm.ScanResults.Contains("Befund Fehlermarker"), "Fehlende Datei erzeugte erfundene Befunde");
+    Check(events.Snapshot().Last().Code == DiagnosticEventCode.KodiLogDiagnosticsFailed, "Fehlende Datei nicht als Fehlschlag journalisiert");
+}
+));
+tests.Add(("Kodi-Log-Diagnose ist während des Laufs gesperrt und abbrechbar", async () =>
+{
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var events = new DiagnosticEventLog();
+    var diag = new LogDiagnostics();
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    diag.Run = (_, token) => { started.SetResult(); token.WaitHandle.WaitOne(); token.ThrowIfCancellationRequested(); return Diag(LogObservationState.Read, 10, 5, 0, 0, 0); };
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events, logDiagnostics: diag);
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.DiagnoseLogCommand.Execute(null); await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    Check(vm.IsScanning && vm.CancelScanCommand.CanExecute(null) && !vm.DiagnoseLogCommand.CanExecute(null) && !vm.AnalyzeLogsCommand.CanExecute(null) && !vm.ScanCommand.CanExecute(null), "Sperre während des Laufs fehlt");
+    vm.CancelScan(); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("abgebrochen") && !vm.ScanResults.Contains("Befund Fatalmarker") && !vm.ScanResults.Contains("vollständig gelesen"), "Abbruch übernimmt Befunde");
+    Check(events.Snapshot().Any(x => x.Code == DiagnosticEventCode.KodiLogDiagnosticsStarted) &&
+        !events.Snapshot().Any(x => x.Code is DiagnosticEventCode.KodiLogDiagnosticsCompleted or DiagnosticEventCode.KodiLogDiagnosticsPartial or DiagnosticEventCode.KodiLogDiagnosticsFailed), "Abbruch wurde als Abschluss journalisiert");
+}
+));
+tests.Add(("Kodi-Log-Diagnose behandelt Dienstfehler ohne Geheimnisse", async () =>
+{
+    const string secret = "SYNTHETIC_SECRET_LOG";
+    detector.Run = (_, _) => Task.FromResult(Success());
+    var events = new DiagnosticEventLog();
+    var diag = new LogDiagnostics();
+    diag.Run = (_, _) => throw new IOException(secret);
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events, logDiagnostics: diag);
+    vm.ScanCommand.Execute(null); await Until(() => !vm.IsScanning);
+    vm.DiagnoseLogCommand.Execute(null); await Until(() => !vm.IsScanning);
+    Check(vm.ScanStatus.Contains("fehlgeschlagen") && !vm.ScanResults.Contains(secret) && !vm.ScanStatus.Contains(secret), "Fehlerbehandlung zeigt Geheimnisse");
+    Check(vm.DiagnoseLogCommand.CanExecute(null), "Folgeaktion nach Dienstfehler gesperrt");
+    Check(events.Snapshot().Last().Code == DiagnosticEventCode.KodiLogDiagnosticsFailed && events.Snapshot().All(x => !x.ToString().Contains(secret)), "Dienstfehler nicht fest journalisiert");
 }
 ));
 tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebnisse", async () =>
@@ -1739,6 +1825,12 @@ sealed class LogAnalyzer : ILocalKodiLogAnalyzer
 {
     public Func<string, CancellationToken, Task<IReadOnlyList<KodiLogSummary>>> Run { get; set; } = (_, _) => throw new InvalidOperationException();
     public Task<IReadOnlyList<KodiLogSummary>> AnalyzeAsync(string directory, CancellationToken token) => Run(directory, token);
+}
+
+sealed class LogDiagnostics : IKodiLogDiagnostics
+{
+    public Func<string, CancellationToken, KodiLogDiagnosticsResult> Run { get; set; } = (_, _) => throw new InvalidOperationException();
+    public KodiLogDiagnosticsResult Read(string path, CancellationToken token) => Run(path, token);
 }
 
 sealed class ConnectionProbe : IKodiConnectionProbe

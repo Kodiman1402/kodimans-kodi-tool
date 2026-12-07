@@ -195,3 +195,31 @@ Messstand nach diesem Inkrement: Release-Build 0 Warnungen/0 Fehler; `dotnet tes
 
 Nicht geprüft: Verhalten gegen eine echte `kodi.log` (kein Live-Lauf in diesem Inkrement), Oberflächen- und Journal-Anbindung im laufenden Programm, Rotation und Teilreads einer gleichzeitig von Kodi beschriebenen Datei über längere Zeit, Plattformen außerhalb Windows.
 
+
+## M4 Diagnose — Oberfläche, Journal und Live-Nachweis (07.12.2026)
+
+Umfang: M4-5 (Oberfläche, Live-Region, Sperre, Abbruch), M4-6 (Journal-Anbindung an eine ausdrückliche Aktion) und M4-8 (Live-Nachweis gegen eine echte `kodi.log`). Die Kernregeln M4-1 bis M4-4 und die Journalcodes waren bereits im vorigen Inkrement belegt.
+
+Oberfläche: Neuer Befehl `ShellViewModel.DiagnoseLogCommand` (Button „Kodi-Log diagnostizieren“ im lokalen Explorer, neben „Logübersicht anzeigen“). Er liest je erkanntem Benutzerdaten-Pfad ausschließlich `kodi.log` über `KodiLogDiagnosticsReader` rein lesend; der synchrone Leser läuft über `Task.Run`, damit die Oberfläche bedienbar und abbrechbar bleibt. Die Ausgabe fasst Befunde je Code zu **höchstens einer** festen Zeile zusammen (`Befund Fatalmarker/Fehlermarker/Warnungsmarker (Schweregrad): Anzahl.`), zeigt keine Pfade, Logzeilen oder Ursachen und kennzeichnet Teilbefunde sowie fehlende Dateien mit fester Formulierung. Der Zustand läuft über `ScanStatus`, das als `LiveRegionTextBlock` mit `AutomationProperties.LiveSetting="Polite"` eingebunden ist. Während des Laufs sind alle konkurrierenden Befehle gesperrt (`IsScanning`); „Prüfung abbrechen“ (`CancelScanCommand`) bricht ab. Ein einfacher Nullbefund wird ausdrücklich nicht als Gesundmeldung ausgegeben.
+
+Journal: `DiagnoseLogCommand` schreibt `KodiLogDiagnosticsStarted` vor dem Lauf und danach genau einen festen Abschluss — `KodiLogDiagnosticsCompleted`, `KodiLogDiagnosticsPartial` (nur Teilbefund) oder `KodiLogDiagnosticsFailed` (fehlende/nicht lesbare Datei oder Dienstfehler). Ein Abbruch hinterlässt nur `KodiLogDiagnosticsStarted` ohne Abschluss; Pfade, Anzahlen aus der Datei und Freitexte werden nicht journalisiert.
+
+Synthetisch (fünf neue App-Diensttests, alle `PASS`):
+
+- Feste Befundzeilen ohne Pfad-/Logzeilenleck: Der Befehl liest genau `<Datenstamm>\kodi.log`, fasst 2 Fatal-, 4 Fehler- und 3 Warnungsmarker zu je einer festen Zeile zusammen, gibt den vollen Protokollpfad nicht aus; Journalfolge `KodiLogDiagnosticsStarted, KodiLogDiagnosticsCompleted`.
+- Teilbefund: `PartiallyRead` mit übersprungenen Zeilen und Lesegrenze erzeugt „Teilbefund: … Zeile(n) übersprungen, Lesegrenze erreicht.“ und den Code `KodiLogDiagnosticsPartial`.
+- Fehlende Datei: `Missing` → „Kodi-Log 1: nicht vorhanden; keine Diagnose.“, keine erfundenen Befunde, Code `KodiLogDiagnosticsFailed`.
+- Sperre/Abbruch: Während des Laufs sind `DiagnoseLogCommand`, `AnalyzeLogsCommand` und `ScanCommand` gesperrt; nach `CancelScan` Status „… abgebrochen“, keine Befunde übernommen, nur `KodiLogDiagnosticsStarted` journalisiert.
+- Dienstfehler: Eine Ausnahme aus dem Leser ergibt „Kodi-Log-Diagnose fehlgeschlagen.“, Code `KodiLogDiagnosticsFailed`; Ausnahme- und Geheimnistexte erscheinen weder in Ausgabe noch Journal, der Befehl bleibt danach nutzbar.
+
+Live (nur ausdrücklich bereitgestellte Testordner gelesen, Öffnen ausschließlich lesend über `FileAccess.Read`/`FileShare.ReadWrite`): `KodiLogDiagnosticsReader.Read` gegen
+
+- `test-environment/Kodi/portable_data/kodi.log` (Kodi 21.3, 65 766 Bytes): `Read`, 542 Zeilen, 537 erkannte Marker, Befunde `WarningMarkers: 4` (keine Fehler-/Fatalmarker), 0 übersprungene Zeilen, Lesegrenze nicht erreicht.
+- `test-environment/Kodi-20.5/portable_data/kodi.log` (Kodi 20.5, 66 692 Bytes): `Read`, 541 Zeilen, 540 erkannte Marker, Befunde `WarningMarkers: 2`, 0 übersprungene Zeilen, Lesegrenze nicht erreicht.
+
+Beide Läufe lesen die Datei vollständig (`BytesExamined` = Dateigröße); der Leser öffnet rein lesend und schreibt, benennt oder löscht nichts. Die Auswertung erfolgte über den unveränderten Produktionsleser; ein interaktiver Klicktest in der WPF-Oberfläche wurde in diesem Inkrement nicht durchgeführt.
+
+Messstand nach diesem Inkrement: Release-Build 0 Warnungen/0 Fehler; `dotnet test` → 273 Unit-Tests und 1 UI-Starttest bestanden, 0 Fehler; `scripts/test.ps1` → **250 `PASS`, 0 `FAIL`** (vorher 245); `dotnet format --verify-no-changes` ohne Befund.
+
+Nicht geprüft: interaktiver UI-Klicktest und Abbruch am laufenden Programm, Verhalten gegen produktive Kodi-Daten (nur mit ausdrücklicher Autorisierung), Rotation/Teilreads einer gleichzeitig von Kodi beschriebenen Datei über längere Zeit, Plattformen außerhalb Windows.
+

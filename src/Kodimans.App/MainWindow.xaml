@@ -156,6 +156,7 @@
                         <Button Content="XML-Syntax prüfen" Command="{Binding AnalyzeConfigurationCommand}" Margin="0,0,10,6"/>
                         <Button Content="Quellenstruktur anzeigen" Command="{Binding AnalyzeSourcesCommand}" Margin="0,0,10,6"/>
                         <Button Content="Logübersicht anzeigen" Command="{Binding AnalyzeLogsCommand}" Margin="0,0,10,6"/>
+                        <Button Content="Kodi-Log diagnostizieren" Command="{Binding DiagnoseLogCommand}" Margin="0,0,10,6"/>
                         <Button Content="Add-ons inventarisieren" Command="{Binding AnalyzeAddonsCommand}" Margin="0,0,10,6"/>
                         <Button Content="Prüfung abbrechen" Command="{Binding CancelScanCommand}"/>
                     </WrapPanel>
