@@ -156,6 +156,19 @@ Test("Restore-Vorschau lehnt ungültige und übergroße Angaben ab", () =>
     Reject(() => RestorePreview.Create(new[] { new RestorePreviewItem(RestorePreviewCategory.Profile, 1, RestoreCollisionObservation.Unknown) }, (RestoreCompatibilityObservation)99));
     Reject(() => RestorePreview.Create(Enumerable.Range(0, 11).Select(_ => new RestorePreviewItem(RestorePreviewCategory.Profile, RestorePreview.MaximumEntryBytes, RestoreCollisionObservation.Unknown)).ToArray()));
 });
+Test("M6-3 Manifest-Grenzen: 50 000 Einträge, 2 GiB je Datei, 20 GiB gesamt", () =>
+{
+    const long twoGiB = 2L * 1024 * 1024 * 1024;
+    Check(BackupManifestValidator.MaximumEntries == 50_000);
+    Check(BackupManifestValidator.MaximumEntryBytes == twoGiB);
+    Check(Validate(Entry("a", twoGiB)).IsValid);
+    Check(Validate(Entry("a", twoGiB + 1)).Error == ManifestValidationError.InvalidSize);
+    var tooMany = Enumerable.Range(0, 50_001).Select(i => Entry($"f{i:D5}", 0)).ToArray();
+    Check(Validate(tooMany).Error == ManifestValidationError.InvalidEntryCount);
+    var tooBig = Enumerable.Range(0, 11).Select(i => Entry($"g{i}", twoGiB)).ToArray();
+    Check(Validate(tooBig).Error == ManifestValidationError.TotalSizeExceeded);
+});
+
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 

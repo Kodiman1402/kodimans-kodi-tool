@@ -18,8 +18,8 @@ Diese Dateien legen fest, wann ein Meilenstein als abgenommen gilt. Sie schließ
 | Meilenstein | Kriterien | Status |
 | --- | --- | --- |
 | M4 Diagnose | `M4-Diagnose.md` | nachgewiesen (M4-1 … M4-8): Tests in `Kodimans.Health.Tests`/`Kodimans.App.Tests`, Live-Lauf 07.12.2026 in `docs/reports/TEST-REPORT.md`; Rotation/Dauerlast nachgetestet; förmliche Nutzerabnahme über `M4-ABNAHME.md` offen |
-| M5 Add-ons | `M5-Addons.md` | weitgehend nachgewiesen (M5-1 … M5-8, Live-Nachweis 07.12.2026 in `TEST-REPORT.md`); drei benannte Abweichungen offen: Anzeigename, Kodi-Versions-Suffixe, Graph-/Manifest-Grenzwerte |
-| M6 Backup & Recovery | `M6-Backup-Recovery.md` | Kriterien festgelegt, Umsetzung offen |
+| M5 Add-ons | `M5-Addons.md` | **abgenommen 07.12.2026** (M5-1 … M5-8); frühere Abweichungen angeglichen (Anzeigename, Kodi-Versions-Suffixe, Grenzwerte Manifest 256 KiB / Graph 2 000/10 000); Live-Nachweis 07.12.2026; Checkliste `M5-ABNAHME.md` |
+| M6 Backup & Recovery | `M6-Backup-Recovery.md` | teilweise: Kern vorhanden (`BackupManifestValidator`, `RestorePreview`, eingeschränkter `addon.xml`-Writer/Verifier); Manifest-Grenzen am 07.12.2026 auf 50 000/2 GiB/20 GiB angeglichen. Offen: vollständiger Backup-Writer mit UTC-Zeitstempel, Kodi-Prozesserkennung, Restore, Oberfläche, Live-Nachweis |
 | M7 Live Control | `M7-Live-Control.md` | Kriterien festgelegt, Umsetzung offen |
 | M8 Release | `M8-Release.md` | Kriterien festgelegt, blockiert bis M1–M7 abgenommen |
 

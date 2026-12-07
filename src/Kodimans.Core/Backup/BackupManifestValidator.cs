@@ -26,9 +26,10 @@ public sealed record ManifestValidationResult(ManifestValidationError Error, int
 public static class BackupManifestValidator
 {
     public const int SupportedFormatVersion = 1;
-    public const int MaximumEntries = 100_000;
-    public const long MaximumEntryBytes = 100L * 1024 * 1024 * 1024;
-    public const long MaximumTotalBytes = 1024L * 1024 * 1024 * 1024;
+    // Aligned to M6-3: more than 50 000 entries, a file over 2 GiB, or a total over 20 GiB aborts.
+    public const int MaximumEntries = 50_000;
+    public const long MaximumEntryBytes = 2L * 1024 * 1024 * 1024;
+    public const long MaximumTotalBytes = 20L * 1024 * 1024 * 1024;
 
     public static ManifestValidationResult Validate(BackupManifest? manifest)
     {

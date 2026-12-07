@@ -604,5 +604,15 @@ Drei zuvor benannte Abweichungen wurden behoben und mit Tests belegt.
 2. Kodi-Versionsregeln: `AddonMinimumVersion.Compare` folgt jetzt den Kodi-Regeln — numerische Punktsegmente, `~`-Suffix (kleiner als die Basisversion), `:`-Epoche (gewinnt vor dem Strichvergleich) und `-`-Revision. Ungültige, fehlende oder unpassende Angaben bleiben `Unknown`. Neue Tests decken Suffix, Epoche und Revision ab; das sichtbare Urteil lautet „Mindestversion erreicht“, wenn die Regel erfüllt ist.
 3. Grenzwerte: Manifest-Obergrenze 1 MiB → 256 KiB; `AddonDependencyGraph` 5 000/100 000 → 2 000 Knoten/10 000 Kanten (Kette im Test 2 000 Knoten/1 999 Kanten). Der UI-Wächter nutzt die Konstanten bereits dynamisch.
 
-Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **256 PASS, 0 FAIL** (vorher 254); `dotnet format --verify-no-changes` ohne Befund; Live-`--live-addons` unverändert `Complete` (55 Manifeste, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten, SHA-256 vor=nach). Offen: förmliche M5-Abnahme.
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **256 PASS, 0 FAIL** (vorher 254); `dotnet format --verify-no-changes` ohne Befund; Live-`--live-addons` unverändert `Complete` (55 Manifeste, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten, SHA-256 vor=nach). Förmliche M5-Abnahme am 07.12.2026 durch den Nutzer bestätigt.
+
+## M6 Backup & Recovery begonnen (07.12.2026)
+
+M5 Add-ons ist abgenommen (Sign-off in `docs/meilensteine/M5-ABNAHME.md`, Status in `docs/meilensteine/README.md`). Nächster Meilenstein ist M6; Kriterien, Ausgangslage und Arbeitspaketliste in `docs/meilensteine/M6-Backup-Recovery.md`.
+
+Erster Increment (M6-3): Die harten Manifest-Grenzen in `BackupManifestValidator` wurden an die Kriterien angeglichen — 50 000 Einträge, 2 GiB je Datei, 20 GiB gesamt (vorher 100 000/100 GiB/1 TiB) — und mit einem Grenzwert-Test belegt (zu viele Einträge → `InvalidEntryCount`, Datei über 2 GiB → `InvalidSize`, Summe über 20 GiB → `TotalSizeExceeded`). Die bestehenden `RestorePreview`- und Addon-Archiv-Tests bleiben unverändert grün.
+
+Nächste Arbeitspakete: vollständiger Backup-Writer über die feste `userdata`-Liste (ohne Caches/`Thumbnails/`) mit UTC-Zeitstempel je Datei und ZIP-Slip-Varianten; Kodi-Prozess-/Sperrerkennung vor dem Start; Restore mit Integritätsprüfung vor dem ersten Schreiben, Trockenlauf und Bestätigung je Konflikt; feste Fehlerfälle mit Statusdatei/Journal; Oberfläche mit Bestätigung und Umfangsanzeige; Live-Lauf gegen eine Wegwerfkopie.
+
+Messstand: Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` → Exit 0, **257 PASS, 0 FAIL** (vorher 256); `dotnet format --verify-no-changes` ohne Befund.
 

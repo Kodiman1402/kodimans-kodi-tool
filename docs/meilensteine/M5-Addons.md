@@ -35,7 +35,7 @@ Ausgangslage im Code: `KodiAddonInventoryAnalyzer` (`Kodimans.LocalAccess`) lies
 | M5-7 Unveränderlichkeit | umgesetzt: SHA-256 vor/nach für Manifeste, Profile und Logs | Tests in `Kodimans.LocalAccess.Tests` („… verändert“) |
 | M5-8 Live-Nachweis | **durchgeführt 07.12.2026** gegen `test-environment/Kodi/addons`: 55 Manifeste → `Complete`, 55 Add-ons, 0 ausgelassen, 0 ohne Version, 62 Abhängigkeiten; `addon.xml` bytegenau unverändert | Harness `--live-addons` (`tests/Kodimans.App.Tests/LiveAddons.cs`), Ergebnis in `TEST-REPORT.md` |
 
-Damit sind M5-1 bis M5-8 im Kern belegt. Die zuvor benannten Abweichungen (Anzeigename, Kodi-Versions-Suffixe, Grenzwerte Manifest 256 KiB / Graph 2 000 Knoten / 10 000 Kanten) sind am 07.12.2026 angeglichen. Offen ist nur noch die förmliche M5-Abnahme; Checkliste unter `docs/meilensteine/M5-ABNAHME.md`, Nutzerbestätigung offen.
+Damit sind M5-1 bis M5-8 belegt. Die früheren Abweichungen (Anzeigename, Kodi-Versions-Suffixe, Grenzwerte Manifest 256 KiB / Graph 2 000 Knoten / 10 000 Kanten) sind am 07.12.2026 angeglichen. **Förmliche Abnahme am 07.12.2026 durch den Nutzer bestätigt** (Checkliste `docs/meilensteine/M5-ABNAHME.md`).
 
 ## Nicht Teil dieses Meilensteins
 
