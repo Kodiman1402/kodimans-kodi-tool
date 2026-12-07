@@ -27,7 +27,17 @@ public enum DiagnosticEventCode
     KodiLogDiagnosticsStarted,
     KodiLogDiagnosticsCompleted,
     KodiLogDiagnosticsPartial,
-    KodiLogDiagnosticsFailed
+    KodiLogDiagnosticsFailed,
+    UserDataBackupStarted,
+    UserDataBackupCompleted,
+    UserDataBackupCancelled,
+    UserDataBackupRefused,
+    UserDataBackupFailed,
+    UserDataRestoreStarted,
+    UserDataRestoreCompleted,
+    UserDataRestoreCancelled,
+    UserDataRestoreRefused,
+    UserDataRestoreFailed
 }
 
 public enum DiagnosticSeverity { Information, Warning, Error }
@@ -80,15 +90,23 @@ public sealed class DiagnosticEventLog
         DiagnosticEventCode.NetworkSessionReconnectSucceeded or
         DiagnosticEventCode.NetworkSessionPingAnswered or
         DiagnosticEventCode.KodiLogDiagnosticsStarted or
-        DiagnosticEventCode.KodiLogDiagnosticsCompleted => DiagnosticSeverity.Information,
+        DiagnosticEventCode.KodiLogDiagnosticsCompleted or
+        DiagnosticEventCode.UserDataBackupStarted or DiagnosticEventCode.UserDataBackupCompleted or
+        DiagnosticEventCode.UserDataRestoreStarted or
+        DiagnosticEventCode.UserDataRestoreCompleted => DiagnosticSeverity.Information,
         DiagnosticEventCode.SettingsLoadFailed or DiagnosticEventCode.SettingsSaveFailed or
         DiagnosticEventCode.DiagnosticJournalFailed or DiagnosticEventCode.NetworkSessionConnectFailed or
         DiagnosticEventCode.NetworkSessionEnded or DiagnosticEventCode.NetworkSessionReconnectFailed or
         DiagnosticEventCode.NetworkSessionPingEnded or DiagnosticEventCode.KodiLogDiagnosticsPartial or
-        DiagnosticEventCode.KodiLogDiagnosticsFailed => DiagnosticSeverity.Warning,
+        DiagnosticEventCode.KodiLogDiagnosticsFailed or
+        DiagnosticEventCode.UserDataBackupCancelled or DiagnosticEventCode.UserDataBackupRefused or
+        DiagnosticEventCode.UserDataRestoreCancelled or
+        DiagnosticEventCode.UserDataRestoreRefused => DiagnosticSeverity.Warning,
         DiagnosticEventCode.LocalScanFailed or DiagnosticEventCode.UnhandledUiException or
         DiagnosticEventCode.UnhandledTaskException or DiagnosticEventCode.UnhandledBackgroundException or
-        DiagnosticEventCode.NetworkSessionProtocolFailure => DiagnosticSeverity.Error,
+        DiagnosticEventCode.NetworkSessionProtocolFailure or
+        DiagnosticEventCode.UserDataBackupFailed or
+        DiagnosticEventCode.UserDataRestoreFailed => DiagnosticSeverity.Error,
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 

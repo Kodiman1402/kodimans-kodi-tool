@@ -1,4 +1,5 @@
 using Kodimans.Core.Backup;
+using Kodimans.Core.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -362,6 +363,143 @@ Test("M6-3 Userdata-Verifier: Manifestgrenze und Abbruch", () =>
     try { verifier.VerifyAsync(archive, cancelled.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
     catch (OperationCanceledException) { }
 });
+Test("M6-2 Vorprüfung verweigert Start bei laufendem Kodi und gesperrter Datei", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, _, _) = PrepareUserData(root);
+        var destination = Path.Combine(root, "backup.zip");
+        var journal = new CapturingJournal();
+        var log = new DiagnosticEventLog(journal: journal);
+        var refused = new UserDataBackupService(preflight: new KodiBackupPreflight(new FakeKodiProcessProbe(true)), log: log)
+            .CreateAsync(userData, destination).GetAwaiter().GetResult();
+        Check(refused.Status == UserDataBackupOperationStatus.RefusedKodiRunning && refused.Backup is null);
+        Check(!File.Exists(destination) && journal.Codes.Contains(DiagnosticEventCode.UserDataBackupRefused));
+
+        var service = new UserDataBackupService(preflight: new KodiBackupPreflight(new FakeKodiProcessProbe(false)), log: log);
+        using (new FileStream(Path.Combine(userData, "guisettings.xml"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var busy = service.CreateAsync(userData, destination).GetAwaiter().GetResult();
+            Check(busy.Status == UserDataBackupOperationStatus.RefusedSourceBusy && busy.Backup is null);
+            Check(!File.Exists(destination));
+        }
+
+        var completed = service.CreateAsync(userData, destination).GetAwaiter().GetResult();
+        Check(completed.Status == UserDataBackupOperationStatus.Completed && completed.Backup?.FileCount == 5);
+        Check(File.Exists(destination) && journal.Codes.Contains(DiagnosticEventCode.UserDataBackupCompleted));
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+
+Test("M6-4/M6-5 Restore: Trockenlauf, Konfliktbestätigung je Datei, identische Dateien bleiben", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, contents, _) = PrepareUserData(root);
+        var archive = Path.Combine(root, "backup.zip");
+        new UserDataBackupWriter().CreateAsync(userData, archive).GetAwaiter().GetResult();
+        var destination = Path.Combine(root, "restore");
+        Directory.CreateDirectory(destination);
+        var service = new UserDataRestoreService(preflight: new KodiBackupPreflight(new FakeKodiProcessProbe(false)));
+        UserDataRestoreInspection Inspect()
+        { using var stream = File.OpenRead(archive); return service.InspectAsync(stream, destination).GetAwaiter().GetResult(); }
+        UserDataRestoreResult Restore(int conflicts, bool accept)
+        { using var stream = File.OpenRead(archive); return service.RestoreAsync(stream, destination, new(conflicts, accept)).GetAwaiter().GetResult(); }
+
+        var plan = Inspect();
+        Check(plan.Status == UserDataRestoreInspectionStatus.Ready);
+        Check(plan.Plan is { EntryCount: 5, NewFiles: 5, IdenticalFiles: 0, ConflictingFiles: 0 });
+        var restored = Restore(0, false);
+        Check(restored.Status == UserDataRestoreStatus.Completed && restored.FilesWritten == 5 && restored.FilesSkipped == 0);
+        foreach (var (relative, bytes) in contents)
+            Check(File.ReadAllBytes(Path.Combine(destination, relative.Replace('/', Path.DirectorySeparatorChar))).SequenceEqual(bytes));
+        Check(!Directory.EnumerateFiles(destination, "*.tmp", SearchOption.AllDirectories).Any());
+
+        var identical = Inspect();
+        Check(identical.Plan is { NewFiles: 0, IdenticalFiles: 5, ConflictingFiles: 0 });
+
+        var changed = Path.Combine(destination, "guisettings.xml");
+        File.WriteAllText(changed, "changed");
+        File.SetLastWriteTimeUtc(changed, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+        var untouched = Path.Combine(destination, "keymaps", "custom.xml");
+        var untouchedStamp = new DateTime(2020, 2, 3, 4, 5, 6, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(untouched, untouchedStamp);
+
+        var conflicts = Inspect();
+        Check(conflicts.Plan is { ConflictingFiles: 1, IdenticalFiles: 4 });
+        Check(conflicts.Plan!.Conflicts.Count == 1 && conflicts.Plan.Conflicts[0] == "userdata/guisettings.xml");
+        Check(!conflicts.Plan.ConflictsTruncated);
+
+        Check(Restore(0, false).Status == UserDataRestoreStatus.RefusedConflicts);
+        Check(Restore(1, false).Status == UserDataRestoreStatus.RefusedConflicts);
+        Check(Restore(2, true).Status == UserDataRestoreStatus.RefusedConflicts);
+        Check(File.ReadAllText(changed) == "changed");
+
+        var overwritten = Restore(1, true);
+        Check(overwritten.Status == UserDataRestoreStatus.Completed && overwritten.FilesWritten == 1 &&
+              overwritten.FilesSkipped == 4 && overwritten.ConflictsObserved == 1);
+        Check(File.ReadAllBytes(changed).SequenceEqual(contents["guisettings.xml"]));
+        Check(File.GetLastWriteTimeUtc(untouched) == untouchedStamp);
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+
+Test("M6-4 Restore verweigert manipuliertes Archiv und Abbruch ohne Schreibaktion", () =>
+{
+    var root = NewRoot();
+    try
+    {
+        var (userData, _, _) = PrepareUserData(root);
+        var backupPath = Path.Combine(root, "valid.zip");
+        new UserDataBackupWriter().CreateAsync(userData, backupPath).GetAwaiter().GetResult();
+        var destination = Path.Combine(root, "restore");
+        Directory.CreateDirectory(destination);
+        var service = new UserDataRestoreService(preflight: new KodiBackupPreflight(new FakeKodiProcessProbe(false)));
+        using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
+        using (var stream = File.OpenRead(backupPath))
+        {
+            try { service.RestoreAsync(stream, destination, new(0, true), cancelled.Token).GetAwaiter().GetResult(); throw new Exception("Abbruch ignoriert."); }
+            catch (OperationCanceledException) { }
+        }
+        Check(!Directory.EnumerateFileSystemEntries(destination).Any());
+
+        var body = Encoding.UTF8.GetBytes("<settings/>");
+        var manifest = JsonSerializer.Serialize(new BackupManifest(1, new[]
+        {
+            new BackupManifestEntry("userdata/guisettings.xml", body.Length, new string('b', 64),
+                new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero))
+        }));
+        using var archive = CreateArchive(("manifest.json", Encoding.UTF8.GetBytes(manifest)), ("userdata/guisettings.xml", body));
+        var inspection = service.InspectAsync(archive, destination).GetAwaiter().GetResult();
+        Check(inspection.Status == UserDataRestoreInspectionStatus.RefusedIntegrity && inspection.Plan is null);
+        archive.Position = 0;
+        var refused = service.RestoreAsync(archive, destination, new(0, true)).GetAwaiter().GetResult();
+        Check(refused.Status == UserDataRestoreStatus.RefusedIntegrity && refused.FilesWritten == 0);
+        Check(!Directory.EnumerateFileSystemEntries(destination).Any());
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
+Test("M6-3 ZIP64: mehr als 65 535 Einträge werden gelesen und als Grenzüberschreitung gemeldet", () =>
+{
+    var stream = new MemoryStream();
+    using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        for (var index = 0; index < 65_600; index++)
+        {
+            using var entry = zip.CreateEntry("userdata/f" + index.ToString("D5"), CompressionLevel.NoCompression).Open();
+            entry.WriteByte((byte)(index % 251));
+        }
+    var bytes = stream.ToArray();
+    var zip64 = false;
+    for (var index = 0; index + 4 <= bytes.Length && !zip64; index++)
+        zip64 = bytes[index] == 0x50 && bytes[index + 1] == 0x4B && bytes[index + 2] == 0x06 && bytes[index + 3] == 0x06;
+    Check(zip64);
+    using var verifyStream = new MemoryStream(bytes);
+    var verification = new UserDataBackupVerifier().VerifyAsync(verifyStream).GetAwaiter().GetResult();
+    Check(verification.State == UserDataBackupVerificationState.LimitExceeded);
+});
+
 Console.WriteLine(failures == 0 ? "Alle Manifesttests bestanden." : $"{failures} Test(s) fehlgeschlagen.");
 return failures == 0 ? 0 : 1;
 
@@ -414,4 +552,16 @@ static MemoryStream CreateArchive(params (string Name, byte[] Contents)[] files)
         }
     stream.Position = 0;
     return stream;
+}
+
+sealed class FakeKodiProcessProbe(bool running) : IKodiProcessProbe
+{
+    public bool IsKodiRunning() => running;
+}
+
+sealed class CapturingJournal : IDiagnosticJournal
+{
+    public List<DiagnosticEventCode> Codes { get; } = new();
+
+    public void Write(DiagnosticEvent entry) => Codes.Add(entry.Code);
 }
