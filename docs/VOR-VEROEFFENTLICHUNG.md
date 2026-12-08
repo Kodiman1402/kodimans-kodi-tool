@@ -16,7 +16,7 @@ pwsh -File scripts/check-publication.ps1 -IncludeHistory
 - **Exitcode 2** = kein Git-Repository gefunden.
 - `-WarnOnly` liefert nur einen Bericht mit Exitcode 0 (für Zwischenstände).
 
-## Stand 08.12.2026: 80 Treffer in 15 Dateien
+## Stand 08.12.2026: 81 Vorkommen in 15 Dateien
 
 | Datei | Vorkommen | Datei | Vorkommen |
 | --- | --- | --- | --- |
@@ -30,9 +30,11 @@ pwsh -File scripts/check-publication.ps1 -IncludeHistory
 | `tests/Kodimans.UnitTests/MdnsMessageReaderTests.cs` | 3 | | |
 
 Betroffen sind drei Angaben: die private Geräteadresse `192.0.2.121`, die Adresse des
-Testprofils `192.0.2.99` und der Rechnername `kodi-beispiel[.]invalid`. Die Unit-Tests
-nutzen `192.0.2.20` — fiktiv, aber aus demselben Subnetz und damit derselben Zuordnung
-fähig. Die Werte stehen hier in `[.]`-Notation, damit diese Datei nicht selbst als Treffer zählt.
+Testprofils `192.0.2.99` und der Rechnername des Testrechners (Kurzname `kodi-beispiel`,
+Domain `invalid`). Die Unit-Tests nutzen `192.0.2.20` — fiktiv, aber aus demselben
+Subnetz und damit derselben Zuordnung fähig. Adressen stehen hier in `[.]`-Notation, der Rechnername
+verkürzt; den vollständigen Namen nennt die Trefferausgabe des Prüfskripts. So zählt diese Datei
+nicht selbst als Treffer und bleibt als Anleitung brauchbar.
 
 ## Ersetzungsplan (reservierte Platzhalter)
 
@@ -41,15 +43,17 @@ fähig. Die Werte stehen hier in `[.]`-Notation, damit diese Datei nicht selbst 
 | `192.0.2.121` | `192.0.2.10` | RFC 5737 (TEST-NET-1), für Dokumentation reserviert |
 | `192.0.2.99` | `192.0.2.11` | dito |
 | `192.0.2.20` (Tests) | `192.0.2.20` | dito |
-| `kodi-beispiel[.]invalid` | `kodi-beispiel.invalid` | RFC 2606, garantiert nicht auflösbar |
+| Rechnername `kodi-beispiel`, Domain `invalid` | `kodi-beispiel.invalid` | RFC 2606, garantiert nicht auflösbar |
 | Benutzername `kodi` | bleibt | Kodi-Standardname, kein Personenbezug |
 
 ## Der Punkt, den man leicht übersieht: die Historie
 
 **Dateien zu bereinigen genügt nicht.** Jeder alte Commit bleibt über seine SHA abrufbar
 (`https://github.com/<owner>/<repo>/commit/<sha>`), solange er im Repository existiert. Nach dem
-Bereinigen im Arbeitsstand meldet `check-publication.ps1 -IncludeHistory` deshalb weiterhin Treffer
-— am 08.12.2026 sind es **14 Commits**.
+Bereinigen im Arbeitsstand meldet `check-publication.ps1 -IncludeHistory` deshalb weiterhin Treffer:
+am 08.12.2026 mehr als ein Dutzend Commits (die Ausgabe nennt die aktuelle Zahl). Die Zahl wächst mit
+jedem Commit, der die Muster selbst enthält — auch mit Änderungen am Prüfskript, das die Muster
+zwangsläufig nennt. Maßgeblich ist deshalb nicht eine Zahl, sondern der Exitcode der Ausgabe.
 
 Vorgehen, Variante A (Historie umschreiben, Historie bleibt erhalten):
 

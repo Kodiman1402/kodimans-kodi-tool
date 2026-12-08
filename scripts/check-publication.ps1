@@ -9,12 +9,16 @@
 #   -IncludeHistory  durchsucht zusätzlich alle Commits (git log --all -G)
 #   -WarnOnly        meldet Treffer, gibt aber Exitcode 0 zurück (für Zwischenstände)
 #
-# Die Dokumentation nennt die Werte absichtlich in [.]-Notation (z. B. 192.0.2.121),
-# damit sie die Ersetzung anleiten kann, ohne selbst als Treffer zu gelten.
+# Die Dokumentation nennt die Werte absichtlich in [.]-Notation (z. B. 192.0.2.121) und den
+# Rechnernamen verkürzt, damit sie die Ersetzung anleiten kann, ohne selbst als Treffer zu gelten.
+# Der Rechnername steht hier geteilt ("kodi-" + "Beispiel"), damit diese Datei sich nicht selbst findet;
+# das Muster bleibt bewusst breit, weil der Name auch ohne Domain (nur "…beispiel") vorkommt.
+# Adressmuster mit [0-9] statt \d: git versteht in seinen Suchmustern kein \d (am 08.12.2026 belegt:
+# \d fand 0 Commits, [0-9] fand 14) — das Muster muss in .NET und in git dasselbe finden.
 #
 # Rückgabe: 0 = keine Treffer (veröffentlichungsreif), 1 = Treffer, 2 = kein Git-Repository.
 param(
-    [string[]]$Muster = @('192\.168\.178\.\d{1,3}', 'kodi-beispiel\.fritz\.box', 'fritz\.box'),
+    [string[]]$Muster = @('192\.168\.178\.[0-9]{1,3}', ('kodi-' + 'Beispiel'), 'fritz\.box'),
     [switch]$IncludeHistory,
     [switch]$WarnOnly
 )
@@ -27,7 +31,8 @@ Push-Location $root
 try {
     $skipPattern = '\.(png|jpg|jpeg|gif|ico|bmp|dll|exe|msi|zip|7z|gz|pfx|snk|woff2?|ttf|eot|pdf)$'
     $files = @(git ls-files)
-    $treffer = 0
+    $dateiTreffer = 0
+    $commitTreffer = 0
     $dateien = 0
 
     "Öffentlichkeits-Prüfung: $($files.Count) versionierte Dateien, $($Muster.Count) Muster"
@@ -46,27 +51,36 @@ try {
         if ($anzahl -eq 0) { continue }
         $nummern = (($lines | ForEach-Object { $_.LineNumber } | Sort-Object -Unique) -join ', ')
         $dateien++
-        $treffer += $anzahl
+        $dateiTreffer += $anzahl
         "TREFFER  $f  ($anzahl, Zeile $nummern)"
     }
 
     if ($IncludeHistory) {
+        # Kein --perl-regexp: die Muster sind engine-neutral ([0-9] statt \d). Ein Fehler des
+        # git-Aufrufs darf nicht als "0 Commits" durchgehen, deshalb die Rückgabe prüfen.
         $regex = $Muster -join '|'
         $commits = @(git log --all --pretty=format:'%h %s' -G $regex 2>$null)
-        "Historie: $($commits.Count) Commit(s) mit einem der Muster"
-        foreach ($c in $commits) { "  $c" }
-        if ($commits.Count -gt 0) {
-            'Hinweis: Ein Bereinigen der Dateien beseitigt diese Treffer NICHT — die Commits bleiben abrufbar.'
+        if ($LASTEXITCODE -ne 0) {
+            "WARNUNG: git log ist fehlgeschlagen (Exitcode $LASTEXITCODE) — die Historie wurde NICHT geprüft."
+            $commitTreffer = -1
         }
-        $treffer += $commits.Count
+        else {
+            $commitTreffer = $commits.Count
+            "Historie: $commitTreffer Commit(s) mit einem der Muster"
+            foreach ($c in $commits) { "  $c" }
+            if ($commitTreffer -gt 0) {
+                'Hinweis: Ein Bereinigen der Dateien beseitigt diese Treffer NICHT — die Commits bleiben abrufbar.'
+            }
+        }
     }
 
-    if ($treffer -eq 0) {
+    if ($dateiTreffer -eq 0 -and $commitTreffer -eq 0) {
         'Ergebnis: keine Treffer — veröffentlichungsreif.'
         exit 0
     }
 
-    "Ergebnis: $treffer Treffer in $dateien Datei(en) — NICHT veröffentlichungsreif."
+    $historie = if ($commitTreffer -lt 0) { 'Historie NICHT geprüft' } else { "$commitTreffer betroffene Commit(s)" }
+    "Ergebnis: $dateiTreffer Vorkommen in $dateien Datei(en), $historie — NICHT veröffentlichungsreif."
     'Vorgehen: docs/VOR-VEROEFFENTLICHUNG.md'
     if ($WarnOnly) { '(-WarnOnly gesetzt: Exitcode 0)' ; exit 0 }
     exit 1
