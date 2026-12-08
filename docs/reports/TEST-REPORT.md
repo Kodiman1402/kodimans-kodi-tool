@@ -393,3 +393,15 @@ Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneu
 **Qualitäts-Gate (07.12.2026, nach diesen Änderungen):** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 bestanden/0 Fehler; `scripts/test.ps1` **295 `PASS`/0 `FAIL`/1 `SKIP`**; LocalAccess-Harness 70 `PASS`/1 `SKIP`; `dotnet format --verify-no-changes` ohne Befund.
 
 **Weiterhin nur durch Mensch/Umgebung abschließbar (nicht als erledigt dargestellt):** akustischer Screenreader-Hörtest; Linux-/macOS-Live-Lauf; reales Backup über 4 GiB bzw. volles Laufwerk; interaktive `OpenFolderDialog`-Abnahme unter UI-Automation; unbehandelter UI-Ausnahmefall im laufenden Prozess; RPC-gestützter Fähigkeitsnachweis.
+
+## M9 Fire TV / ADB (08.12.2026)
+
+**Umfang:** Werkzeugsuche für eine vorhandene `adb.exe` (keine Bündelung, kein Download), Versionsprüfung gegen Mindestversion 1.0.39, Geräteliste und Geräteklassifizierung (Fire OS, Android, **nicht unterstützt** ohne SDK-Level – Vega OS), APK-Prüfung (ZIP-Zentralverzeichnis, ABIs, SHA-256, 512 MiB), Auswertung von `adb install`, Sicherung der Kodi-`userdata` in ein prüfbares ZIP und Wiederherstellung mit Archivprüfung, Bestätigung der Dateizahl, erneuter Geräte-/Pfadprüfung, **Sicherung vor dem Schreiben** und Entpacken unter Pfadgrenze. Oberfläche: Seite „Fire TV (ADB)“ mit 8 Live-Region-Statusfeldern.
+
+**Automatisierte Nachweise:** `tests/Kodimans.FireTv.Tests` **12/12 `PASS`** (Werkzeugsuche inkl. relativer Pfade und Batchdateien, Versionsparser, Geräteliste und Anzeige ohne vollständige Seriennummer, Klassifizierung inkl. Vega-Fall, Befehlslisten ohne Shell, APK-Inspektor, Installationsauswertung, Sitzungsaufrufe über deterministischen Ersatz, Sicherung mit verifizierbarem Archiv und aufgeräumtem temporären Ordner, Wiederherstellung mit Bestätigungsbindung, Sicherung vor Push und gemeldetem Push-Fehler, Prozessläufer mit Zeitlimit und Ausgabegrenze). `Kodimans.App.Tests`: Seite ohne Werkzeug gesperrt, ungültiger Pfad führt zu fester Meldung ohne Journal-Eintrag, keine vollständigen Seriennummern in der Anzeige. `Kodimans.LiveRegion.Tests`: 16 Statusfelder inklusive Fire-TV-Status geprüft.
+
+**Live-Nachweis (nur Werkzeug):** `dotnet run --project tests\Kodimans.FireTv.Tests -- --live` fand `adb.exe` der Android SDK Platform-Tools, las Version **1.0.41** und meldete **0 Geräte**.
+
+**Qualitäts-Gate (08.12.2026):** Release-Build 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx` **303 bestanden/0 Fehler**; `scripts/test.ps1` **Exit 0** inklusive der 12 Fire-Tv-Tests; `dotnet format --verify-no-changes` ohne Befund; Platzhalter-Check OK (89 Dateien, 0 Treffer).
+
+**Offen und ausdrücklich nicht als Erfolg dargestellt:** Es war **kein Fire-TV-Gerät angeschlossen**; Paarung, Installation, Pull und Push sind ausschließlich gegen den deterministischen Testrunner belegt. Nicht geprüft: echte Hardware, Scoped-Storage-Verweigerungen neuerer Fire-OS-Versionen, kabelloses ADB-Pairing im Netz, Verhalten bei laufendem Kodi während der Sicherung. Vega-OS-Geräte bleiben dauerhaft unsupported.

@@ -1943,6 +1943,29 @@ tests.Add(("Live-Steuerung sendet nie zwei Aktionen gleichzeitig", async () =>
 }
 ));
 
+async Task CheckFireTvPage()
+{
+    var events = new DiagnosticEventLog();
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
+    Check(!vm.IsFireTv && vm.FireTv.Devices.Count == 0, "Fire-TV-Seite unerwartet aktiv oder Geräteliste nicht leer");
+    vm.ShowFireTvCommand.Execute(null);
+    Check(vm.IsFireTv && vm.PageTitle == "Fire TV (ADB)", "Fire-TV-Seite nicht erreichbar");
+    Check(!vm.FireTv.ListDevicesCommand.CanExecute(null) && !vm.FireTv.InstallCommand.CanExecute(null) &&
+        !vm.FireTv.CreateBackupCommand.CanExecute(null) && !vm.FireTv.RestoreCommand.CanExecute(null),
+        "Geräteaktionen ohne gefundenes adb.exe aktiv");
+    vm.FireTv.AdbPath = "relativ/adb.exe";
+    vm.FireTv.LocateToolCommand.Execute(null);
+    await Until(() => !vm.FireTv.IsBusy);
+    Check(vm.FireTv.ToolStatus.Contains("keine gültige adb.exe", StringComparison.Ordinal),
+        $"Ungültiger Pfad nicht gemeldet: {vm.FireTv.ToolStatus}");
+    Check(!vm.FireTv.HasSession && events.Snapshot().Count == 0, "Ungültiger Pfad wurde übernommen oder protokolliert");
+    var item = new FireTvDeviceItem("SYNTHETIC-SERIAL-1234", Kodimans.Core.FireTv.AdbDeviceState.Device, "AFTMM");
+    Check(!item.Display.Contains("SYNTHETIC", StringComparison.Ordinal) && item.Display.Contains("AFTMM", StringComparison.Ordinal) && item.Usable,
+        "Seriennummer wird vollständig angezeigt oder Zustand ist falsch");
+}
+tests.Add(("Fire-TV-Seite ist ohne Werkzeug gesperrt und zeigt keine vollständigen Seriennummern", CheckFireTvPage));
+
+
 int failed = 0;
 
 foreach (var (name, run) in tests)

@@ -37,7 +37,21 @@ public enum DiagnosticEventCode
     UserDataRestoreCompleted,
     UserDataRestoreCancelled,
     UserDataRestoreRefused,
-    UserDataRestoreFailed
+    UserDataRestoreFailed,
+    AdbBackupStarted,
+    AdbBackupCompleted,
+    AdbBackupCancelled,
+    AdbBackupRefused,
+    AdbBackupFailed,
+    AdbRestoreStarted,
+    AdbRestoreCompleted,
+    AdbRestoreCancelled,
+    AdbRestoreRefused,
+    AdbRestoreFailed,
+    AdbInstallStarted,
+    AdbInstallCompleted,
+    AdbInstallRefused,
+    AdbInstallFailed
 }
 
 public enum DiagnosticSeverity { Information, Warning, Error }
@@ -93,7 +107,11 @@ public sealed class DiagnosticEventLog
         DiagnosticEventCode.KodiLogDiagnosticsCompleted or
         DiagnosticEventCode.UserDataBackupStarted or DiagnosticEventCode.UserDataBackupCompleted or
         DiagnosticEventCode.UserDataRestoreStarted or
-        DiagnosticEventCode.UserDataRestoreCompleted => DiagnosticSeverity.Information,
+        DiagnosticEventCode.UserDataRestoreCompleted or
+        DiagnosticEventCode.AdbBackupStarted or DiagnosticEventCode.AdbBackupCompleted or
+        DiagnosticEventCode.AdbRestoreStarted or DiagnosticEventCode.AdbRestoreCompleted or
+        DiagnosticEventCode.AdbInstallStarted or DiagnosticEventCode.AdbInstallCompleted
+        => DiagnosticSeverity.Information,
         DiagnosticEventCode.SettingsLoadFailed or DiagnosticEventCode.SettingsSaveFailed or
         DiagnosticEventCode.DiagnosticJournalFailed or DiagnosticEventCode.NetworkSessionConnectFailed or
         DiagnosticEventCode.NetworkSessionEnded or DiagnosticEventCode.NetworkSessionReconnectFailed or
@@ -101,12 +119,17 @@ public sealed class DiagnosticEventLog
         DiagnosticEventCode.KodiLogDiagnosticsFailed or
         DiagnosticEventCode.UserDataBackupCancelled or DiagnosticEventCode.UserDataBackupRefused or
         DiagnosticEventCode.UserDataRestoreCancelled or
-        DiagnosticEventCode.UserDataRestoreRefused => DiagnosticSeverity.Warning,
+        DiagnosticEventCode.UserDataRestoreRefused or
+        DiagnosticEventCode.AdbBackupCancelled or DiagnosticEventCode.AdbBackupRefused or
+        DiagnosticEventCode.AdbRestoreCancelled or DiagnosticEventCode.AdbRestoreRefused or
+        DiagnosticEventCode.AdbInstallRefused => DiagnosticSeverity.Warning,
         DiagnosticEventCode.LocalScanFailed or DiagnosticEventCode.UnhandledUiException or
         DiagnosticEventCode.UnhandledTaskException or DiagnosticEventCode.UnhandledBackgroundException or
         DiagnosticEventCode.NetworkSessionProtocolFailure or
         DiagnosticEventCode.UserDataBackupFailed or
-        DiagnosticEventCode.UserDataRestoreFailed => DiagnosticSeverity.Error,
+        DiagnosticEventCode.UserDataRestoreFailed or
+        DiagnosticEventCode.AdbBackupFailed or DiagnosticEventCode.AdbRestoreFailed or
+        DiagnosticEventCode.AdbInstallFailed => DiagnosticSeverity.Error,
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 

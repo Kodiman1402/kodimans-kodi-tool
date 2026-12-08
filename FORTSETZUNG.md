@@ -1,4 +1,12 @@
 # Fortsetzung
+## Stand 08.12.2026: M9 (Fire TV / ADB) umgesetzt, Live-Nachweis mit Gerät offen
+
+- **Neu umgesetzt (08.12.2026):** Arbeitspaket **M9 „Fire TV / ADB“** – Kern in `src/Kodimans.Core/FireTv/` (Werkzeugsuche, Versionsprüfung, Geräteliste, Geräteklassifizierung, APK-Inspektor, Installationsauswertung, Sicherung und Wiederherstellung über ADB), Oberflächenseite „Fire TV (ADB)“ mit `FireTvViewModel`, eigenes Testprojekt `tests/Kodimans.FireTv.Tests` (12 Tests, u. a. Backup-/Restore-Ablauf mit simuliertem `adb`), Kriterien und Sicherheitsplan in `docs/meilensteine/M9-FireTV-ADB.md`.
+- **Harte Grenze:** Fire OS (Android) wird unterstützt; **Vega OS** (Fire TV Stick 4K Select / Stick HD 2026) bietet kein ADB und wird abgelehnt. ADB wird weder gebündelt noch heruntergeladen.
+- **Messstand 08.12.2026:** Release-Build 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx` 303 Tests (273 Unit + 29 Sicherheit + 1 UI) bestanden; `scripts/test.ps1` Exit 0 inklusive der 12 Fire-Tv-Tests; `dotnet format --verify-no-changes` ohne Befund; Platzhalter-Check OK (89 Dateien, 0 Treffer).
+- **Live-Stand ADB:** `adb.exe` der Platform-Tools gefunden (Version 1.0.41), `adb devices` liefert **0 Geräte** – es war kein Fire TV angeschlossen. Paarung, Installation, Pull und Push sind daher nur gegen den deterministischen Testrunner belegt, **nicht** gegen Hardware. Diese Lücke ist in `M9-FireTV-ADB.md` ausdrücklich benannt.
+- **Nächster Schritt:** Mit angeschlossenem Fire-TV-Gerät (Developer Mode + USB-Debugging) den Live-Nachweis führen: Geräteliste, Eigenschaften, APK-Installation, Sicherung (Pull) und Wiederherstellung (Push mit vorheriger Sicherung) – Ergebnis mit Datum in `M9-FireTV-ADB.md` und `docs/reports/TEST-REPORT.md` nachtragen.
+
 ## Stand 07.12.2026: M8 abgenommen, Version 0.1.0
 
 - **Abgenommen am 07.12.2026 durch `Kodiman_Himself`:** M1 (`M1-ABNAHME.md`), M2 (`M2-ABNAHME.md`), M3 (`M3-ABNAHME.md`), M4 (`M4-ABNAHME.md`), M5, M6 (`M6-ABNAHME.md`), M7 und M8 (`M8-ABNAHME.md`, alle M8-1 … M8-9 „erfüllt“). Übersicht: `docs/meilensteine/README.md`.

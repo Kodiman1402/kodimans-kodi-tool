@@ -17,6 +17,7 @@ Das Zielbild umfasst sieben Funktionsbereiche. Diese Übersicht beschreibt den *
 | Add-ons | Installierte Add-ons inventarisieren, Abhängigkeiten und Mehrfachinstallationen erkennen |
 | Backup und Wiederherstellung | Konfiguration sichern und zurückspielen, mit Prüfung und Vorschau vor dem Schreiben |
 | Live-Steuerung | Wiedergabe und grundlegende Aktionen aus der Oberfläche steuern |
+| Fire TV / ADB | Fire-TV-Geräte mit Fire OS über eine vorhandene `adb.exe` prüfen, Kodi-APK installieren, Kodi-Benutzerdaten sichern und zurückspielen; Geräte mit Vega OS werden abgelehnt |
 
 Grundsatz: keine Änderung an produktiven Kodi-Daten ohne ausdrückliche Bestätigung. Verbindliche Grenzen und Schutzmaßnahmen stehen in [SECURITY.md](SECURITY.md).
 

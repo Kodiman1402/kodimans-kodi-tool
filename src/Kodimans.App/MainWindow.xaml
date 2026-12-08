@@ -57,6 +57,7 @@
                     <Button Content="Dashboard" Command="{Binding ShowDashboardCommand}"/>
                     <Button Content="Local Kodi Explorer" Command="{Binding ShowExplorerCommand}"/>
                     <Button Content="Kodi-Verbindung" Command="{Binding ShowNetworkCommand}"/>
+                    <Button Content="Fire TV (ADB)" Command="{Binding ShowFireTvCommand}"/>
                     <Button Content="Sicherung &amp; Wiederherstellung" Command="{Binding ShowBackupCommand}"/>
                     <Button Content="Über das Programm" Command="{Binding ShowAboutCommand}"/>
                     <Button x:Name="ThemeButton" Content="Heller Modus" Click="ToggleTheme_Click"/>
@@ -165,6 +166,58 @@
                         <Button Content="Lautstärke setzen" Command="{Binding Network.LiveSetVolumeCommand}" AutomationProperties.Name="Live-Steuerung: Lautstärke auf Zielwert setzen" Margin="0,0,6,6"/>
                     </WrapPanel>
                     <local:LiveRegionTextBlock Text="{Binding Network.LiveControlStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="NetworkLiveControlStatus" AutomationProperties.Name="{Binding Network.LiveControlStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsFireTv, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="ADB-Werkzeug" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Es wird ausschließlich eine bereits installierte adb.exe verwendet (Android SDK Platform-Tools, Mindestversion 1.0.39). Leer lassen für die Suche an den Standardorten; ein vollständiger Pfad auf eine Datei adb.exe wird geprüft. Batchdateien, relative Pfade und Verzeichnisse werden abgelehnt." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding FireTv.AdbPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Pfad zur adb.exe" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
+                    <WrapPanel Margin="0,6,0,6">
+                        <Button Content="adb.exe suchen" Command="{Binding FireTv.LocateToolCommand}" AutomationProperties.Name="adb.exe suchen" Margin="0,0,10,6"/>
+                        <Button Content="Geräteliste lesen" Command="{Binding FireTv.ListDevicesCommand}" AutomationProperties.Name="ADB-Geräteliste lesen" Margin="0,0,10,6"/>
+                        <Button Content="Geräteeigenschaften lesen" Command="{Binding FireTv.ReadPropertiesCommand}" AutomationProperties.Name="Geräteeigenschaften lesen" Margin="0,0,10,6"/>
+                        <Button Content="Abbrechen" Command="{Binding FireTv.CancelCommand}" AutomationProperties.Name="ADB-Aktion abbrechen" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.ToolStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.ToolStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="ADB-Aktion läuft" Visibility="{Binding FireTv.IsBusy, Converter={StaticResource BoolVisibility}}"/>
+                    <TextBlock Text="Gefundene Geräte" FontWeight="SemiBold" Margin="0,10,0,6"/>
+                    <TextBlock Text="Ein Gerät auswählen. Bei „nicht autorisiert“ die Rückfrage am Fernseher bestätigen. Kabelloses ADB über IP und Port ist im lokalen Netz unverschlüsselt; Seriennummern werden nur gekürzt angezeigt." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <ListBox ItemsSource="{Binding FireTv.Devices}" SelectedItem="{Binding FireTv.SelectedDevice, Mode=TwoWay}" DisplayMemberPath="Display" AutomationProperties.Name="Gefundene ADB-Geräte" MinHeight="54" MaxHeight="110" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.DeviceStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.DeviceStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.PropertiesStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.PropertiesStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Kodi installieren" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock Text="Die APK wird vor der Übertragung als ZIP-Container geprüft (Endung, Größe bis 512 MiB, Architekturen, SHA-256). Passt die Architektur nicht zum Gerät oder ist es kein Android-Gerät, wird nichts übertragen. Installiert wird ohne Deinstallation und ohne Downgrade-Zwang; die Prüfsumme belegt Unversehrtheit, nicht die Herkunft der Datei." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding FireTv.ApkPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Pfad zur Kodi-APK" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
+                    <WrapPanel Margin="0,6,0,6">
+                        <Button Content="APK wählen" Command="{Binding FireTv.BrowseApkCommand}" AutomationProperties.Name="Kodi-APK auswählen" Margin="0,0,10,6"/>
+                        <Button Content="APK prüfen" Command="{Binding FireTv.InspectApkCommand}" AutomationProperties.Name="Kodi-APK prüfen" Margin="0,0,10,6"/>
+                        <Button Content="Kodi installieren" Command="{Binding FireTv.InstallCommand}" AutomationProperties.Name="Kodi auf dem Gerät installieren" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.ApkStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.ApkStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.InstallStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.InstallStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Benutzerdaten sichern" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock Text="Kodi am Gerät schließen, dann sichern. Gelesen wird ausschließlich der dokumentierte userdata-Ordner; das Ergebnis ist ein prüfbares ZIP mit Manifest und SHA-256 je Datei. Ein vorhandenes Ziel wird nicht überschrieben, ein Fehlversuch hinterlässt kein Archiv." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding FireTv.BackupPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Zielpfad der Gerätesicherung" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
+                    <WrapPanel Margin="0,6,0,6">
+                        <Button Content="Ziel wählen" Command="{Binding FireTv.BrowseBackupCommand}" AutomationProperties.Name="Ziel für die Gerätesicherung wählen" Margin="0,0,10,6"/>
+                        <Button Content="Benutzerdaten sichern" Command="{Binding FireTv.CreateBackupCommand}" AutomationProperties.Name="Benutzerdaten vom Gerät sichern" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.BackupStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.BackupStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Benutzerdaten wiederherstellen" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock Text="Reihenfolge vor jedem Schreiben: Archiv vollständig prüfen, geprüfte Dateizahl bestätigen, Gerät erneut prüfen, den aktuellen Gerätestand sichern, erst dann übertragen. Ohne übereinstimmende Dateizahl wird nichts geschrieben. Es gibt keinen automatischen Rollback; der vorherige Stand liegt in der angelegten Sicherung." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <TextBox Text="{Binding FireTv.ArchivePath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Pfad des Sicherungsarchivs" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>
+                    <WrapPanel Margin="0,6,0,6">
+                        <Button Content="Archiv wählen" Command="{Binding FireTv.BrowseArchiveCommand}" AutomationProperties.Name="Sicherungsarchiv auswählen" Margin="0,0,10,6"/>
+                        <Button Content="Archiv prüfen" Command="{Binding FireTv.VerifyArchiveCommand}" AutomationProperties.Name="Sicherungsarchiv prüfen" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.ArchiveStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.ArchiveStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBox Text="{Binding FireTv.SafetyPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Ziel der Sicherung des aktuellen Gerätestands" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8" Margin="0,8,0,0"/>
+                    <WrapPanel Margin="0,6,0,6">
+                        <Button Content="Sicherungsziel wählen" Command="{Binding FireTv.BrowseSafetyCommand}" AutomationProperties.Name="Ziel für die Sicherung des Gerätestands wählen" Margin="0,0,10,6"/>
+                        <TextBlock Text="Geprüfte Dateizahl" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding FireTv.ConfirmCount, UpdateSourceTrigger=PropertyChanged}" Width="80" AutomationProperties.Name="Bestätigte Dateizahl aus der Archivprüfung" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                        <Button Content="Wiederherstellen" Command="{Binding FireTv.RestoreCommand}" AutomationProperties.Name="Benutzerdaten auf dem Gerät wiederherstellen" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.RestoreStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.RestoreStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsExplorer, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
                     <TextBlock Text="Zusätzlich ausgewählte Kodi-Ordner" FontWeight="SemiBold" Margin="0,0,0,5"/>

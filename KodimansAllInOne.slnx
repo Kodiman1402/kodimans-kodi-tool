@@ -18,6 +18,7 @@
     <Project Path="tests/Kodimans.Backup.Tests/Kodimans.Backup.Tests.csproj" />
     <Project Path="tests/Kodimans.DeviceProfiles.Tests/Kodimans.DeviceProfiles.Tests.csproj" />
     <Project Path="tests/Kodimans.Diagnostics.Tests/Kodimans.Diagnostics.Tests.csproj" />
+    <Project Path="tests/Kodimans.FireTv.Tests/Kodimans.FireTv.Tests.csproj" />
     <Project Path="tests/Kodimans.Health.Tests/Kodimans.Health.Tests.csproj" />
     <Project Path="tests/Kodimans.IntegrationTests/Kodimans.IntegrationTests.csproj" />
     <Project Path="tests/Kodimans.LiveRegion.Tests/Kodimans.LiveRegion.Tests.csproj" />
