@@ -41,7 +41,7 @@ Ausgangslage und harte Grenze (geprüft am 08.12.2026 an Primärquellen):
 | M9-4 | Sicherung mit simuliertem Pull: Archiv verifizierbar, Ziel nicht überschrieben, kein Archiv nach Fehlversuch, temporärer Ordner entfernt | **erfüllt (ohne Gerät)** |
 | M9-5 | Wiederherstellung: Ablehnung ohne passende Bestätigung, Ablehnung manipulierter Archive ohne Gerätezugriff, Sicherung vor Push, Push-Fehler gemeldet | **erfüllt (ohne Gerät)** |
 
-**Offene Einschränkung:** Am 08.12.2026 war **kein Fire-TV-Gerät angeschlossen** (`adb devices` leer). Paarung, Installation, Pull und Push sind daher nur gegen den deterministischen Testrunner belegt, **nicht** gegen echte Hardware. Diese Lücke wird nicht als Erfolg dargestellt; sie ist in `FORTSETZUNG.md` als nächster Live-Nachweis geführt.
+**Offene Einschränkung:** Am 08.12.2026 war **kein Fire-TV-Gerät angeschlossen** (`adb devices` leer). Paarung, Installation, Pull und Push sind daher nur gegen den deterministischen Testrunner belegt, **nicht** gegen echte Hardware. Diese Lücke wird nicht als Erfolg dargestellt; sie ist in `FORTSETZUNG.md` als nächster Live-Nachweis geführt. Am 08.12.2026 von `Kodiman_Himself` ausdrücklich **zeitlich zurückgestellt, nicht gestrichen**; der vorbereitete Ablauf liegt in `FORTSETZUNG.md` unter „Gemerkt: Fire-TV-Hardware-Abnahme".
 
 ## Nachtrag 08.12.2026: Härtung nach der Umsetzung
 

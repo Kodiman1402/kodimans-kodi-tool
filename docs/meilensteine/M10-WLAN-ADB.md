@@ -34,7 +34,7 @@ Wiederverbinden: jede Stufe ist eine ausdrückliche Nutzeraktion.
 | M10-4 | Verbinden und Trennen melden ausschließlich feste Zustände (`Connected`/`Failed`/`TimedOut`, „getrennt“); Fehlerursachen kommen aus `AdbFailureClassifier`. | erfüllt |
 | M10-5 | Adresse, Port und Code erscheinen in keinem Journalcode und in keiner Datei; `WirelessStatus` ist Live-Region-Feld (17 Statusfelder). | erfüllt (`Kodimans.LiveRegion.Tests`) |
 | M10-6 | Ohne gefundenes `adb.exe` und ohne vollständige Eingabe sind die kabellosen Befehle gesperrt. | erfüllt (App-Test „Fire-TV-Seite ist ohne Werkzeug gesperrt …“) |
-| M10-7 | Live-Nachweis gegen echte Hardware (Fire OS 7 und Fire OS 8). | **offen** – kein Gerät angeschlossen |
+| M10-7 | Live-Nachweis gegen echte Hardware (Fire OS 7 und Fire OS 8). | **offen** – kein Gerät angeschlossen; am 08.12.2026 auf Wunsch von `Kodiman_Himself` **zurückgestellt, nicht gestrichen** (Ablauf gemerkt in `FORTSETZUNG.md`) |
 
 ## Sicherheitsplan
 

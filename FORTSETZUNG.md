@@ -1,5 +1,20 @@
 # Fortsetzung
 
+## Gemerkt: Fire-TV-Hardware-Abnahme (zurückgestellt am 08.12.2026)
+
+**Auftrag von `Kodiman_Himself`:** „Hardware-Test machen wir später. Merken." Der Live-Nachweis für **M9** (Installation, Pull, Push) und **M10-7** (WLAN: `tcpip`, Koppeln, Verbinden) wird **nicht** aufgegeben, sondern bei der nächsten Sitzung mit Gerät zuerst erledigt. Bis dahin bleibt der Status „umgesetzt, nicht abgenommen". Es sind **keine** zusätzlichen Codeänderungen nötig; es fehlt nur der Lauf gegen echte Hardware.
+
+Ablauf, wenn ein Fire TV verfügbar ist:
+
+1. Am Gerät: Einstellungen → My Fire TV → Info → siebenmal „Build" (Entwicklermodus), dann „Debugging über ADB" einschalten; Gerät per USB anschließen und die Autorisierungsabfrage am Bildschirm bestätigen.
+2. `adb.exe` der Platform-Tools im PATH oder in einem der festen Suchorte (≥ 1.0.39) bereitstellen; die Anwendung bündelt und lädt nichts nach.
+3. Werkzeug- und Geräteprüfung: `dotnet run --project tests\Kodimans.FireTv.Tests -c Release -- --live` (erwartet 16/16 sowie eine nicht leere Geräteliste).
+4. In der Anwendung „Fire TV (ADB)": Geräteliste, Eigenschaften, APK prüfen und installieren, Sicherung (Pull), Wiederherstellung (Push mit vorheriger Sicherung) — je mit Datum und Ergebnis.
+5. WLAN (M10): `adb tcpip` (Fire OS 7) oder Koppeln mit sechsstelligem Code und Kopplungsport (Fire OS 8), dann Verbinden und Trennen; Kabel danach wieder ziehen, WLAN-Verbindung ausdrücklich trennen.
+6. Nachweise eintragen: `docs/meilensteine/M9-FireTV-ADB.md`, `docs/meilensteine/M10-WLAN-ADB.md` (M10-7), `docs/reports/TEST-REPORT.md`; dann `FORTSETZUNG.md` und `ROADMAP.md` fortschreiben und committen.
+
+Nicht Teil dieses Nachweises: Vega OS (kein ADB, bleibt abgelehnt) und produktive Kodi-Daten ohne ausdrückliche Autorisierung.
+
 ## Stand 08.12.2026 (dritter Teil): Startübersicht, Version 0.2.0, MSI gebaut
 
 - **Startübersicht (08.12.2026):** Neues `DashboardItem` und `ShellViewModel.DashboardItems` mit sechs Einträgen (lokaler Bestand, Kodi-Verbindung, Fire TV, Sicherung, Diagnosejournal, Version), je mit Status, Hinweis und „Öffnen“-Befehl; `RefreshDashboardCommand` liest die Anzeige neu. Die Übersicht prüft, verbindet und verändert nichts. **Nebenbei behoben:** `SetPage` benachrichtigte `IsFireTv` nicht — der Fire-TV-Bereich konnte nach einem Seitenwechsel sichtbar bleiben; `IsFireTv` und `IsDashboard` werden jetzt mitbenachrichtigt (App-Test „Startseite zeigt den Stand aller Module ohne eigene Aktion“).
