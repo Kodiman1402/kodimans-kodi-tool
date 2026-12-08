@@ -49,18 +49,23 @@ public sealed class KodiVolumeControlClient : IDisposable
     /// Liest die aktuelle Lautstärke. Nur eine bestätigte ganzzahlige Antwort zwischen 0 und 100
     /// gilt als <see cref="KodiVolumeControlState.Accepted"/>; eine abweichende oder fehlende
     /// Antwort liefert keinen Wert.
+    /// Gelesen wird über <c>Application.GetProperties</c> mit dem Feld <c>volume</c>, weil Kodi 21
+    /// die frühere Methode <c>Application.GetVolume</c> nicht mehr kennt (Antwort: „Method not
+    /// found“, -32601).
     /// </summary>
     public async Task<KodiVolumeStatus> ReadAsync(KodiBasicCredentials? credentials = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!await IsVerifiedAsync("Application.GetVolume", "ReadData", "readdata", credentials, cancellationToken).ConfigureAwait(false))
+        if (!await IsVerifiedAsync("Application.GetProperties", "ReadData", "readdata", credentials, cancellationToken).ConfigureAwait(false))
             return new(KodiVolumeControlState.Unavailable, null);
-        var result = await CallAsync("Application.GetVolume", null, credentials, cancellationToken, false).ConfigureAwait(false);
+        var result = await CallAsync("Application.GetProperties", new { properties = new[] { "volume" } },
+            credentials, cancellationToken, false).ConfigureAwait(false);
         if (result.Error) return new(KodiVolumeControlState.Rejected, null);
-        if (!result.Success || result.Value.ValueKind != JsonValueKind.Number ||
-            !result.Value.TryGetInt32(out var volume) || volume is < 0 or > 100)
+        if (!result.Success || result.Value.ValueKind != JsonValueKind.Object ||
+            !result.Value.TryGetProperty("volume", out var volume) || volume.ValueKind != JsonValueKind.Number ||
+            !volume.TryGetInt32(out var value) || value is < 0 or > 100)
             return new(KodiVolumeControlState.OutcomeUnknown, null);
-        return new(KodiVolumeControlState.Accepted, volume);
+        return new(KodiVolumeControlState.Accepted, value);
     }
 
     /// <summary>

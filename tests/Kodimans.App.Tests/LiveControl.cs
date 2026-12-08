@@ -108,14 +108,9 @@ internal static class LiveControl
                 throw new InvalidOperationException("Nach dem Stopp meldet die Testinstallation weiterhin einen aktiven Player.");
             Console.WriteLine("Wirkung belegt: Nach dem Stopp meldet die Testinstallation keinen aktiven Player mehr.");
 
-            await ExpectAsync(model, model.LiveGetVolumeCommand, "Lautstärke abfragen (Application.GetVolume)",
-                ["Antwort erhalten.", "keine Antwort."]);
+            await ExpectAsync(model, model.LiveGetVolumeCommand, "Lautstärke abfragen (Application.GetProperties)",
+                ["Antwort erhalten."]);
             sent++;
-            if (model.LiveControlStatus != "Antwort erhalten.")
-            {
-                Console.WriteLine("Hinweis: Die Testinstallation (Kodi 21.3, JSON-RPC 13.5) kennt Application.GetVolume nicht; die App meldet " +
-                    "\"keine Antwort.\" ohne Servertext. Die Wirkung des Setzens wird unten gegengeprüft.");
-            }
 
             model.LiveVolumeValue = "50";
             await ExpectAsync(model, model.LiveSetVolumeCommand, "Lautstärke 50 setzen (Application.SetVolume)", ["Aktion bestätigt."]);

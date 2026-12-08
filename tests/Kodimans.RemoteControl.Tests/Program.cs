@@ -413,7 +413,8 @@ await Test("M7-8 Live-Control überträgt Lautstärke nur für Application.SetVo
     Check(handler.LastVolumeToken == "decrement");
     handler.Methods.Clear();
     Check(await transport.SendAsync(KodiLiveControlCommand.ApplicationGetVolume, null, default) == KodiLiveControlTransportResult.Accepted);
-    Check(handler.Methods.Count(name => name == "Application.GetVolume") == 1);
+    Check(handler.Methods.Count(name => name == "Application.GetProperties") == 1 &&
+        handler.Methods.All(name => name != "Application.GetVolume"));
     handler.Methods.Clear();
     try { await transport.SendAsync(KodiLiveControlCommand.InputUp, KodiVolumeArgument.Absolute(10), default); throw new Exception("Volume an Navigation akzeptiert"); }
     catch (ArgumentException) { }
@@ -438,14 +439,22 @@ await Test("M7-8 VolumeClient liest nur bestätigte Werte zwischen 0 und 100", a
     using var client = new KodiVolumeControlClient(Endpoint("http://192.0.2.20:8080"), TimeSpan.FromSeconds(2), handler);
     var read = await client.ReadAsync();
     Check(read.State == KodiVolumeControlState.Accepted && read.Volume == 42);
-    handler.VolumeResult = "101";
+    // Regression: Kodi 21 kennt Application.GetVolume nicht; gelesen wird Application.GetProperties.
+    Check(handler.Methods.Count(name => name == "Application.GetProperties") == 1);
+    Check(handler.Methods.All(name => name != "Application.GetVolume"));
+    Check(handler.LastReadProperties is { Count: 1 } requested && requested[0] == "volume");
+    handler.ReadVolumeResult = "{\"volume\":101}";
     var outOfRange = await client.ReadAsync();
     Check(outOfRange.State == KodiVolumeControlState.OutcomeUnknown && outOfRange.Volume is null);
-    handler.VolumeResult = "\"laut\"";
+    handler.ReadVolumeResult = "{\"volume\":\"laut\"}";
+    Check((await client.ReadAsync()).State == KodiVolumeControlState.OutcomeUnknown);
+    handler.ReadVolumeResult = "{\"muted\":false}";
+    Check((await client.ReadAsync()).State == KodiVolumeControlState.OutcomeUnknown);
+    handler.ReadVolumeResult = "42";
     Check((await client.ReadAsync()).State == KodiVolumeControlState.OutcomeUnknown);
     handler.Methods.Clear(); handler.DenyPermission = true;
     Check((await client.ReadAsync()).State == KodiVolumeControlState.Unavailable);
-    Check(handler.Methods.Count(name => name == "Application.GetVolume") == 0);
+    Check(handler.Methods.Count(name => name == "Application.GetProperties") == 0);
 });
 
 await Test("M7-8 VolumeClient setzt absolute Werte und Schritte, ohne Berechtigung nicht", async () =>
@@ -529,7 +538,9 @@ sealed class LiveHandler : HttpMessageHandler
     public int PlayerId { get; set; } = 1;
     public bool DenyPermission { get; set; }
     public string VolumeResult { get; set; } = "42";
+    public string ReadVolumeResult { get; set; } = "{\"volume\":42}";
     public List<string> Methods { get; } = new();
+    public IReadOnlyList<string>? LastReadProperties { get; private set; }
     public int? LastAbsoluteVolume { get; private set; }
     public string? LastVolumeToken { get; private set; }
     public int? LastPlayerId { get; private set; }
@@ -553,6 +564,7 @@ sealed class LiveHandler : HttpMessageHandler
             "Player.PlayPause" => Record($"{{\"speed\":0}}", root),
             "Player.Stop" => Record("\"OK\"", root),
             "Application.GetVolume" => VolumeResult,
+            "Application.GetProperties" => RecordReadVolume(root),
             "Application.SetVolume" => RecordVolume(VolumeResult, root),
             _ => "\"OK\"",
         };
@@ -565,10 +577,19 @@ sealed class LiveHandler : HttpMessageHandler
     private static string Introspect(JsonElement root)
     {
         var name = root.GetProperty("params").GetProperty("filter").GetProperty("id").GetString();
-        var permission = name == "Application.GetVolume" ? "ReadData"
+        var permission = name == "Application.GetProperties" ? "ReadData"
             : name is "Application.SetVolume" or "Player.PlayPause" or "Player.Stop" ? "ControlPlayback"
             : "Navigate";
         return $"{{\"methods\":{{\"{name}\":{{\"type\":\"method\",\"permission\":\"{permission}\"}}}}}}";
+    }
+
+    /// <summary>Zeichnet die abgefragten Felder auf und beantwortet die Lautstärkeabfrage.</summary>
+    private string RecordReadVolume(JsonElement root)
+    {
+        if (root.TryGetProperty("params", out var parameters) && parameters.TryGetProperty("properties", out var properties) &&
+            properties.ValueKind == JsonValueKind.Array)
+            LastReadProperties = properties.EnumerateArray().Select(item => item.GetString() ?? "").ToArray();
+        return ReadVolumeResult;
     }
 
     private string Record(string result, JsonElement root)
