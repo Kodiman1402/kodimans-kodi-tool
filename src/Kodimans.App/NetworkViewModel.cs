@@ -308,14 +308,15 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private string _sessionStatus = "Netzwerksitzung noch nicht verbunden.";
     private int _sessionNotificationCount;
     private readonly DiagnosticEventLog? _diagnostics;
-    private readonly Func<KodiHttpEndpoint, IKodiLiveControlTransport> _liveControlTransportFactory;
+    private readonly Func<KodiHttpEndpoint, KodiBasicCredentials?, IKodiLiveControlTransport> _liveControlTransportFactory;
     private IKodiLiveControlTransport? _liveTransport;
     private KodiLiveControl? _liveControl;
+    private KodiHttpEndpoint? _liveControlEndpoint;
     private bool _liveControlBusy;
     private string _liveControlStatus = "Live-Steuerung nicht verbunden.";
     private string _liveVolumeValue = "";
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null, Func<KodiHttpEndpoint, IKodiLiveControlTransport>? liveControlTransportFactory = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null, Func<KodiHttpEndpoint, KodiBasicCredentials?, IKodiLiveControlTransport>? liveControlTransportFactory = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
@@ -371,7 +372,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         LiveStopCommand = LiveCommand(KodiLiveControlCommand.PlayerStop);
         LiveActivePlayersCommand = LiveCommand(KodiLiveControlCommand.PlayerGetActivePlayers);
         LiveGetVolumeCommand = LiveCommand(KodiLiveControlCommand.ApplicationGetVolume);
-        LiveSetVolumeCommand = new Command(async _ => await SetLiveVolumeFromInputAsync(), () => CanLiveControl);
+        LiveSetVolumeCommand = new Command(async parameter => await SetLiveVolumeFromInputAsync(parameter), () => CanLiveControl);
         LiveVolumeUpCommand = LiveCommand(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Increment());
         LiveVolumeDownCommand = LiveCommand(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Decrement());
     }
@@ -853,26 +854,61 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     }
 
     private Command LiveCommand(KodiLiveControlCommand command, KodiVolumeArgument? volume = null) =>
-        new(async _ => await ExecuteLiveAsync(command, volume), () => CanLiveControl);
+        new(async parameter => await ExecuteLiveAsync(command, volume, parameter), () => CanLiveControl);
 
     /// <summary>
     /// Sendet genau eine freigegebene Aktion über die gebundene Fassade. Angezeigt wird
     /// ausschließlich der feste Text aus <see cref="KodiLiveControlResult.DisplayText"/>; während
-    /// einer laufenden Aktion bleiben alle Kommandos gesperrt (M7-3).
+    /// einer laufenden Aktion bleiben alle Kommandos gesperrt (M7-3). Bei aktivierter Anmeldung
+    /// werden Benutzername und Passwort aus den Eingabefeldern je Aktion neu übernommen; der
+    /// Transport gilt nur für diesen einen Aufruf und wird danach verworfen. Das Passwortfeld wird
+    /// hier nicht geleert, sonst wäre keine aufeinanderfolgende Fernbedienung möglich.
     /// </summary>
-    private async Task ExecuteLiveAsync(KodiLiveControlCommand command, KodiVolumeArgument? volume = null)
+    private async Task ExecuteLiveAsync(KodiLiveControlCommand command, KodiVolumeArgument? volume = null,
+        object? parameter = null)
     {
         var control = _liveControl;
+        var endpoint = _liveControlEndpoint;
         if (control is null || !_sessionActive) { LiveControlStatus = "Keine aktive Sitzung."; return; }
         if (_liveControlBusy) { LiveControlStatus = "Eine Aktion läuft bereits."; return; }
+
+        KodiBasicCredentials? credentials = null;
+        if (UseAuthentication)
+        {
+            string password = (parameter as PasswordBox)?.Password ?? "";
+            try { credentials = new KodiBasicCredentials(UserName, password); }
+            catch (ArgumentException)
+            {
+                LiveControlStatus = "Anmeldung unvollständig: Benutzername fehlt oder ist ungültig. Das Passwortfeld bleibt hier gefüllt.";
+                return;
+            }
+        }
+
         _liveControlBusy = true;
         Changed(nameof(IsLiveControlBusy));
         CommandManager.InvalidateRequerySuggested();
         LiveControlStatus = "Aktion wird gesendet …";
         try
         {
-            var result = await control.ExecuteAsync(command, volume);
-            LiveControlStatus = result.DisplayText;
+            if (credentials is null || endpoint is null)
+            {
+                var plain = await control.ExecuteAsync(command, volume);
+                LiveControlStatus = plain.DisplayText;
+            }
+            else
+            {
+                var transport = _liveControlTransportFactory(endpoint, credentials);
+                try
+                {
+                    using var scoped = new KodiLiveControl(transport, () => _sessionActive);
+                    var authenticated = await scoped.ExecuteAsync(command, volume);
+                    LiveControlStatus = authenticated.DisplayText;
+                }
+                finally
+                {
+                    (transport as IDisposable)?.Dispose();
+                }
+            }
         }
         catch (ObjectDisposedException) { LiveControlStatus = "Keine aktive Sitzung."; }
         catch (Exception) { LiveControlStatus = "Ergebnis ungewiss."; }
@@ -885,7 +921,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     }
 
     /// <summary>Nimmt ausschließlich eine ganzzahlige Eingabe von 0 bis 100 als Zielwert an.</summary>
-    private async Task SetLiveVolumeFromInputAsync()
+    private async Task SetLiveVolumeFromInputAsync(object? parameter)
     {
         if (!int.TryParse(LiveVolumeValue.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var value) ||
             value is < 0 or > 100)
@@ -894,7 +930,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             return;
         }
 
-        await ExecuteLiveAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Absolute(value));
+        await ExecuteLiveAsync(KodiLiveControlCommand.ApplicationSetVolume, KodiVolumeArgument.Absolute(value), parameter);
     }
 
     /// <summary>
@@ -915,7 +951,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
 
         try
         {
-            _liveTransport = _liveControlTransportFactory(controlEndpoint);
+            _liveControlEndpoint = controlEndpoint;
+            _liveTransport = _liveControlTransportFactory(controlEndpoint, null);
             _liveControl = new KodiLiveControl(_liveTransport, () => _sessionActive);
             LiveControlStatus = "Live-Steuerung bereit: je Klick genau eine Anfrage, nur bei aktiver Sitzung und ohne Nachholen.";
         }
@@ -938,6 +975,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _liveControl = null;
         (_liveTransport as IDisposable)?.Dispose();
         _liveTransport = null;
+        _liveControlEndpoint = null;
         _liveControlBusy = false;
         if (wasAttached) LiveControlStatus = "Sitzung beendet. Live-Steuerung gesperrt.";
         Changed(nameof(LiveControlAvailable));
@@ -967,8 +1005,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         }
     }
 
-    private static IKodiLiveControlTransport CreateDefaultLiveControlTransport(KodiHttpEndpoint endpoint) =>
-        new KodiLiveControlHttpTransport(endpoint.JsonRpcUri.Authority, endpoint);
+    private static IKodiLiveControlTransport CreateDefaultLiveControlTransport(KodiHttpEndpoint endpoint,
+        KodiBasicCredentials? credentials) =>
+        new KodiLiveControlHttpTransport(endpoint.JsonRpcUri.Authority, endpoint, credentials: credentials);
 
     /// <summary>
     /// Leitet die WebSocket-Adresse nur aus einer bereits gültigen HTTP(S)-Adresse ab. Der

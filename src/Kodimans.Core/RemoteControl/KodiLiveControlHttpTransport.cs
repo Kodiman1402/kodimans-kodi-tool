@@ -11,18 +11,22 @@ namespace Kodimans.Core.RemoteControl;
 /// <item><c>Player.GetActivePlayers</c> lesend auf <see cref="KodiPlaybackStatusClient"/>,</item>
 /// <item><c>Application.GetVolume</c>/<c>Application.SetVolume</c> auf <see cref="KodiVolumeControlClient"/>.</item>
 /// </list>
-/// Der Transport erhält keine Zugangsdaten (M7-7), sendet je Aufruf genau eine Aktion ohne
-/// Wiederholung (M7-3) und liefert ausschließlich feste Zustände (M7-4/M7-6).
+/// Zugangsdaten werden nicht gespeichert: Sie gelten ausschließlich für die Aufrufe dieses
+/// Transportobjekts und werden von der Oberfläche je Aktion neu übergeben. Der Transport sendet je
+/// Aufruf genau eine Aktion ohne Wiederholung (M7-3) und liefert ausschließlich feste Zustände
+/// (M7-4/M7-6). Ohne Zugangsdaten lehnt Kodi bei aktivierter HTTP-Anmeldung ab; der Aufruf endet
+/// dann als „keine Antwort“ (401), ohne dass ein Servertext angezeigt wird.
 /// </summary>
 public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, IDisposable
 {
     private readonly KodiHttpEndpoint endpoint;
     private readonly TimeSpan timeout;
     private readonly HttpMessageHandler? handler;
+    private readonly KodiBasicCredentials? credentials;
     private bool disposed;
 
     public KodiLiveControlHttpTransport(string deviceId, KodiHttpEndpoint endpoint,
-        TimeSpan? timeout = null, HttpMessageHandler? handler = null)
+        TimeSpan? timeout = null, HttpMessageHandler? handler = null, KodiBasicCredentials? credentials = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(deviceId);
         DeviceId = deviceId;
@@ -31,6 +35,7 @@ public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, ID
         if (this.timeout <= TimeSpan.Zero || this.timeout > TimeSpan.FromMinutes(1))
             throw new ArgumentOutOfRangeException(nameof(timeout));
         this.handler = handler;
+        this.credentials = credentials;
     }
 
     /// <summary>Gerät, an das die Aktionen gebunden sind; wird nicht an Kodi gesendet.</summary>
@@ -73,7 +78,7 @@ public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, ID
         CancellationToken cancellationToken)
     {
         using var transport = new KodiNavigationHttpTransport(DeviceId, endpoint, timeout, handler);
-        return Map(await transport.SendAsync(action, null, cancellationToken).ConfigureAwait(false));
+        return Map(await transport.SendAsync(action, credentials, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -84,7 +89,7 @@ public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, ID
         CancellationToken cancellationToken)
     {
         using var status = new KodiPlaybackStatusClient(endpoint, timeout, handler);
-        var playback = await status.ReadAsync(null, cancellationToken).ConfigureAwait(false);
+        var playback = await status.ReadAsync(credentials, cancellationToken).ConfigureAwait(false);
         if (playback.State is KodiPlaybackState.AuthenticationRequired or KodiPlaybackState.Unavailable)
             return KodiLiveControlTransportResult.Unavailable;
         if (playback.State == KodiPlaybackState.NoActivePlayers)
@@ -92,7 +97,7 @@ public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, ID
         if (playback.Players.Count != 1)
             return KodiLiveControlTransportResult.AmbiguousPlayers;
         using var control = new KodiPlaybackControlClient(endpoint, timeout, handler);
-        return Map(await control.ExecuteAsync(action, playback.Players[0].Id, null, cancellationToken).ConfigureAwait(false));
+        return Map(await control.ExecuteAsync(action, playback.Players[0].Id, credentials, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -102,7 +107,7 @@ public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, ID
     private async Task<KodiLiveControlTransportResult> ReadPlayersAsync(CancellationToken cancellationToken)
     {
         using var status = new KodiPlaybackStatusClient(endpoint, timeout, handler);
-        var playback = await status.ReadAsync(null, cancellationToken).ConfigureAwait(false);
+        var playback = await status.ReadAsync(credentials, cancellationToken).ConfigureAwait(false);
         return playback.State switch
         {
             KodiPlaybackState.NoActivePlayers or KodiPlaybackState.Available or KodiPlaybackState.Partial
@@ -117,14 +122,14 @@ public sealed class KodiLiveControlHttpTransport : IKodiLiveControlTransport, ID
         if (volume is null)
             throw new ArgumentException("Application.SetVolume erwartet eine geprüfte Volume-Angabe.", nameof(volume));
         using var client = new KodiVolumeControlClient(endpoint, timeout, handler);
-        return Map(await client.SetAsync(volume.Value, null, cancellationToken).ConfigureAwait(false));
+        return Map(await client.SetAsync(volume.Value, credentials, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>Liest die Lautstärke; gemeldet wird nur, ob eine gültige Antwort vorliegt.</summary>
     private async Task<KodiLiveControlTransportResult> ReadVolumeAsync(CancellationToken cancellationToken)
     {
         using var client = new KodiVolumeControlClient(endpoint, timeout, handler);
-        var result = await client.ReadAsync(null, cancellationToken).ConfigureAwait(false);
+        var result = await client.ReadAsync(credentials, cancellationToken).ConfigureAwait(false);
         return Map(result.State);
     }
 

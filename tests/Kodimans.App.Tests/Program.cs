@@ -1878,7 +1878,7 @@ tests.Add(("Live-Steuerung ist ohne Sitzung gesperrt und wird mit festen Ergebni
     var network = new NetworkViewModel(new ConnectionProbe(),
         notificationSessionFactory: () => new NotificationSession(),
         sessionReconnectDelays: Array.Empty<TimeSpan>(),
-        liveControlTransportFactory: endpoint =>
+        liveControlTransportFactory: (endpoint, _) =>
         {
             endpoints.Add(endpoint);
             var transport = new FakeLiveControlTransport();
@@ -1939,7 +1939,7 @@ tests.Add(("Live-Steuerung sendet nie zwei Aktionen gleichzeitig", async () =>
     var network = new NetworkViewModel(new ConnectionProbe(),
         notificationSessionFactory: () => new NotificationSession(),
         sessionReconnectDelays: Array.Empty<TimeSpan>(),
-        liveControlTransportFactory: _ => transport)
+        liveControlTransportFactory: (_, _) => transport)
     { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
     network.ConnectSessionCommand.Execute(null);
     await Until(() => network.LiveControlAvailable);
@@ -1956,6 +1956,70 @@ tests.Add(("Live-Steuerung sendet nie zwei Aktionen gleichzeitig", async () =>
     await Until(() => network.LiveControlStatus == "Aktion bestätigt.");
     Check(network.LiveUpCommand.CanExecute(null) && transport.Calls == 1,
         "Kommandos blieben nach dem Abschluss gesperrt oder wurden wiederholt.");
+}
+));
+
+tests.Add(("Live-Steuerung überträgt bei aktivierter Anmeldung je Aktion eigene Zugangsdaten", () =>
+{
+    Exception? failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            var scoped = new List<(KodiHttpEndpoint Endpoint, KodiBasicCredentials Credentials, FakeLiveControlTransport Transport)>();
+            var bound = new FakeLiveControlTransport();
+            var network = new NetworkViewModel(new ConnectionProbe(),
+                notificationSessionFactory: () => new NotificationSession(),
+                sessionReconnectDelays: Array.Empty<TimeSpan>(),
+                liveControlTransportFactory: (endpoint, credentials) =>
+                {
+                    if (credentials is null) return bound;
+                    var transport = new FakeLiveControlTransport();
+                    scoped.Add((endpoint, credentials, transport));
+                    return transport;
+                })
+            { WebSocketAddress = "ws://127.0.0.1:9090/jsonrpc" };
+
+            void WaitFor(Func<bool> condition, string message)
+            {
+                var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+                while (!condition() && DateTime.UtcNow < deadline) Thread.Sleep(20);
+                Check(condition(), message);
+            }
+
+            network.UseAuthentication = true;
+            network.UserName = "kodi";
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            network.ConnectSessionCommand.Execute(box);
+            Check(box.Password.Length == 0, "Passwortfeld des Sitzungsaufbaus wurde nicht geleert.");
+            WaitFor(() => network.LiveControlAvailable, "Sitzung wurde nicht gebunden: " + network.SessionStatus);
+
+            box.Password = "SYNTHETIC_SECRET";
+            network.LiveUpCommand.Execute(box);
+            WaitFor(() => scoped.Count == 1, "Kein Transport mit Zugangsdaten erzeugt: " + network.LiveControlStatus);
+            Check(scoped[0].Credentials.UserName == "kodi" && !scoped[0].Credentials.ToString().Contains("SYNTHETIC_SECRET"),
+                "Zugangsdaten wurden nicht übergeben oder das Passwort ist lesbar.");
+            Check(scoped[0].Endpoint.JsonRpcUri.AbsoluteUri == "http://127.0.0.1:8080/jsonrpc",
+                "Steueradresse falsch abgeleitet: " + scoped[0].Endpoint.JsonRpcUri);
+            Check(scoped[0].Transport.Calls == 1 && scoped[0].Transport.Last == KodiLiveControlCommand.InputUp,
+                "Kommando lief nicht über den angemeldeten Transport.");
+            Check(bound.Calls == 0, "Transport ohne Anmeldung wurde trotz Anmeldung verwendet.");
+            Check(box.Password == "SYNTHETIC_SECRET", "Passwortfeld der Live-Steuerung wurde geleert.");
+            WaitFor(() => network.LiveControlStatus == "Aktion bestätigt.", "Status nicht fest: " + network.LiveControlStatus);
+            Check(!network.LiveControlStatus.Contains("SYNTHETIC_SECRET"), "Passwort im Status sichtbar.");
+
+            network.LiveDownCommand.Execute(box);
+            WaitFor(() => scoped.Count == 2, "Zweite Aktion lief nicht über einen eigenen angemeldeten Transport.");
+            Check(scoped[1].Transport.Last == KodiLiveControlCommand.InputDown && bound.Calls == 0,
+                "Zweite Aktion wurde ohne Anmeldung oder mit falschem Kommando gesendet.");
+        }
+        catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
 }
 ));
 

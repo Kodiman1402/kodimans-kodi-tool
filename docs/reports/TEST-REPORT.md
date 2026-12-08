@@ -537,3 +537,25 @@ Erhoben mit sichtbarer Ausgabe:
 
 **Nicht geprüft:** Folgeaktionen (Wiedergabe abfragen, Navigationsfähigkeiten, Befehle) gegen das MacBook — dafür müsste das Kodi-Passwort bei jeder Aktion erneut eingegeben werden; ein automatisierter Nachweis ist ohne dieses Geheimnis nicht möglich. Fire-TV-Hardware (M9, M10-7, M11-10) weiterhin offen.
 
+
+## Messstand 08.12.2026 (neunter Teil) — Live-Steuerung mit Anmeldung
+
+**Live-Befund am MacBook (Kodi 21.3, `http://192.0.2.121`, ausschließlich lesend außer einem `Input.Up`):**
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| Port 8080 ohne Anmeldung | `401`, `WWW-Authenticate: Basic realm="Kodi"` |
+| Port 9090 ohne Anmeldung (`JSONRPC.Ping`) | `{"result":"pong"}` |
+| Port 9090 `Settings.GetSettingValue` | `services.webserverauthentication = true`, `services.webserverusername = kodi` |
+| Port 8080 mit richtiger Anmeldung | `JSONRPC.Ping` **200 `pong`**; `JSONRPC.Permission` `"Navigate": true`; `JSONRPC.Introspect` (`Input.Up`) `type: method`, `permission: Navigate`; `Input.Up` **200 `OK`** |
+| Port 8080 mit abweichendem Passwort | `401` (Ursache der Meldung „Authentifizierung erforderlich oder Zugriff verweigert“) |
+| Adresse ohne Port (Port 80) | kein Dienst; der Verbindungstest scheitert sofort, der Fortschrittsbalken ist nur während der Aktion sichtbar |
+
+**Gefundener Programmfehler:** `KodiLiveControlHttpTransport` übergab bei allen dreizehn Live-Kommandos `credentials = null`; bei aktivierter Anmeldung beantwortete Kodi jeden Klick mit 401. **Fix:** optionale `KodiBasicCredentials` im Transport, Weitergabe an `KodiNavigationHttpTransport`, `KodiPlaybackStatusClient`, `KodiPlaybackControlClient` und `KodiVolumeControlClient`; `NetworkViewModel.ExecuteLiveAsync` übernimmt die Zugangsdaten je Aktion, baut dafür einen eigenen Transport und verwirft ihn nach dem Aufruf.
+
+**Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet format --verify-no-changes` ohne Befund; `dotnet test` 303 bestanden (273 Unit, 29 Security, 1 UI); `scripts/test.ps1` ohne `FAIL`, neuer App-Diensttest „Live-Steuerung überträgt bei aktivierter Anmeldung je Aktion eigene Zugangsdaten“ (ungültiger Benutzername wird abgewiesen, jede Aktion erhält einen eigenen Transport, kein Passwort in einem Status, Feld bleibt gefüllt, Transport ohne Anmeldung bleibt ungenutzt).
+
+**Paket 0.3.2:** MSI `artifacts/installer/Kodimans.Kodi.Tool-0.3.2-x64.msi` (49,19 MB), `msiexec /i … /qn /norestart /l*v` **Exit 0** (`install-0.3.2.log`), 0.3.1 per `MajorUpgrade` entfernt, nur „Kodimans Kodi Tool 0.3.2“ (`{17F997E9-6C54-4946-9626-4B3FAEC18DDF}`), **258** Dateien, `FileVersion 0.3.2.0`, `ProductVersion 0.3.2+f7052f9`; die installierte `Kodimans.App.dll` enthält `Benutzername fehlt` (UTF-16) und `Klick erneut mitgesendet` (UTF-8/BAML), die alte Formulierung fehlt.
+
+**Nicht geprüft:** Bedienung des Live-Blocks im installierten Fenster mit echten Zugangsdaten (interaktive Passworteingabe, bleibt Nutzerabnahme); Fire-TV-Hardware (M9, M10-7, M11-10).
+
