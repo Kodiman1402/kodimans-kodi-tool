@@ -1957,6 +1957,16 @@ async Task CheckFireTvPage()
     Check(!vm.FireTv.ConnectWirelessCommand.CanExecute(null) && !vm.FireTv.PairWirelessCommand.CanExecute(null) &&
         !vm.FireTv.DisconnectWirelessCommand.CanExecute(null),
         "Kabellose Aktionen ohne Adresse aktiv");
+    Check(vm.FireTv.RemoteKeys.Count == 14 && vm.FireTv.RemoteKeys.All(key => !key.SendCommand.CanExecute(null)) &&
+        !vm.FireTv.SendRemoteTextCommand.CanExecute(null),
+        "Fernbedienung ohne Werkzeug oder Gerät aktiv");
+    Check(vm.FireTv.RemoteKeys.All(key => key.Label.Length > 0 && key.AccessibleName.Length > 0) &&
+        vm.FireTv.RemoteKeys.Select(key => key.Label).Distinct(StringComparer.Ordinal).Count() == 14,
+        "Taste ohne eigene Beschriftung oder ohne zugänglichen Namen");
+    vm.FireTv.RemoteText = "100%";
+    vm.FireTv.SendRemoteTextCommand.Execute(null);
+    Check(vm.FireTv.RemoteText == "100%" && !vm.FireTv.IsBusy,
+        "Gesperrte Texteingabe wurde ausgeführt oder das Feld verändert");
     vm.FireTv.WirelessHost = "192.0.2.7";
     vm.FireTv.WirelessPort = "5555";
     vm.FireTv.PairingPort = "41234";

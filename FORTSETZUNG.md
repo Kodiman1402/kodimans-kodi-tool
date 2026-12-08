@@ -1,8 +1,16 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (vierter Teil): M11 Fire-TV-Fernbedienung über ADB
+
+- **Neu umgesetzt (08.12.2026):** Arbeitspaket **M11 „Fire-TV-Fernbedienung über ADB“**. Kriterienpapier zuerst: `docs/meilensteine/M11-FireTV-Fernbedienung.md` (M11-1 … M11-10 mit Sicherheitsplan und ausdrücklichen Grenzen). Kern in `src/Kodimans.Core/FireTv/`: `AdbKey.cs` mit **geschlossener** Aufzählung von 14 Tasten und festen Android-Keycodes (`AdbKeys.ToKeyCode`, undefinierter Wert wirft), `AdbCommands.Remote.cs` mit `KeyEvent`/`TextInput`/`IsValidInputText`/`EncodeInputText` (1–64 Zeichen druckbares ASCII ohne `%`, Leerzeichen → `%s`), `AdbSession.Remote.cs` mit `SendKeyAsync`/`SendTextAsync` und `AdbRemoteResult` (`Sent`/`Failed`/`TimedOut` plus feste Ursache); Erfolg nur bei Rückgabewert 0 **und** ohne Fehlermarker.
+- **Oberfläche:** Abschnitt „Fernbedienung“ auf der Seite „Fire TV (ADB)“ — 14 Knöpfe mit eigenem zugänglichen Namen (`FireTvRemoteKey`), Textfeld mit „Text senden“, neuer Live-Region-Status `FireTvRemoteStatus` (jetzt **18** Statusfelder). Alles nur bei gefundenem `adb.exe` und autorisiertem Gerät aktiv. Der gesendete Text wird nach dem Versuch aus dem Feld entfernt und erscheint in keinem Status und keinem Journal; `Power`, Zurücksetzen, Entsperren und Koordinaten-Tippen sind bewusst nicht enthalten.
+- **Messstand 08.12.2026 (vierter Teil, mit sichtbarer Ausgabe):** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 Tests (273 Unit + 29 Sicherheit + 1 UI), 0 Fehler; `Kodimans.FireTv.Tests` **18/18** (zwei neue Tests); `Kodimans.LiveRegion.Tests` alle bestanden mit **18** Feldern; `Kodimans.App.Tests` alle `PASS`; `scripts/test.ps1` Exit 0 mit **315 `PASS`/0 `FAIL`/1 `SKIP`**; `dotnet format --verify-no-changes` Exit 0; Platzhalter-Check OK (**95** Dateien).
+- **Beobachtung, offen:** Ein Zwischenlauf von `scripts/test.ps1` endete mit Exit 1 und einer nicht gesicherten `FAIL`-Zeile; zwei folgende Läufe waren vollständig grün. Die betroffene Prüfung ist **nicht** bestimmt — im Testbericht als Beobachtung vermerkt, nicht als grün verbucht.
+- **Offen:** Live-Nachweis für M11-10 (Tasten gegen Launcher, Text in einem Suchfeld) — wie M9/M10 ohne Gerät zurückgestellt. Version bleibt **0.2.0**; ob M11 als 0.3.0 ausgeliefert wird, ist vor dem nächsten MSI zu entscheiden (das vorhandene MSI 0.2.0 enthält die Fernbedienung nicht).
+
 ## Gemerkt: Fire-TV-Hardware-Abnahme (zurückgestellt am 08.12.2026)
 
-**Auftrag von `Kodiman_Himself`:** „Hardware-Test machen wir später. Merken." Der Live-Nachweis für **M9** (Installation, Pull, Push) und **M10-7** (WLAN: `tcpip`, Koppeln, Verbinden) wird **nicht** aufgegeben, sondern bei der nächsten Sitzung mit Gerät zuerst erledigt. Bis dahin bleibt der Status „umgesetzt, nicht abgenommen". Es sind **keine** zusätzlichen Codeänderungen nötig; es fehlt nur der Lauf gegen echte Hardware.
+**Auftrag von `Kodiman_Himself`:** „Hardware-Test machen wir später. Merken." Der Live-Nachweis für **M9** (Installation, Pull, Push), **M10-7** (WLAN: `tcpip`, Koppeln, Verbinden) und **M11-10** (Fernbedienung: Tasten, Texteingabe) wird **nicht** aufgegeben, sondern bei der nächsten Sitzung mit Gerät zuerst erledigt. Bis dahin bleibt der Status „umgesetzt, nicht abgenommen". Es sind **keine** zusätzlichen Codeänderungen nötig; es fehlt nur der Lauf gegen echte Hardware.
 
 Ablauf, wenn ein Fire TV verfügbar ist:
 
@@ -11,7 +19,8 @@ Ablauf, wenn ein Fire TV verfügbar ist:
 3. Werkzeug- und Geräteprüfung: `dotnet run --project tests\Kodimans.FireTv.Tests -c Release -- --live` (erwartet 16/16 sowie eine nicht leere Geräteliste).
 4. In der Anwendung „Fire TV (ADB)": Geräteliste, Eigenschaften, APK prüfen und installieren, Sicherung (Pull), Wiederherstellung (Push mit vorheriger Sicherung) — je mit Datum und Ergebnis.
 5. WLAN (M10): `adb tcpip` (Fire OS 7) oder Koppeln mit sechsstelligem Code und Kopplungsport (Fire OS 8), dann Verbinden und Trennen; Kabel danach wieder ziehen, WLAN-Verbindung ausdrücklich trennen.
-6. Nachweise eintragen: `docs/meilensteine/M9-FireTV-ADB.md`, `docs/meilensteine/M10-WLAN-ADB.md` (M10-7), `docs/reports/TEST-REPORT.md`; dann `FORTSETZUNG.md` und `ROADMAP.md` fortschreiben und committen.
+6. Fernbedienung (M11): jede der 14 Tasten gegen Launcher beziehungsweise Kodi prüfen und einen kurzen Text in ein Suchfeld tippen (nur ASCII ohne `%`); zusätzlich gegenprüfen, dass nach dem Senden weder im Feld noch im Journal ein Textrest steht.
+7. Nachweise eintragen: `docs/meilensteine/M9-FireTV-ADB.md`, `docs/meilensteine/M10-WLAN-ADB.md` (M10-7), `docs/meilensteine/M11-FireTV-Fernbedienung.md` (M11-10), `docs/reports/TEST-REPORT.md`; dann `FORTSETZUNG.md` und `ROADMAP.md` fortschreiben und committen.
 
 Nicht Teil dieses Nachweises: Vega OS (kein ADB, bleibt abgelehnt) und produktive Kodi-Daten ohne ausdrückliche Autorisierung.
 

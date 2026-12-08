@@ -62,6 +62,8 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     private string _pairingPort = "";
     private string _pairingCode = "";
     private string _wirelessStatus = "Kabelloses ADB ist nicht eingerichtet. Zuerst das Gerät über USB autorisieren.";
+    private string _remoteStatus = "Fernbedienung bereit, sobald ein Gerät ausgewählt ist. Die Tasten wirken auf das Gerät, nicht auf Kodi.";
+    private string _remoteText = "";
     private FireTvDeviceItem? _selectedDevice;
 
     public FireTvViewModel(DiagnosticEventLog? diagnostics = null, Func<string>? temporaryRoot = null)
@@ -89,6 +91,24 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
         DisconnectWirelessCommand = new Command(async () => await DisconnectWirelessAsync(),
             () => !IsBusy && WirelessHost.Trim().Length > 0 && WirelessPort.Trim().Length > 0);
         CancelCommand = new Command(Cancel, () => IsBusy && _cancellation is { IsCancellationRequested: false });
+        RemoteKeys = new FireTvRemoteKey[]
+        {
+            Remote(AdbKey.Back, "Zurück", "Taste Zurück an das Fire TV senden"),
+            Remote(AdbKey.Home, "Start", "Taste Start an das Fire TV senden"),
+            Remote(AdbKey.Up, "Hoch", "Taste Hoch an das Fire TV senden"),
+            Remote(AdbKey.Down, "Runter", "Taste Runter an das Fire TV senden"),
+            Remote(AdbKey.Left, "Links", "Taste Links an das Fire TV senden"),
+            Remote(AdbKey.Right, "Rechts", "Taste Rechts an das Fire TV senden"),
+            Remote(AdbKey.Center, "OK", "Taste OK an das Fire TV senden"),
+            Remote(AdbKey.Menu, "Menü", "Taste Menü an das Fire TV senden"),
+            Remote(AdbKey.PlayPause, "Play/Pause", "Taste Play oder Pause an das Fire TV senden"),
+            Remote(AdbKey.MediaNext, "Titel vor", "Nächsten Titel an das Fire TV senden"),
+            Remote(AdbKey.MediaPrevious, "Titel zurück", "Vorherigen Titel an das Fire TV senden"),
+            Remote(AdbKey.VolumeUp, "Lauter", "Taste Lauter an das Fire TV senden"),
+            Remote(AdbKey.VolumeDown, "Leiser", "Taste Leiser an das Fire TV senden"),
+            Remote(AdbKey.VolumeMute, "Stumm", "Taste Stumm an das Fire TV senden")
+        };
+        SendRemoteTextCommand = new Command(async () => await SendRemoteTextAsync(), () => CanSendRemote);
     }
 
     public ICommand LocateToolCommand { get; }
@@ -132,6 +152,16 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     public string PairingPort { get => _pairingPort; set { _pairingPort = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
     public string PairingCode { get => _pairingCode; set { _pairingCode = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
     public string WirelessStatus { get => _wirelessStatus; private set { _wirelessStatus = value; Changed(); } }
+    public string RemoteStatus { get => _remoteStatus; private set { _remoteStatus = value; Changed(); } }
+    public string RemoteText { get => _remoteText; set { _remoteText = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
+    public IReadOnlyList<FireTvRemoteKey> RemoteKeys { get; }
+    public ICommand SendRemoteTextCommand { get; }
+
+    /// <summary>Fernbedienung nur mit gefundenem Werkzeug und ausgewähltem, autorisiertem Gerät.</summary>
+    private bool CanSendRemote => !IsBusy && HasSession && SelectedDevice is { Usable: true };
+
+    private FireTvRemoteKey Remote(AdbKey key, string label, string accessibleName) =>
+        new(key, label, accessibleName, new Command(async () => await SendKeyAsync(key), () => CanSendRemote));
 
     public FireTvDeviceItem? SelectedDevice
     {
@@ -365,6 +395,54 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
             ? $"Verbindung zu {wireless.Endpoint} getrennt. Eine neue Verbindung erfordert wieder eine ausdrückliche Aktion."
             : "Das Trennen wurde nicht bestätigt. " + AdbFailureClassifier.Describe(AdbFailureClassifier.Classify(result));
     }, text => WirelessStatus = text);
+
+    /// <summary>
+    /// Genau ein Tastendruck je Aktion. Die Taste stammt aus der festen Aufzählung; es gibt keine
+    /// Wiederholung, kein Halten und keine Tastenfolge.
+    /// </summary>
+    private Task SendKeyAsync(AdbKey key) => RunAsync(async token =>
+    {
+        if (_session is null || SelectedDevice is not { Usable: true } device)
+        {
+            RemoteStatus = "Kein verwendbares adb.exe oder kein autorisiertes Gerät ausgewählt. Zuerst das Werkzeug suchen und die Geräteliste lesen.";
+            return;
+        }
+        var result = await _session.SendKeyAsync(device.Serial, key, token);
+        RemoteStatus = result.Status switch
+        {
+            AdbRemoteStatus.Sent => "Tastendruck gesendet. Ob eine Anwendung reagiert hat, ist nicht prüfbar.",
+            AdbRemoteStatus.TimedOut => "Das Zeitlimit wurde erreicht; der Tastendruck ist nicht bestätigt.",
+            _ => AdbFailureClassifier.DescribeWithFallback(result.Failure, "Der Tastendruck ist fehlgeschlagen.")
+        };
+    }, text => RemoteStatus = text);
+
+    /// <summary>
+    /// Kurze Texteingabe. Der Text wird vor dem Senden geprüft, als ein Argument übergeben und nach
+    /// dem Versuch aus dem Feld entfernt; er erscheint in keinem Status, keinem Journal und keiner Datei.
+    /// </summary>
+    private Task SendRemoteTextAsync() => RunAsync(async token =>
+    {
+        if (_session is null || SelectedDevice is not { Usable: true } device)
+        {
+            RemoteStatus = "Kein verwendbares adb.exe oder kein autorisiertes Gerät ausgewählt. Zuerst das Werkzeug suchen und die Geräteliste lesen.";
+            return;
+        }
+        var input = RemoteText;
+        if (!AdbCommands.IsValidInputText(input))
+        {
+            RemoteStatus =
+                "Text prüfen: 1 bis 64 Zeichen, nur druckbare ASCII-Zeichen ohne Prozentzeichen; Umlaute und Zeilenumbrüche sind nicht möglich. Es wurde nichts gesendet.";
+            return;
+        }
+        var result = await _session.SendTextAsync(device.Serial, input, token);
+        RemoteText = "";
+        RemoteStatus = result.Status switch
+        {
+            AdbRemoteStatus.Sent => "Text gesendet. Ob eine Anwendung reagiert hat, ist nicht prüfbar.",
+            AdbRemoteStatus.TimedOut => "Das Zeitlimit wurde erreicht; die Texteingabe ist nicht bestätigt.",
+            _ => AdbFailureClassifier.DescribeWithFallback(result.Failure, "Die Texteingabe ist fehlgeschlagen.")
+        };
+    }, text => RemoteStatus = text);
 
     private static bool TryReadPort(string? value, out int port) =>
         int.TryParse(value?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 1 and <= 65535;

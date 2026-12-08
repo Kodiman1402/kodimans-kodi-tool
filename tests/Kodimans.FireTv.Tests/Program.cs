@@ -577,6 +577,68 @@ await Test("Verweigerter Zugriff wird bei Sicherung und Wiederherstellung als Ur
     finally { Directory.Delete(root, recursive: true); }
 });
 
+await Test("Fernbedienung sendet nur feste Tasten mit festen Keycodes", async () =>
+{
+    var adb = Path.Combine(TemporaryRoot(), AdbToolLocator.ExecutableName);
+    File.WriteAllText(adb, string.Empty);
+    Check(AdbKeys.All.Count == 14, $"Tastenliste: {AdbKeys.All.Count}.");
+    Check(AdbKeys.ToKeyCode(AdbKey.Home) == 3 && AdbKeys.ToKeyCode(AdbKey.Back) == 4 && AdbKeys.ToKeyCode(AdbKey.Center) == 23 &&
+          AdbKeys.ToKeyCode(AdbKey.VolumeMute) == 164, "Keycodes weichen ab.");
+    Check(AdbKeys.All.All(key => key != AdbKey.Home || AdbKeys.ToKeyCode(key) == 3), "Home nicht fest zugeordnet.");
+    Check(AdbCommands.KeyEvent(Serial, AdbKey.Home).SequenceEqual(new[] { "-s", Serial, "shell", "input", "keyevent", "3" }),
+        "Tastenaufruf falsch.");
+    CheckThrows<ArgumentOutOfRangeException>(() => AdbCommands.KeyEvent(Serial, (AdbKey)26), "Freier Keycode wurde akzeptiert.");
+    CheckThrows<ArgumentException>(() => AdbCommands.KeyEvent("-bogus", AdbKey.Home), "Ungültige Seriennummer wurde akzeptiert.");
+
+    var runner = new FakeRunner { Responder = _ => Ok(string.Empty) };
+    var sent = await new AdbSession(adb, runner).SendKeyAsync(Serial, AdbKey.PlayPause);
+    Check(sent.Sent && sent.Failure == AdbFailureReason.None, $"Tastendruck: {sent.Status}/{sent.Failure}.");
+    Check(runner.Calls.Count == 1 &&
+          runner.Calls[0].SequenceEqual(new[] { "-s", Serial, "shell", "input", "keyevent", "85" }),
+        "Genau ein Aufruf mit festem Code erwartet.");
+
+    var offline = await new AdbSession(adb, new FakeRunner { Responder = _ => Fail("error: device offline") })
+        .SendKeyAsync(Serial, AdbKey.Home);
+    Check(offline.Status == AdbRemoteStatus.Failed && offline.Failure == AdbFailureReason.DeviceOffline,
+        $"Offline nicht eingeordnet: {offline.Status}/{offline.Failure}.");
+
+    var closed = await new AdbSession(adb, new FakeRunner { Responder = _ => Ok("Error: closed") })
+        .SendKeyAsync(Serial, AdbKey.Home);
+    Check(closed.Status == AdbRemoteStatus.Failed && closed.Failure == AdbFailureReason.Unknown,
+        $"Rückgabewert 0 mit Fehlertext wurde als Erfolg gewertet: {closed.Status}/{closed.Failure}.");
+
+    var timedOut = await new AdbSession(adb, new FakeRunner
+    {
+        Responder = _ => new AdbProcessResult(AdbProcessState.TimedOut, -1, string.Empty, string.Empty)
+    }).SendKeyAsync(Serial, AdbKey.Home);
+    Check(timedOut.Status == AdbRemoteStatus.TimedOut && timedOut.Failure == AdbFailureReason.TimedOut,
+        $"Zeitlimit nicht gemeldet: {timedOut.Status}/{timedOut.Failure}.");
+});
+
+await Test("Texteingabe ist begrenzt, kodiert Leerzeichen und gibt den Text nie zurück", async () =>
+{
+    var adb = Path.Combine(TemporaryRoot(), AdbToolLocator.ExecutableName);
+    File.WriteAllText(adb, string.Empty);
+    Check(AdbCommands.IsValidInputText("Kodi 21"), "Gültiger Text abgelehnt.");
+    Check(!AdbCommands.IsValidInputText(string.Empty) && !AdbCommands.IsValidInputText(null) &&
+          !AdbCommands.IsValidInputText("100%") && !AdbCommands.IsValidInputText("a\nb") &&
+          !AdbCommands.IsValidInputText("ä") && !AdbCommands.IsValidInputText(new string('a', 65)),
+        "Ungültiger Text wurde akzeptiert.");
+    Check(AdbCommands.EncodeInputText("Kodi 21") == "Kodi%s21", "Leerzeichen nicht als %s kodiert.");
+    Check(AdbCommands.TextInput(Serial, "Kodi 21")
+            .SequenceEqual(new[] { "-s", Serial, "shell", "input", "text", "Kodi%s21" }),
+        "Textaufruf falsch.");
+    CheckThrows<ArgumentException>(() => AdbCommands.TextInput(Serial, "geheim%"), "Prozentzeichen wurde akzeptiert.");
+    CheckThrows<ArgumentException>(() => AdbCommands.TextInput("-bogus", "Kodi"), "Ungültige Seriennummer wurde akzeptiert.");
+
+    var runner = new FakeRunner { Responder = _ => Ok(string.Empty) };
+    var result = await new AdbSession(adb, runner).SendTextAsync(Serial, "geheimerSuchbegriff");
+    Check(result.Sent, $"Texteingabe: {result.Status}/{result.Failure}.");
+    Check(!result.ToString().Contains("geheimer", StringComparison.Ordinal), "Text erscheint im Ergebnis.");
+    Check(runner.Calls.Count == 1 && runner.Calls[0][^1] == "geheimerSuchbegriff",
+        "Text wurde nicht als ein Argument übergeben.");
+});
+
 Console.WriteLine($"{executed - failures}/{executed} Tests bestanden.");
 return failures == 0 ? 0 : 1;
 

@@ -226,6 +226,25 @@
                         <Button Content="Koppeln" Command="{Binding FireTv.PairWirelessCommand}" AutomationProperties.Name="Gerät über WLAN koppeln" Margin="0,0,10,6"/>
                     </WrapPanel>
                     <local:LiveRegionTextBlock Text="{Binding FireTv.WirelessStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="FireTvWirelessStatus" AutomationProperties.Name="{Binding FireTv.WirelessStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Fernbedienung" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock Text="Sendet einzelne Tastendrücke an das ausgewählte Gerät — nicht an Kodi; dafür ist die Kodi-Steuerung zuständig. Die Tastenliste ist fest: Power, Zurücksetzen und Tippen auf Koordinaten fehlen absichtlich. Ein Tastendruck kann am Gerät alles auslösen, was ein Mensch am Gerät auslösen könnte. Texteingabe: 1 bis 64 Zeichen, nur druckbares ASCII ohne Prozentzeichen; der Text wird nicht gespeichert und nicht protokolliert." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding FireTv.RemoteKeys}" AutomationProperties.Name="Fernbedienung des Fire TV">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding Label}" Command="{Binding SendCommand}" AutomationProperties.Name="{Binding AccessibleName}" Margin="0,0,10,6" MinWidth="76"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel>
+                        <TextBox Text="{Binding FireTv.RemoteText, UpdateSourceTrigger=PropertyChanged}" Width="240" AutomationProperties.Name="Text für die Geräteeingabe" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                        <Button Content="Text senden" Command="{Binding FireTv.SendRemoteTextCommand}" AutomationProperties.Name="Text an das Fire TV senden" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.RemoteStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="FireTvRemoteStatus" AutomationProperties.Name="{Binding FireTv.RemoteStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="Kodi installieren" FontWeight="SemiBold" Margin="0,14,0,6"/>
                     <TextBlock Text="Die APK wird vor der Übertragung als ZIP-Container geprüft (Endung, Größe bis 512 MiB, Architekturen, SHA-256). Passt die Architektur nicht zum Gerät oder ist es kein Android-Gerät, wird nichts übertragen. Installiert wird ohne Deinstallation und ohne Downgrade-Zwang; die Prüfsumme belegt Unversehrtheit, nicht die Herkunft der Datei." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
                     <TextBox Text="{Binding FireTv.ApkPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Pfad zur Kodi-APK" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>

@@ -442,3 +442,23 @@ Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneu
 **Der Dashboard-Test prüft:** sechs vollständige Einträge mit ausführbarem Befehl, den Fire-TV-Status „Noch nicht gesucht“, die Versionszeile aus der Assembly, **kein** Journalereignis durch das Anzeigen oder Aktualisieren, das Öffnen der Fire-TV-Seite über den Eintrag und die Meldung von `IsFireTv`/`IsDashboard` beim Zurückwechseln.
 
 **Nicht geprüft:** die Startseite mit angeschlossener Hardware oder gefüllten Modulen (Sitzung, Geräteliste, Sicherung); die Übersicht zeigt dann längere Statustexte, was nur durch die Übernahme der vorhandenen Felder belegt ist. Der MSI wurde gebaut und validiert, aber in dieser Sitzung nicht installiert.
+
+## Messstand 08.12.2026 (vierter Teil): M11 Fire-TV-Fernbedienung
+
+Erhoben mit sichtbarer Ausgabe:
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Release-Build | `dotnet build KodimansAllInOne.slnx -c Release` | 0 Warnungen, 0 Fehler |
+| Testprojekte (xUnit) | `dotnet test KodimansAllInOne.slnx -c Release --no-build` | 303 bestanden (273/29/1), 0 Fehler |
+| Fire-TV-Harness | `dotnet run --project tests\Kodimans.FireTv.Tests -c Release` | **18/18** bestanden, darunter „Fernbedienung sendet nur feste Tasten mit festen Keycodes“ und „Texteingabe ist begrenzt, kodiert Leerzeichen und gibt den Text nie zurück“ |
+| Live-Region | `dotnet run --project tests\Kodimans.LiveRegion.Tests -c Release` | alle bestanden, **18** Statusfelder (neu: `FireTv.RemoteStatus`) |
+| App-Diensttests | `dotnet run --project tests\Kodimans.App.Tests -c Release` | alle `PASS`, darunter die erweiterte Sperre der Fernbedienung |
+| Gesamtharness | `pwsh -File scripts\test.ps1` | Exit 0, **315** `PASS`/0 `FAIL`/1 `SKIP` (vorher 313; die zwei neuen Fire-TV-Tests) |
+| Formatierung | `dotnet format KodimansAllInOne.slnx --verify-no-changes --no-restore` | Exit 0 |
+| Platzhalter | `scripts\checks\check-placeholders.ps1` | OK, **95** Dateien (vorher 91) |
+
+**Beobachtung, nicht behoben:** Ein Lauf von `scripts\test.ps1` zwischen den Messungen endete mit Exit 1 und einer `FAIL`-Zeile, die nicht gesichert wurde; zwei unmittelbar folgende Läufe waren vollständig grün (315 `PASS`, Exit 0). Die betroffene Prüfung ließ sich daher **nicht** bestimmen. Der Befund wird nicht als „grün“ verbucht: Sollte er erneut auftreten, ist die Ausgabe vollständig zu sichern, bevor ein Meilenstein abgenommen wird.
+
+**Nicht geprüft:** jede Wirkung an echter Hardware — Tastendrücke gegen Launcher oder Kodi, Texteingabe in einem Suchfeld (M11-10). Die Aussage reicht nur so weit, wie der deterministische `adb`-Ersatz im Testrunner reicht: gebildete Argumentlisten, feste Zustände, abgelehnte Eingaben. Ob ein Fire TV einen Befehl annimmt und ob eine Anwendung reagiert, ist unbelegt.
+
