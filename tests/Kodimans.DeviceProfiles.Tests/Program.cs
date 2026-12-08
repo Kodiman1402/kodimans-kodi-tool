@@ -26,6 +26,9 @@ try
         await store.SaveAsync(new[] { new KodiDeviceProfile(id, "Wohnzimmer", "http://localhost:8080") });
         var profiles = await new KodiDeviceProfileStore(file).LoadAsync();
         Check(profiles.Count == 1 && profiles[0].Id == id && profiles[0].Name == "Wohnzimmer" && profiles[0].Endpoint == "http://localhost:8080/jsonrpc");
+        Check(string.Equals(profiles[0].ToString(), "Wohnzimmer", StringComparison.Ordinal)
+            && !profiles[0].ToString().Contains("localhost", StringComparison.Ordinal)
+            && !profiles[0].ToString().Contains(id.ToString("D"), StringComparison.Ordinal));
         Check(!File.ReadAllText(file).Contains("password", StringComparison.OrdinalIgnoreCase));
     });
     await Test("Zugangsdaten, ungültige IDs und Duplikate werden abgelehnt", async () =>

@@ -4,7 +4,15 @@ using System.Text.Json;
 namespace Kodimans.Core.Networking;
 
 /// <summary>Explicitly named device and endpoint only. No credentials or connection is stored.</summary>
-public sealed record KodiDeviceProfile(Guid Id, string Name, string Endpoint);
+public sealed record KodiDeviceProfile(Guid Id, string Name, string Endpoint)
+{
+    /// <summary>
+    /// Eine Sprachausgabe liest den zugänglichen Namen eines Listeneintrags, den WPF aus
+    /// <see cref="object.ToString"/> bildet. Deshalb steht hier nur der Profilname und nicht der
+    /// technische Datensatz mit Kennung und Adresse.
+    /// </summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>
 /// Bounded local profile storage. Reparse-point checks are best effort and non-atomic;
