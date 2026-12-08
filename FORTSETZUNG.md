@@ -1058,3 +1058,16 @@ Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn St
 **Lehre.** Ein Projekt, das jede Änderung gewissenhaft in Release-Notes protokolliert, braucht trotzdem eine Datei, die den **aktuellen** Stand an einer Stelle führt; sonst entsteht ein Widerspruch zwischen dem, was dokumentiert ist, und dem, was der Leser zuerst sieht.
 
 
+
+## Stand 08.12.2026 (siebzehnter Teil): Live-Prüfwerkzeuge versioniert — ohne ein einziges Passwort
+
+- **Auftrag:** „Ja mach das. Achte drauf das in Github keine einziges PW steht" — der offene Punkt aus dem sechzehnten Teil (Werkzeuge lagen nur unter dem ignorierten `artifacts/`).
+- **Vorprüfung statt Blindkopie:** Alle drei Skripte vollständig gelesen und auf Geheimnisse geprüft. Befund: **kein Passwortliteral**. `uia-check.ps1` nahm `-Password` nur als (leeren) Parameter, `rotate-webserver-password.ps1` erzeugt den Wert zur Laufzeit. Drei echte Mängel blieben: private Adressen als Vorgabewert (`192.0.2.121`, `192.0.2.99`), die Rotation **druckte** das neue Passwort auf die Konsole (so landete es im Transkript), und die Kennzeichnung als reines Prüfwerkzeug fehlte.
+- **Änderungen an den Skripten:** `scripts/live/kodi-rpc.ps1` und `scripts/live/rotate-webserver-password.ps1` verlangen `-HostName` jetzt als Pflichtparameter; `uia-check.ps1` hat keine Adressvorgabe mehr (`-Address` ist Pflicht für die Schritte, die sie brauchen, `-SecondAddress` für `multiprofile`) und leitet das RPC-Ziel aus `-Address` ab. Die Rotation gibt das Passwort **nicht** mehr aus und legt es nur in die Zwischenablage (`-NoClipboard` schaltet auch das ab). Jedes Skript trägt einen Sicherheitskopf.
+- **Neu:** `scripts/live/README.md` mit Zweck, Sicherheitsregeln, Aufrufbeispielen (RFC-1918-Platzhalter) und Abgrenzung zu den Protokollen.
+- **Gegenprüfung:** Der PowerShell-Parser meldet für alle drei Dateien „Syntax OK". Mustersuche in `scripts/live/` nach `password|passwort|pwd = '…'`, `Kodi[A-Za-z0-9]{18,}` (das Muster der Rotation) und `Basic <base64>`: nur der Tippbarkeits-Präfix `'Kodi'` (20 Zufallszeichen bleiben), keine Zugangsdaten. Private Adressen: nur die vier deklarierten Platzhalter `192.0.2.10` im README.
+- **Kopien angeglichen:** `artifacts/live-check/*.ps1` wurde durch die bereinigten Fassungen ersetzt (gleicher SHA-256), damit keine zweite, unbereinigte Wahrheit entsteht. Aufrufe brauchen ab jetzt die Adresse als Parameter.
+- **Dokumente nachgezogen:** `TESTPLAN.md` und `docs/reports/TEST-REPORT.md` (die Aussage „nicht versioniert" war jetzt falsch), `SECURITY.md` (Werkzeuge versioniert, Rotation ohne Konsolenausgabe).
+- **Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 bestanden (273 Unit, 29 Sicherheit, 1 UI) — unverändert, weil kein Produktcode berührt wurde.
+- **Lehre:** Ein öffentliches Repository verrät mehr über ein Werkzeug als das Passwort: Adressen, Benutzernamen und Abläufe. Deshalb sind Ziele Pflichtparameter — und ein Skript darf ein Geheimnis niemals in ein Protokoll schreiben, auch nicht „nur zur Kontrolle".
+
