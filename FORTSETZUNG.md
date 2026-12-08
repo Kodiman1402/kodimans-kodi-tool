@@ -1071,3 +1071,14 @@ Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn St
 - **Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 bestanden (273 Unit, 29 Sicherheit, 1 UI) — unverändert, weil kein Produktcode berührt wurde.
 - **Lehre:** Ein öffentliches Repository verrät mehr über ein Werkzeug als das Passwort: Adressen, Benutzernamen und Abläufe. Deshalb sind Ziele Pflichtparameter — und ein Skript darf ein Geheimnis niemals in ein Protokoll schreiben, auch nicht „nur zur Kontrolle".
 
+
+## Stand 08.12.2026 (achtzehnter Teil): Öffentlichkeits-Gate statt Merkzettel
+
+- **Entscheidung des Nutzers:** Die echten Geräteangaben (private Adresse, Rechnername) bleiben im Repository, solange es **privat** ist — sie belegen die Messungen. Entfernt werden sie erst zur Veröffentlichung.
+- **Neu `scripts/check-publication.ps1`:** findet die Angaben in allen versionierten Dateien (Vorkommen je Muster gezählt, Zeilennummern dedupliziert), optional auch in der **Historie** (`-IncludeHistory` → `git log --all -G`). Exitcode 0 nur ohne Treffer, `-WarnOnly` für Zwischenstände mit Exitcode 0. Das Skript ändert **keine** Datei; es prüft nur.
+- **Neu `docs/VOR-VEROEFFENTLICHUNG.md`:** Checkliste mit Gate-Befehl, allen 15 betroffenen Dateien (80 Vorkommen, Stand 08.12.2026), Ersetzungsplan nach RFC 5737/2606 (`192.0.2.x`, `kodi-beispiel.invalid`) und dem entscheidenden Punkt: **Dateien bereinigen genügt nicht** — 14 Commits enthalten die Angaben und bleiben über ihre SHA abrufbar. Vorgehen A (`git filter-repo` + Force-Push) und B (neues Repository) sind beschrieben, einschließlich des Falls „war schon öffentlich" (GitHub-Cache, Support-Anfrage).
+- **Selbstschutz der Doku:** Die Checkliste nennt die Werte in `[.]`-Notation (`192.0.2.121`), das Skript sucht `192\.168\.178\.\d{1,3}`, `kodi-beispiel\.fritz\.box` und `fritz\.box`. Damit meldet sich das neue Dateipaar nicht selbst; ein erster Entwurf tat genau das und wurde korrigiert.
+- **Selbsttest:** Lauf meldet **80 Treffer in 15 Dateien**, Exitcode **1**; `-WarnOnly` → Exitcode **0**; `-IncludeHistory` nennt **14 Commits**. Parser: Syntax OK.
+- **Unverändert:** kein Produktcode, Version bleibt 0.3.6, Release-Build 0 Warnungen/0 Fehler, 303 Tests grün.
+- **Lehre:** „Merk ich mir" ist kein Mechanismus. Ein Prüfskript mit Exitcode ist einer — und es zeigt sofort, dass die Historie das eigentliche Problem ist, nicht die Datei.
+
