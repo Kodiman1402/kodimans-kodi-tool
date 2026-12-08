@@ -656,6 +656,22 @@ tests.Add(("Manueller Verbindungstest validiert Adresse und ersetzt alte Ergebni
     Check(vm.Status.Contains("Authentifizierung erforderlich oder Zugriff verweigert"), "Authentifizierungsstatus fehlt");
 }
 ));
+tests.Add(("Verbindungstest nennt fehlendes Anmeldekästchen statt nur Zugriff verweigert", async () =>
+{
+    var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.AuthenticationRequired)) };
+    var vm = new NetworkViewModel(probe) { Address = "http://127.0.0.1:8080", UserName = "user" };
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(!vm.UseAuthentication && probe.LastCredentials is null, "Ohne Kästchen wurden Zugangsdaten gesendet");
+    Check(vm.Status.Contains("Authentifizierung erforderlich oder Zugriff verweigert"), "Authentifizierungsstatus fehlt");
+    Check(vm.Status.Contains("„HTTP-Basic-Anmeldung verwenden“ ist nicht angehakt"), "Hinweis auf inaktives Anmeldekästchen fehlt");
+    vm.UseAuthentication = true;
+    vm.TestCommand.Execute(null); await Until(() => !vm.IsTesting);
+    Check(probe.LastCredentials?.UserName == "user", "Zugangsdaten fehlen trotz aktivem Kästchen");
+    Check(vm.Status.Contains("Authentifizierung erforderlich oder Zugriff verweigert") && !vm.Status.Contains("nicht angehakt"), "Hinweis auf inaktives Kästchen trotz aktiver Anmeldung");
+    Check(vm.Status.Contains("Passwortfeld leert sich"), "Hinweis auf geleertes Passwortfeld fehlt");
+}
+));
+
 tests.Add(("Anmeldung übernimmt Passwort nur für Anfrage und leert Eingabefeld", () =>
 {
     Exception? failure = null;

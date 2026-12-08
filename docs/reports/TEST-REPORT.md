@@ -497,3 +497,23 @@ Erhoben mit sichtbarer Ausgabe:
 
 **Nicht geprüft:** Die MSI wurde **nicht installiert**; es gab keinen Installations-, Start-, Update- oder Deinstallationslauf aus dem Paket. Belegt sind nur Bau, Validierung, Extraktion und Byte-Gleichheit der Anwendungs-DLL. Weiterhin kein Live-Nachweis gegen Fire-TV-Hardware (M9, M10-7, M11-10).
 
+
+## Messstand 08.12.2026 (siebter Teil): Kodi-Verbindung zum MacBook – 401 durch fehlenden Haken
+
+**Befund (Nutzermeldung „Verbindung zum MacBook (Kodi) geht nicht"):** Im Formular „Kodi-Verbindung" waren Benutzername `kodi` und ein Passwort eingetragen, das Kästchen **„HTTP-Basic-Anmeldung verwenden"** war jedoch **nicht angehakt**. Die mDNS-Liste meldete für denselben Host beide Dienste (`192.0.2.121:9090` TCP-/WebSocket-JSON-RPC und `:8080` HTTP-Webserver).
+
+| Prüfung | Mittel | Ergebnis |
+|---|---|---|
+| TCP-Erreichbarkeit | `Test-NetConnection 192.0.2.121 -Port 8080` | **offen** (Port 80 geschlossen) |
+| TCP-Erreichbarkeit | `Test-NetConnection 192.0.2.121 -Port 9090` | **offen** |
+| HTTP-POST `JSONRPC.Ping` ohne Anmeldung | `Invoke-WebRequest -Method Post http://192.0.2.121:8080/jsonrpc` | **401 Unauthorized** → Webserver läuft, verlangt Anmeldung |
+| Rohes JSON-RPC auf 9090 ohne Anmeldung | TCP-Socket, `{"jsonrpc":"2.0","id":1,"method":"JSONRPC.Ping"}` | `{"id":1,"jsonrpc":"2.0","result":"pong"}` → Port 9090 prüft die Anmeldung nicht (deckt sich mit `--live-auth`) |
+
+**Ursache im Code:** `NetworkViewModel.TryRequest` gibt ohne angehaktes Kästchen `true` mit `credentials = null` zurück (`if (!UseAuthentication) return true;`); die eingetragenen Zugangsdaten werden also gar nicht gesendet. Der Server antwortete mit 401, die Oberfläche zeigte nur „Authentifizierung erforderlich oder Zugriff verweigert." — ohne Hinweis auf das Kästchen und ohne Hinweis auf das nach jeder Aktion geleerte Passwortfeld.
+
+**Fix (reine Meldungskorrektur):** Die drei Statusstellen unterscheiden jetzt nach dem Zustand des Kästchens: nicht angehakt → das fehlende Kästchen wird als Ursache benannt, mit Aufforderung es zu aktivieren; angehakt → Benutzername und Passwort prüfen, dazu der Hinweis auf das geleerte Passwortfeld. Betroffen: Verbindungstest (`TestAsync`), Wiedergabeabfrage (`ReadPlaybackAsync`), Sitzungsaufbau (`ConnectSessionAsync`). Übertragung der Zugangsdaten, `CanExecute`-Logik, Abbruch- und Fehlerpfade unverändert.
+
+**Messstand:** Release-Build 0 Warnungen/0 Fehler; neuer App-Diensttest „Verbindungstest nennt fehlendes Anmeldekästchen statt nur Zugriff verweigert" (ohne Kästchen keine Zugangsdaten + Hinweis im Status, mit Kästchen gesetzte Zugangsdaten und anderer Text); `dotnet test` 273 Unit + 29 Security + 1 UI = 303 bestanden, 0 Fehler; `scripts/test.ps1` **316 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 315), Exit 0; App-Diensttests 94 `PASS`.
+
+**Nicht geprüft:** ein erfolgreicher Verbindungstest gegen das MacBook selbst — dafür wäre das Kodi-Passwort nötig. Belegt sind nur Erreichbarkeit (8080/9090 offen) und die 401-Antwort ohne Anmeldung.
+

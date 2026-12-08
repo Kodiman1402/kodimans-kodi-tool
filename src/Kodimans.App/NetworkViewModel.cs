@@ -672,7 +672,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             Status = result.State switch
             {
                 KodiProbeState.Pong => "JSON-RPC-Antwort entspricht Ping. Identität und Echtheit des Geräts sind nicht nachgewiesen.",
-                KodiProbeState.AuthenticationRequired => "Authentifizierung erforderlich oder Zugriff verweigert.",
+                KodiProbeState.AuthenticationRequired => UseAuthentication
+                    ? "Authentifizierung erforderlich oder Zugriff verweigert. Benutzername und Passwort prüfen; das Passwortfeld leert sich nach jeder Aktion."
+                    : "Authentifizierung erforderlich oder Zugriff verweigert: „HTTP-Basic-Anmeldung verwenden“ ist nicht angehakt, deshalb wurden keine Zugangsdaten gesendet. Kästchen aktivieren, Benutzername und Passwort eingeben und den Test wiederholen.",
                 KodiProbeState.HttpError => "HTTP-Anfrage fehlgeschlagen oder Weiterleitung erhalten.",
                 KodiProbeState.InvalidResponse => "Keine passende JSON-RPC-Ping-Antwort.",
                 KodiProbeState.ResponseTooLarge => "Antwort überschreitet das Größenlimit.",
@@ -780,9 +782,13 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 }
                 PlaybackStatus = string.Join("\n", lines);
             }
-            else PlaybackStatus = result.State == KodiPlaybackState.AuthenticationRequired
-                ? "Wiedergabe nicht verfügbar: Anmeldung erforderlich oder Zugriff verweigert."
-                : "Wiedergabe nicht verfügbar; Verbindung oder Antwort prüfen.";
+            else PlaybackStatus = result.State switch
+            {
+                KodiPlaybackState.AuthenticationRequired => UseAuthentication
+                    ? "Wiedergabe nicht verfügbar: Anmeldung erforderlich oder Zugriff verweigert. Benutzername und Passwort prüfen."
+                    : "Wiedergabe nicht verfügbar: Anmeldung erforderlich oder Zugriff verweigert. „HTTP-Basic-Anmeldung verwenden“ ist nicht angehakt, deshalb wurden keine Zugangsdaten gesendet.",
+                _ => "Wiedergabe nicht verfügbar; Verbindung oder Antwort prüfen."
+            };
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { if (revision == _revision) PlaybackStatus = "Wiedergabeabfrage abgebrochen."; }
@@ -1067,7 +1073,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 RecordDiagnostic(DiagnosticEventCode.NetworkSessionConnectFailed);
                 SessionStatus = result.Outcome switch
                 {
-                    KodiWebSocketConnectOutcome.AuthenticationRequired => "Sitzung nicht aufgebaut: Anmeldung erforderlich oder Zugriff verweigert.",
+                    KodiWebSocketConnectOutcome.AuthenticationRequired => UseAuthentication
+                        ? "Sitzung nicht aufgebaut: Anmeldung erforderlich oder Zugriff verweigert. Benutzername und Passwort prüfen; das Passwortfeld leert sich nach jeder Aktion."
+                        : "Sitzung nicht aufgebaut: Anmeldung erforderlich oder Zugriff verweigert. „HTTP-Basic-Anmeldung verwenden“ ist nicht angehakt, deshalb wurden keine Zugangsdaten gesendet.",
                     KodiWebSocketConnectOutcome.RejectedByServer => "Sitzung nicht aufgebaut: Der Server hat den Handshake abgelehnt.",
                     KodiWebSocketConnectOutcome.Timeout => "Sitzung nicht aufgebaut: Zeitüberschreitung.",
                     _ => "Sitzung nicht aufgebaut: Endpunkt nicht erreichbar."
