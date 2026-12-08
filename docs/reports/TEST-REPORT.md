@@ -462,3 +462,19 @@ Erhoben mit sichtbarer Ausgabe:
 
 **Nicht geprüft:** jede Wirkung an echter Hardware — Tastendrücke gegen Launcher oder Kodi, Texteingabe in einem Suchfeld (M11-10). Die Aussage reicht nur so weit, wie der deterministische `adb`-Ersatz im Testrunner reicht: gebildete Argumentlisten, feste Zustände, abgelehnte Eingaben. Ob ein Fire TV einen Befehl annimmt und ob eine Anwendung reagiert, ist unbelegt.
 
+## Messstand 08.12.2026 (fünfter Teil): Version 0.3.0 und Installer
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Versionsquelle | `Directory.Build.props` | **0.3.0** (`AssemblyVersion`/`FileVersion` 0.3.0.0) |
+| Release-Build | `dotnet build KodimansAllInOne.slnx -c Release` | 0 Warnungen, 0 Fehler |
+| Testprojekte (xUnit) | `dotnet test KodimansAllInOne.slnx -c Release --no-build` | 303 bestanden (273/29/1), 0 Fehler |
+| Gesamtharness | `pwsh -File scripts\test.ps1` | Exit 0, **315** `PASS`/0 `FAIL`/1 `SKIP` |
+| Publish-Version | `(Get-Item …\publish\Kodimans.App.exe).VersionInfo` | `FileVersion 0.3.0.0`, `ProductVersion 0.3.0+0e68902` |
+| Installer-Bau | `pwsh -File scripts\build-installer.ps1` | Exit 0, `Kodimans.Kodi.Tool-0.3.0-x64.msi`, **49,17 MB** |
+| Installer-Prüfung | `wix msi validate …0.3.0-x64.msi` | Exit 0, nur `ICE61` und `ICE91` |
+| Paketinhalt | `msiexec /a …0.3.0-x64.msi TARGETDIR=…\verify030 /qn` | Exit 0, **259** Dateien; `Kodimans.App.dll` SHA-256 `E557…9795` **gleich** dem Publish; Bezeichner `FireTvRemoteKey`/`RemoteKeys`/`RemoteText`/`SendRemoteTextCommand` enthalten |
+| Fenster-Live-Prüfung (UI Automation) | gestartete Release-App, Übersicht → Fire TV | Titel `Kodimans Kodi Tool – Development`, Anzeige „DEVELOPMENT · 0.3.0“ und „Version 0.3.0“; **14** Tastenschaltflächen mit eigenem Namen, alle `IsEnabled = false` ohne Gerät, „Text senden“ ebenso; Eintrags-Namen nach der Härtung „Zurück“ … „Stumm“ statt des technischen Datensatzes |
+
+**Nicht geprüft:** Die MSI wurde **nicht installiert**; es gab keinen Installations-, Start-, Update- oder Deinstallationslauf aus dem Paket. Belegt sind nur Bau, Validierung, Extraktion und Byte-Gleichheit der Anwendungs-DLL. Weiterhin kein Live-Nachweis gegen Fire-TV-Hardware (M9, M10-7, M11-10).
+

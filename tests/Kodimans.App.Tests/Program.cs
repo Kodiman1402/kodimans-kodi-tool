@@ -1963,6 +1963,8 @@ async Task CheckFireTvPage()
     Check(vm.FireTv.RemoteKeys.All(key => key.Label.Length > 0 && key.AccessibleName.Length > 0) &&
         vm.FireTv.RemoteKeys.Select(key => key.Label).Distinct(StringComparer.Ordinal).Count() == 14,
         "Taste ohne eigene Beschriftung oder ohne zugänglichen Namen");
+    Check(vm.FireTv.RemoteKeys.All(key => string.Equals(key.ToString(), key.Label, StringComparison.Ordinal)),
+        "Eintragsname der Fernbedienung ist nicht die Beschriftung und würde technisch vorgelesen");
     vm.FireTv.RemoteText = "100%";
     vm.FireTv.SendRemoteTextCommand.Execute(null);
     Check(vm.FireTv.RemoteText == "100%" && !vm.FireTv.IsBusy,
