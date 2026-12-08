@@ -57,3 +57,15 @@ wix build $wxsPath -arch x64 -d "PublishDir=$publishDir" -d "ProductVersion=$ver
 if ($LASTEXITCODE -ne 0) { throw "wix build fehlgeschlagen (Exitcode $LASTEXITCODE)." }
 
 Write-Output "MSI erstellt: $msiPath"
+
+# ICE-Pruefung. ICE43/ICE57 sind hier bewusst unterdrueckt: Die Start-Menue-Verknuepfung liegt
+# in ProgramMenuFolder und haengt an der Datei-Komponente (KeyPath = Kodimans.App.exe). Bei
+# ALLUSERS=1 zeigt ProgramMenuFolder auf das gemeinsame Startmenue, der Shortcut ist damit
+# per-machine - so wird er auch installiert und wieder entfernt (live geprueft am 08.12.2026).
+# ICE bewertet ProgramMenuFolder statisch als Benutzerprofilordner und meldet deshalb ICE43/ICE57,
+# obwohl das Paket ausschliesslich per-machine installiert.
+Write-Output "MSI pruefen (wix msi validate) ..."
+wix msi validate $msiPath -sice ICE43 -sice ICE57 --acceptEula wix7
+if ($LASTEXITCODE -ne 0) { throw "wix msi validate fehlgeschlagen (Exitcode $LASTEXITCODE)." }
+
+Write-Output "MSI erstellt: $msiPath"

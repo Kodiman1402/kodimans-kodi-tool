@@ -1,5 +1,17 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (sechster Teil): MSI installiert – Upgrade, Deinstallation und Startmenü belegt
+
+- **Installiert und geprüft (08.12.2026):** `artifacts/installer/Kodimans.Kodi.Tool-0.3.0-x64.msi` wurde mit UAC-Erhöhung wirklich installiert (`msiexec /i … /qn /norestart /l*v`, **Exit 0**). Vorher war **0.1.0** installiert (keine 0.2.0). Beide Pakete teilen den `UpgradeCode` `{8A3F1C2D-6B4E-4F7A-9D10-5C2E8B7A1F63}`, daher entfernt `MajorUpgrade` die alte Version: Im Deinstallationsverzeichnis stand danach **nur 0.3.0**, der Programmordner enthält **258** Dateien und ist **deckungsgleich** mit dem Paketinhalt (keine Reste der 0.1.0), `Kodimans.App.exe` trägt `FileVersion 0.3.0.0`. Damit ist die Anforderung „neue Version überschreibt bzw. deinstalliert die alte“ live belegt.
+- **Zwei echte Installer-Fehler gefunden und behoben:**
+  1. **Startmenü-Verknüpfung entstand nicht.** Die Komponente war per-user ausgelegt (`AppDataFolder` + `HKCU`-KeyPath). In einem erhöhten per-machine-Lauf legt Windows Installer per-user-Komponenten nicht an (`ICE91`) — bisher unentdeckt, weil immer eine Altlast-`.lnk` der 0.1.0 im Profil lag.
+  2. **Tote Verknüpfung nach der Deinstallation.** Die `.lnk` vom 07.12.2026 blieb zurück, ihr Ziel existierte nicht mehr.
+  Neuer Aufbau in `installer/Kodimans.Kodi.Tool.wxs`: Shortcut im `ProgramMenuFolder` (= gemeinsames Startmenü bei `ALLUSERS=1`) und an der **Datei-Komponente** (`KeyPath = Kodimans.App.exe`) statt an einem `HKCU`-Registrywert, dazu `RemoveFolder` für den Ordner. `ICE38/43/57` sind damit die bekannten Fehlalarme für per-machine-Startmenü-Verknüpfungen; die Prüfung läuft jetzt im Build-Skript mit begründeter Unterdrückung (`wix msi validate -sice ICE43 -sice ICE57`, Exit 0, nur `ICE61`).
+- **Live-Nachweise nach dem Umbau:** Installation Exit 0 → Verknüpfung `C:\ProgramData\Microsoft\Windows\Start Menu\Programs\Kodimans Kodi Tool\Kodimans Kodi Tool.lnk` mit gültigem Ziel; Start **über diese Verknüpfung** öffnete die Anwendung („DEVELOPMENT · 0.3.0“, „Version 0.3.0“, Prozess aus `C:\Program Files\Kodimans Kodi Tool`); Deinstallation Exit 0 → Programmordner, Startmenü-Ordner samt Verknüpfung und Registry-Eintrag **restlos weg**, nur `%LOCALAPPDATA%\Kodimans Kodi Tool` (Einstellungen, Protokolle) bleibt. Danach wurde 0.3.0 **wieder installiert** — die App ist auf diesem Rechner betriebsbereit.
+- **Hinweis für die Deinstallation:** Nach einem Neubau vergibt WiX v4 einen neuen `ProductCode`; `msiexec /x <alter Code>` endet dann mit `1605`. Immer über *Einstellungen → Apps* oder den aktuell registrierten Code deinstallieren.
+- **Weiterhin offen:** Live-Nachweis gegen Fire-TV-Hardware für **M9**, **M10-7** und **M11-10** (Ablauf unten, unverändert); die historische Beobachtung zum einmaligen `test.ps1`-Fehlschlag ist im Testbericht vermerkt.
+- **Protokolle der Läufe:** `artifacts/installer/install-0.3.0.log`, `artifacts/installer/uninstall-0.3.0.log` (nicht versioniert).
+
 ## Stand 08.12.2026 (fünfter Teil): Version 0.3.0 und MSI gebaut
 
 - **Version 0.3.0 (08.12.2026):** `Directory.Build.props` von 0.2.0 auf **0.3.0** (inklusive `AssemblyVersion`/`FileVersion` 0.3.0.0). Grund: Das MSI 0.2.0 enthielt die in M11 ergänzte Fire-TV-Fernbedienung nicht. Release-Notes: `docs/releases/0.3.0.md`; README-Status (M9/M10/M11 umgesetzt, nicht abgenommen) und Auslieferungsentscheidung nachgezogen.

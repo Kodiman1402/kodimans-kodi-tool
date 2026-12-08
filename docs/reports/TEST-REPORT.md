@@ -476,5 +476,24 @@ Erhoben mit sichtbarer Ausgabe:
 | Paketinhalt | `msiexec /a …0.3.0-x64.msi TARGETDIR=…\verify030 /qn` | Exit 0, **259** Dateien; `Kodimans.App.dll` SHA-256 `E557…9795` **gleich** dem Publish; Bezeichner `FireTvRemoteKey`/`RemoteKeys`/`RemoteText`/`SendRemoteTextCommand` enthalten |
 | Fenster-Live-Prüfung (UI Automation) | gestartete Release-App, Übersicht → Fire TV | Titel `Kodimans Kodi Tool – Development`, Anzeige „DEVELOPMENT · 0.3.0“ und „Version 0.3.0“; **14** Tastenschaltflächen mit eigenem Namen, alle `IsEnabled = false` ohne Gerät, „Text senden“ ebenso; Eintrags-Namen nach der Härtung „Zurück“ … „Stumm“ statt des technischen Datensatzes |
 
+## Messstand 08.12.2026 (sechster Teil): MSI installiert, Upgrade und Deinstallation
+
+| Prüfung | Befehl / Vorgehen | Ergebnis |
+| --- | --- | --- |
+| Ausgangslage | Registry `…\CurrentVersion\Uninstall` | installiert war **0.1.0** (`{517C3888-B7BD-40DA-95C4-684E32116F3C}`), keine 0.2.0 |
+| Upgrade-Voraussetzung | `UpgradeCode` aus 0.1.0- und 0.3.0-MSI gelesen | beide `{8A3F1C2D-6B4E-4F7A-9D10-5C2E8B7A1F63}` → `MajorUpgrade` greift |
+| Installation (Upgrade) | `msiexec /i …0.3.0-x64.msi /qn /norestart /l*v` (UAC) | Exit 0; Log zeigt Entfernung des Produkts 0.1.0; danach **nur** 0.3.0 registriert |
+| Ersetzte Dateien | Vergleich Programmordner ↔ Paketinhalt (`verify030`) | **258 = 258** Dateien, keine Differenz in beide Richtungen; `FileVersion 0.3.0.0` |
+| **Befund 1 (behoben)** | Startmenü nach frischer Installation | Verknüpfung fehlte: per-user-Komponente (`HKCU`) wird im erhöhten per-machine-Lauf nicht angelegt (`ICE91`) |
+| **Befund 2 (behoben)** | `msiexec /x … /qn` (Deinstallation der alten Paketfassung) | Exit 0, aber **tote** `.lnk` blieb im Profil zurück |
+| Umbau | `installer/Kodimans.Kodi.Tool.wxs` | Shortcut in `ProgramMenuFolder` an der Datei-Komponente (`KeyPath = Kodimans.App.exe`), `RemoveFolder` für den Ordner |
+| Installer-Prüfung (neu) | `wix msi validate … -sice ICE43 -sice ICE57` | Exit 0, nur Hinweis `ICE61` (bewusst `AllowSameVersionUpgrades`) |
+| Installation (neue Fassung) | `msiexec /i …0.3.0-x64.msi /qn` (UAC) | Exit 0; Verknüpfung `C:\ProgramData\…\Start Menu\Programs\Kodimans Kodi Tool\Kodimans Kodi Tool.lnk`, Ziel vorhanden, Zeitstempel des Laufs |
+| Start über Verknüpfung | `.lnk` gestartet, UI Automation | Fenster „DEVELOPMENT · 0.3.0“ / „Version 0.3.0“, Prozess aus `C:\Program Files\Kodimans Kodi Tool` |
+| Deinstallation | `msiexec /x {BA678507…} /qn` (UAC) | Exit 0; Programmordner **weg**, Startmenü-Ordner samt `.lnk` **weg**, Registry-Eintrag **weg**, `%LOCALAPPDATA%\Kodimans Kodi Tool` bleibt (gewollt) |
+| Endzustand | Neuinstallation `msiexec /i …` (UAC) | Exit 0; **258** Dateien, Verknüpfung vorhanden, Registry 0.3.0 (`{BA678507-7727-45B7-8E24-88272EE91B7F}`) |
+
+**Hinweis:** `msiexec /x <alter ProductCode>` nach einem Neubau endet mit `1605` („Produkt nicht installiert"), weil WiX v4 je Bau einen neuen `ProductCode` erzeugt. Für die Deinstallation immer über *Einstellungen → Apps* oder den aktuell registrierten Code gehen.
+
 **Nicht geprüft:** Die MSI wurde **nicht installiert**; es gab keinen Installations-, Start-, Update- oder Deinstallationslauf aus dem Paket. Belegt sind nur Bau, Validierung, Extraktion und Byte-Gleichheit der Anwendungs-DLL. Weiterhin kein Live-Nachweis gegen Fire-TV-Hardware (M9, M10-7, M11-10).
 
