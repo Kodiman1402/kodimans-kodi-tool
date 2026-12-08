@@ -1,5 +1,20 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (zehnter Teil): 0.3.3 — Passwort im Profil, Live-Steuerung ohne Sitzung
+
+- **Anlass:** „Es geht immer noch nicht. Alles überprüfen! Das Passwort soll mit im Profil gespeichert werden können! Fixen dann pushen."
+- **Selbst nachgestellt (UI Automation in der echten Anwendung, Kodi 21.3, `http://192.0.2.121:8080`):** Verbindungstest meldet „JSON-RPC-Antwort entspricht Ping“; alle **15** Live-Knöpfe sind vorher `IsEnabled=false`; nach Sitzungsaufbau meldet der Live-Klick „Kodi ist nicht erreichbar.“ — tatsächlich **401**, weil `TryRequest` das Passwortfeld nach jeder Aktion leert; nach erneuter Eingabe meldet derselbe Knopf „Aktion bestätigt.“
+- **Drei Änderungen in 0.3.3:**
+  1. Live-Steuerung hängt nicht mehr an der WebSocket-Sitzung; Bindung nach erfolgreichem Verbindungstest an den geprüften HTTP-Endpunkt (`AttachLiveControl(KodiHttpEndpoint)`, `LiveControlAvailable`/`CanLiveControl`, Fassade `() => true`).
+  2. Neues Kästchen **„Passwort im Profil speichern (verschlüsselt, nur dieser Windows-Benutzer)“** (`Network.RememberPassword`), Ablage über `ProfileCredentialStore` in der vorhandenen DPAPI-Ablage (`ICredentialStore`, `DpapiCredentialStore`, Schlüssel `cred-<Profilkennung>`). Feld bleibt gefüllt, „Profil speichern“ legt die Anmeldung ab, „Profil übernehmen“ stellt sie wieder her, „Profil entfernen“ löscht sie. `devices.json` bleibt frei von Zugangsdaten.
+  3. Leeres Passwortfeld wird ausdrücklich gemeldet („Passwortfeld ist leer … (401)“), statt einen Erreichbarkeitsfehler zu behaupten.
+- **Dabei gefunden und behoben:** „Profil speichern“ scheiterte an der Adresse, für die bereits ein Profil existierte (`DeviceStore` lehnt doppelte Endpunkte ab). Jetzt werden die Zugangsdaten am **bestehenden** Profil hinterlegt (Status nennt dessen Namen).
+- **Live belegt (portabel, identischer Code):** Profil „Kodi (kodi-beispiel.invalid)“ + Haken → Status „Anmeldung am bereits gespeicherten Profil … hinterlegt“ → `%LOCALAPPDATA%\Kodimans Kodi Tool\credentials\cred-4c9f4f67….cred` (262 Byte, **kein** Klartext) → Verbindungstest → Live-Knopf **ohne** Sitzung → **„Aktion bestätigt.“**
+- **Tests:** neu „Profil speichert Zugangsdaten verschlüsselt und übernimmt sie beim Profilwechsel“ und „Live-Steuerung arbeitet nach dem Verbindungstest ohne WebSocket-Sitzung“; `dotnet test` 303 grün, App-Diensttests grün, Release-Build 0 Warnungen/0 Fehler.
+- **MSI:** `artifacts/installer/Kodimans.Kodi.Tool-0.3.3-x64.msi` gebaut (`build-installer.ps1`). **Installation in dieser Sitzung nicht erfolgt:** Die Shell läuft nicht erhöht; `msiexec /qn` endet mit **1603** (Protokoll zeigt `Error 1402` auf `HKLM\…\Installer\Rollback\Scripts`). Nötig ist ein Start mit Erhöhung (Doppelklick auf das MSI und UAC bestätigen). Die installierte 0.3.2 bleibt bis dahin unverändert.
+- **Sicherheit:** Das Kodi-Passwort wurde im Gesprächsverlauf sichtbar und sollte gewechselt werden; es steht in keiner Repository-Datei. Auf der Platte liegt nur der DPAPI-Blob des angemeldeten Benutzers.
+- **Offen:** Installation der 0.3.3 mit Erhöhung; Live-Abnahme durch den Nutzer mit eigenem Passwort; M9/M10-7/M11-10 weiterhin ohne Gerät.
+
 ## Stand 08.12.2026 (achter Teil): Version 0.3.1 gebaut und installiert
 
 - **Anlass:** Auf die Rückmeldung „Geht nicht! Installiere neue Version" wurde der Meldungs-Fix aus dem siebten Teil in eine eigene Version gebracht, damit er installierbar ist.

@@ -11,6 +11,7 @@ using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Domain;
 using Kodimans.Core.Networking;
 using Kodimans.Core.RemoteControl;
+using Kodimans.Core.Security;
 
 namespace Kodimans.App;
 
@@ -315,8 +316,11 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private bool _liveControlBusy;
     private string _liveControlStatus = "Live-Steuerung nicht verbunden.";
     private string _liveVolumeValue = "";
+    private readonly ProfileCredentialStore? _profileCredentials;
+    private bool _rememberPassword;
+    private string? _rememberedPassword;
 
-    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null, Func<KodiHttpEndpoint, KodiBasicCredentials?, IKodiLiveControlTransport>? liveControlTransportFactory = null)
+    public NetworkViewModel(IKodiConnectionProbe probe, IKodiNavigationService? navigation = null, IKodiProfileStorage? profileStorage = null, IKodiPlaybackService? playback = null, IKodiPlaybackControlService? playbackControl = null, IKodiNetworkDiscovery? networkDiscovery = null, Func<IKodiNotificationSession>? notificationSessionFactory = null, IReadOnlyList<TimeSpan>? sessionReconnectDelays = null, DiagnosticEventLog? diagnosticLog = null, Func<KodiHttpEndpoint, KodiBasicCredentials?, IKodiLiveControlTransport>? liveControlTransportFactory = null, ICredentialStore? credentialStore = null)
     {
         _probe = probe ?? throw new ArgumentNullException(nameof(probe));
         _navigation = navigation ?? new KodiNavigationService();
@@ -328,12 +332,13 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _sessionReconnectDelays = sessionReconnectDelays ?? [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
         _diagnostics = diagnosticLog;
         _liveControlTransportFactory = liveControlTransportFactory ?? CreateDefaultLiveControlTransport;
+        _profileCredentials = credentialStore is null ? null : new ProfileCredentialStore(credentialStore);
         Profiles = new ReadOnlyObservableCollection<KodiDeviceProfile>(_profiles);
         DiscoveredDevices = new ReadOnlyObservableCollection<NetworkDiscoveredDevice>(_discoveredDevices);
         SessionNotifications = new ReadOnlyObservableCollection<string>(_sessionNotifications);
         LoadProfilesCommand = new Command(async _ => await LoadProfilesAsync(), () => CanEdit);
-        SaveProfileCommand = new Command(async _ => await SaveProfileAsync(), () => CanEdit);
-        UseProfileCommand = new Command(UseProfile, () => CanEdit && SelectedProfile is not null);
+        SaveProfileCommand = new Command(async parameter => await SaveProfileAsync(parameter), () => CanEdit);
+        UseProfileCommand = new Command(async parameter => await UseProfileAsync(parameter), () => CanEdit && SelectedProfile is not null);
         DeleteProfileCommand = new Command(async _ => await DeleteProfileAsync(), () => CanEdit && SelectedProfile is not null);
         SearchNetworkCommand = new Command(async _ => await SearchNetworkAsync(), () => CanEdit);
         UseDiscoveredDeviceCommand = new Command(UseDiscoveredDevice,
@@ -453,8 +458,11 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public ICommand LiveVolumeUpCommand { get; }
     public ICommand LiveVolumeDownCommand { get; }
 
-    /// <summary>Wahr, solange eine Sitzung aktiv und die Steuerung daran gebunden ist.</summary>
-    public bool LiveControlAvailable => _sessionActive && _liveControl is not null;
+    /// <summary>
+    /// Wahr, solange eine HTTP-Steuerung gebunden ist. Die Steuerung hängt bewusst nicht an der
+    /// WebSocket-Sitzung: Jeder Befehl geht als eigene HTTP-Anfrage an den geprüften Endpunkt.
+    /// </summary>
+    public bool LiveControlAvailable => _liveControl is not null && _liveControlEndpoint is not null;
     public bool IsLiveControlBusy => _liveControlBusy;
 
     /// <summary>Fester Statustext der Steuerung; enthält nie Servertexte oder Zugangsdaten.</summary>
@@ -463,8 +471,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     /// <summary>Ganzzahlige Zieleingabe für <see cref="LiveSetVolumeCommand"/> (0 bis 100).</summary>
     public string LiveVolumeValue { get => _liveVolumeValue; set { _liveVolumeValue = value ?? ""; Changed(); } }
 
-    /// <summary>Steuerung nur bei aktiver Sitzung, gebundener Fassade und ohne laufende Aktion.</summary>
-    private bool CanLiveControl => CanEdit && _sessionActive && _liveControl is not null && !_liveControlBusy;
+    /// <summary>Steuerung nur bei gebundenem Endpunkt und ohne laufende Aktion.</summary>
+    private bool CanLiveControl => CanEdit && _liveControl is not null && _liveControlEndpoint is not null && !_liveControlBusy;
     public ReadOnlyObservableCollection<string> SessionNotifications { get; }
     public bool IsSessionActive => _sessionActive;
     public int SessionNotificationCount => _sessionNotificationCount;
@@ -499,6 +507,26 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     public bool IsTesting { get => _isTesting; private set { _isTesting = value; Changed(); Changed(nameof(CanEdit)); CommandManager.InvalidateRequerySuggested(); } }
     public bool CanEdit => !IsTesting && !_profileBusy;
 
+    /// <summary>Wahr, wenn eine Zugangsdatenablage eingebunden ist und Merken möglich ist.</summary>
+    public bool CanRememberPassword => _profileCredentials is not null;
+
+    /// <summary>
+    /// Merkt Benutzername und Passwort für aufeinanderfolgende Aktionen und legt sie auf
+    /// ausdrücklichen Wunsch verschlüsselt am Geräteprofil ab. Ohne diese Markierung bleibt es
+    /// beim bisherigen Verhalten: Das Passwortfeld wird nach jeder Aktion geleert.
+    /// </summary>
+    public bool RememberPassword
+    {
+        get => _rememberPassword;
+        set
+        {
+            if (_rememberPassword == value) return;
+            _rememberPassword = value;
+            if (!value) _rememberedPassword = null;
+            Changed();
+        }
+    }
+
     private void SetProfileBusy(bool busy)
     {
         _profileBusy = busy;
@@ -522,20 +550,61 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         finally { SetProfileBusy(false); }
     }
 
-    private async Task SaveProfileAsync()
+    /// <summary>
+    /// Speichert Name und Adresse als Geräteprofil. Auf ausdrücklichen Wunsch
+    /// (<see cref="RememberPassword"/>) werden Benutzername und Passwort zusätzlich verschlüsselt
+    /// über die Zugangsdatenablage an das Profil gebunden; die Gerätedatei selbst bleibt frei von
+    /// Zugangsdaten.
+    /// </summary>
+    private async Task SaveProfileAsync(object? parameter)
     {
         if (!CanEdit) return;
-        if (string.IsNullOrWhiteSpace(ProfileName) || ProfileName.Length > 128 || ProfileName.Any(char.IsControl) ||
+        if (string.IsNullOrWhiteSpace(ProfileName) || ProfileName.Length > MaximumProfileNameLength || ProfileName.Any(char.IsControl) ||
             !KodiHttpEndpoint.TryCreate(Address, out var endpoint) || endpoint is null)
         { Status = "Profil benötigt einen gültigen Namen und eine HTTP(S)-Adresse ohne Zugangsdaten."; return; }
         SetProfileBusy(true);
         try
         {
             var profiles = (await _profileStorage.LoadAsync(CancellationToken.None)).ToList();
-            profiles.Add(new KodiDeviceProfile(Guid.NewGuid(), ProfileName, endpoint.JsonRpcUri.AbsoluteUri));
-            await _profileStorage.SaveAsync(profiles, CancellationToken.None);
+            string target = endpoint.JsonRpcUri.AbsoluteUri;
+            var existing = profiles.FirstOrDefault(p => string.Equals(p.Endpoint, target, StringComparison.OrdinalIgnoreCase));
+            KodiDeviceProfile profile;
+            if (existing is null)
+            {
+                profile = new KodiDeviceProfile(Guid.NewGuid(), ProfileName, target);
+                profiles.Add(profile);
+                await _profileStorage.SaveAsync(profiles, CancellationToken.None);
+            }
+            else
+            {
+                // Die Ablage erlaubt je Adresse genau ein Profil. Vorhandenes Profil verwenden,
+                // statt die Speicherung abzulehnen; nur die Zugangsdaten kommen hinzu.
+                profile = existing;
+            }
+
             ReplaceProfiles(profiles);
-            Status = "Geräteprofil gespeichert; Zugangsdaten werden nicht gespeichert.";
+
+            if (!RememberPassword || _profileCredentials is null)
+            {
+                Status = existing is null
+                    ? "Geräteprofil gespeichert; Zugangsdaten werden nicht gespeichert."
+                    : $"Für diese Adresse ist bereits das Profil „{profile.Name}“ gespeichert; nichts geändert. Kästchen „Passwort im Profil speichern“ anhaken, um die Anmeldung abzulegen.";
+                return;
+            }
+
+            string password = (parameter as PasswordBox)?.Password ?? _rememberedPassword ?? "";
+            try { _ = new KodiBasicCredentials(UserName, password); }
+            catch (ArgumentException)
+            {
+                Status = "Geräteprofil gespeichert; Zugangsdaten wurden nicht übernommen, weil Benutzername oder Passwort fehlt. Bitte beides eingeben und Profil erneut speichern.";
+                return;
+            }
+
+            await _profileCredentials.StoreAsync(profile.Id, UserName, password, CancellationToken.None);
+            _rememberedPassword = password;
+            Status = existing is null
+                ? "Geräteprofil gespeichert; Benutzername und Passwort liegen verschlüsselt am Profil (nur dieser Windows-Benutzer). Die Gerätedatei enthält keine Zugangsdaten."
+                : $"Anmeldung am bereits gespeicherten Profil „{profile.Name}“ hinterlegt: Benutzername und Passwort liegen verschlüsselt am Profil (nur dieser Windows-Benutzer).";
         }
         catch (Exception) { Status = "Geräteprofil konnte nicht gespeichert werden. Datei oder Zugriff prüfen."; }
         finally { SetProfileBusy(false); }
@@ -552,23 +621,71 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             if (profiles.RemoveAll(p => p.Id == id) == 0) { ReplaceProfiles(profiles); Status = "Geräteprofil wurde nicht gefunden."; return; }
             await _profileStorage.SaveAsync(profiles, CancellationToken.None);
             ReplaceProfiles(profiles);
-            Status = "Geräteprofil entfernt. Kodi-Daten wurden nicht verändert.";
+            if (_profileCredentials is not null) await _profileCredentials.RemoveAsync(id, CancellationToken.None);
+            _rememberedPassword = null;
+            Status = "Geräteprofil entfernt; zugehörige gespeicherte Zugangsdaten wurden gelöscht. Kodi-Daten wurden nicht verändert.";
         }
         catch (Exception) { Status = "Geräteprofil konnte nicht entfernt werden. Datei oder Zugriff prüfen."; }
         finally { SetProfileBusy(false); }
     }
 
-    private void UseProfile(object? parameter)
+    /// <summary>
+    /// Übernimmt ein Geräteprofil. Sind am Profil verschlüsselte Zugangsdaten abgelegt, werden
+    /// Benutzername und Passwort in die Felder übernommen, damit die nächste Aktion ohne
+    /// Neueingabe möglich ist. Ohne gespeicherte Zugangsdaten bleiben die Felder leer.
+    /// </summary>
+    private async Task UseProfileAsync(object? parameter)
     {
         if (!CanEdit || SelectedProfile is null) return;
-        (parameter as PasswordBox)?.Clear();
         var profile = SelectedProfile;
+        var passwordBox = parameter as PasswordBox;
+        passwordBox?.Clear();
+        _rememberedPassword = null;
         InvalidateConnection("Geräteprofil gewählt. Bitte Verbindungstest starten.");
         Address = profile.Endpoint;
         UserName = "";
         UseAuthentication = false;
         ProfileName = profile.Name;
         Status = "Geräteprofil gewählt. Bitte Verbindungstest starten.";
+
+        if (_profileCredentials is null) return;
+        SetProfileBusy(true);
+        try
+        {
+            var stored = await _profileCredentials.RetrieveAsync(profile.Id, CancellationToken.None);
+            if (stored is not { } credential)
+            {
+                RememberPassword = false;
+                Status = "Geräteprofil gewählt; für dieses Profil sind keine Zugangsdaten gespeichert. Bitte Verbindungstest starten.";
+                return;
+            }
+
+            try { _ = new KodiBasicCredentials(credential.UserName, credential.Password); }
+            catch (ArgumentException)
+            {
+                RememberPassword = false;
+                Status = "Geräteprofil gewählt, aber die gespeicherten Zugangsdaten sind ungültig. Bitte Zugangsdaten neu eingeben und Profil erneut speichern.";
+                return;
+            }
+
+            UserName = credential.UserName;
+            UseAuthentication = true;
+            RememberPassword = true;
+            _rememberedPassword = credential.Password;
+            if (passwordBox is not null) passwordBox.Password = credential.Password;
+            Status = "Geräteprofil gewählt; gespeicherte Anmeldung übernommen. Bitte Verbindungstest starten; das Passwortfeld bleibt gefüllt.";
+        }
+        catch (InvalidDataException)
+        {
+            RememberPassword = false;
+            Status = "Geräteprofil gewählt, aber die gespeicherten Zugangsdaten sind unlesbar. Bitte Passwort neu eingeben und Profil erneut speichern.";
+        }
+        catch (Exception)
+        {
+            RememberPassword = false;
+            Status = "Geräteprofil gewählt; gespeicherte Zugangsdaten konnten nicht gelesen werden. Bitte Passwort erneut eingeben.";
+        }
+        finally { SetProfileBusy(false); }
     }
 
     private async Task SearchNetworkAsync()
@@ -670,6 +787,8 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             cancellation.Token.ThrowIfCancellationRequested();
             if (revision != _revision) return;
             _connected = result.State == KodiProbeState.Pong;
+            if (_connected && endpoint is not null) AttachLiveControl(endpoint);
+            else DetachLiveControl();
             Status = result.State switch
             {
                 KodiProbeState.Pong => "JSON-RPC-Antwort entspricht Ping. Identität und Echtheit des Geräts sind nicht nachgewiesen.",
@@ -700,6 +819,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private void InvalidateConnection(string status)
     {
         _revision++;
+        DetachLiveControl();
         _connected = false;
         _discovery = null;
         _activePlayerId = null;
@@ -720,8 +840,11 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     private bool TryRequest(object? parameter, out KodiHttpEndpoint? endpoint, out KodiBasicCredentials? credentials)
     {
         var passwordBox = parameter as PasswordBox;
+        if (RememberPassword && passwordBox is not null && passwordBox.Password.Length == 0 && _rememberedPassword is not null)
+            passwordBox.Password = _rememberedPassword;
         string password = passwordBox?.Password ?? "";
-        passwordBox?.Clear();
+        // Ohne gemerktes Passwort bleibt es beim bisherigen Verhalten: Das Feld wird nach jeder Aktion geleert.
+        if (!RememberPassword) passwordBox?.Clear();
         credentials = null;
         if (!KodiHttpEndpoint.TryCreate(Address, out endpoint) || endpoint is null)
         { Status = "Ungültige Adresse. Bitte HTTP(S)-Adresse ohne Zugangsdaten, Abfrage oder Fragment eingeben."; return false; }
@@ -869,13 +992,21 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     {
         var control = _liveControl;
         var endpoint = _liveControlEndpoint;
-        if (control is null || !_sessionActive) { LiveControlStatus = "Keine aktive Sitzung."; return; }
+        if (control is null || endpoint is null) { LiveControlStatus = "Live-Steuerung nicht bereit: bitte zuerst den Verbindungstest ausführen."; return; }
         if (_liveControlBusy) { LiveControlStatus = "Eine Aktion läuft bereits."; return; }
+
+        if (RememberPassword && parameter is PasswordBox box && box.Password.Length == 0 && _rememberedPassword is not null)
+            box.Password = _rememberedPassword;
 
         KodiBasicCredentials? credentials = null;
         if (UseAuthentication)
         {
             string password = (parameter as PasswordBox)?.Password ?? "";
+            if (password.Length == 0)
+            {
+                LiveControlStatus = "Passwortfeld ist leer. Bei aktivierter Anmeldung lehnt Kodi den Befehl sonst ab (401). Bitte Passwort eingeben – oder „Passwort im Profil speichern“ anhaken.";
+                return;
+            }
             try { credentials = new KodiBasicCredentials(UserName, password); }
             catch (ArgumentException)
             {
@@ -900,7 +1031,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
                 var transport = _liveControlTransportFactory(endpoint, credentials);
                 try
                 {
-                    using var scoped = new KodiLiveControl(transport, () => _sessionActive);
+                    using var scoped = new KodiLiveControl(transport, () => true);
                     var authenticated = await scoped.ExecuteAsync(command, volume);
                     LiveControlStatus = authenticated.DisplayText;
                 }
@@ -934,27 +1065,34 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Bindet die Live-Control-Fassade an die aktive Sitzung. Die Kommandos gehen als einzelne
-    /// HTTP-Anfragen an denselben Host: bevorzugt über die eingegebene HTTP-Adresse, sonst über den
-    /// Standardport 8080. Ohne bestimmbare HTTP-Adresse bleibt die Steuerung gesperrt. Es werden
-    /// keine Zugangsdaten übernommen oder gespeichert (M7-7).
+    /// Bindet die Live-Control-Fassade an den geprüften HTTP-Endpunkt. Die Kommandos gehen als
+    /// einzelne HTTP-Anfragen an denselben Host: bevorzugt über die eingegebene HTTP-Adresse, sonst
+    /// über den Standardport 8080. Ohne bestimmbare HTTP-Adresse bleibt die Steuerung gesperrt.
+    /// Eine WebSocket-Sitzung ist dafür nicht erforderlich (M7-7).
     /// </summary>
     private void AttachLiveControl(KodiWebSocketEndpoint sessionEndpoint)
     {
-        DetachLiveControl();
         var controlEndpoint = ResolveControlEndpoint(sessionEndpoint);
         if (controlEndpoint is null)
         {
+            DetachLiveControl();
             LiveControlStatus = "Live-Steuerung nicht verfügbar: zum Sitzungsziel ließ sich keine HTTP-Adresse bestimmen.";
             return;
         }
 
+        AttachLiveControl(controlEndpoint);
+    }
+
+    /// <summary>Bindet die Steuerung an einen geprüften HTTP-Endpunkt (nach dem Verbindungstest).</summary>
+    private void AttachLiveControl(KodiHttpEndpoint controlEndpoint)
+    {
+        DetachLiveControl();
         try
         {
             _liveControlEndpoint = controlEndpoint;
             _liveTransport = _liveControlTransportFactory(controlEndpoint, null);
-            _liveControl = new KodiLiveControl(_liveTransport, () => _sessionActive);
-            LiveControlStatus = "Live-Steuerung bereit: je Klick genau eine Anfrage, nur bei aktiver Sitzung und ohne Nachholen.";
+            _liveControl = new KodiLiveControl(_liveTransport, () => true);
+            LiveControlStatus = "Live-Steuerung bereit: je Klick genau eine Anfrage an " + controlEndpoint.JsonRpcUri.Authority + ".";
         }
         catch (Exception)
         {
@@ -977,7 +1115,7 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
         _liveTransport = null;
         _liveControlEndpoint = null;
         _liveControlBusy = false;
-        if (wasAttached) LiveControlStatus = "Sitzung beendet. Live-Steuerung gesperrt.";
+        if (wasAttached) LiveControlStatus = "Live-Steuerung gesperrt: bitte Verbindung erneut testen.";
         Changed(nameof(LiveControlAvailable));
         Changed(nameof(IsLiveControlBusy));
         CommandManager.InvalidateRequerySuggested();

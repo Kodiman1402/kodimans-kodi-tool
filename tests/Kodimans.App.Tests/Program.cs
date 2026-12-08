@@ -2023,6 +2023,128 @@ tests.Add(("Live-Steuerung überträgt bei aktivierter Anmeldung je Aktion eigen
 }
 ));
 
+tests.Add(("Profil speichert Zugangsdaten verschlüsselt und übernimmt sie beim Profilwechsel", () =>
+{
+    Exception? failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            var storage = new ProfileStorage();
+            var credentials = new FakeCredentialStore();
+            var network = new NetworkViewModel(new ConnectionProbe(), profileStorage: storage, credentialStore: credentials)
+            {
+                Address = "http://127.0.0.1:8080",
+                ProfileName = "Wohnzimmer",
+                UserName = "kodi",
+                UseAuthentication = true,
+                RememberPassword = true,
+            };
+            Check(network.CanRememberPassword, "Zugangsdatenablage wurde nicht eingebunden.");
+
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            network.SaveProfileCommand.Execute(box);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!network.Status.Contains("verschlüsselt", StringComparison.Ordinal) && DateTime.UtcNow < deadline) Thread.Sleep(20);
+
+            Check(credentials.Stored.Count == 1, "Zugangsdaten wurden nicht am Profil abgelegt: " + network.Status);
+            var profile = storage.Items[0];
+            Check(credentials.Stored[0].Key == ProfileCredentialStore.KeyFor(profile.Id),
+                "Ablageschlüssel ist nicht an die Profilkennung gebunden.");
+            Check(storage.Items.All(x => !x.ToString().Contains("SYNTHETIC_SECRET", StringComparison.Ordinal)),
+                "Die Gerätedatei enthält das Passwort.");
+            Check(!network.Status.Contains("SYNTHETIC_SECRET", StringComparison.Ordinal), "Status verrät das Passwort.");
+
+            network.Address = "";
+            network.UserName = "";
+            network.UseAuthentication = false;
+            network.RememberPassword = false;
+            network.SelectedProfile = network.Profiles[0];
+            var reuse = new System.Windows.Controls.PasswordBox();
+            network.UseProfileCommand.Execute(reuse);
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!network.Status.Contains("gespeicherte Anmeldung übernommen", StringComparison.Ordinal) && DateTime.UtcNow < deadline) Thread.Sleep(20);
+
+            Check(reuse.Password == "SYNTHETIC_SECRET", "Gespeichertes Passwort wurde nicht ins Feld übernommen: " + network.Status);
+            Check(network.UserName == "kodi" && network.UseAuthentication && network.RememberPassword,
+                "Anmeldung wurde beim Profilwechsel nicht übernommen.");
+            Check(network.Address == "http://127.0.0.1:8080/jsonrpc", "Adresse des Profils wurde nicht übernommen: " + network.Address);
+            Check(!network.Status.Contains("SYNTHETIC_SECRET", StringComparison.Ordinal), "Status verrät das Passwort nach dem Profilwechsel.");
+
+            network.SelectedProfile = network.Profiles[0];
+            network.DeleteProfileCommand.Execute(null);
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!network.CanEdit && DateTime.UtcNow < deadline) Thread.Sleep(20);
+            Check(credentials.Stored.Count == 0, "Zugangsdaten wurden beim Entfernen des Profils nicht gelöscht.");
+        }
+        catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}
+));
+
+tests.Add(("Live-Steuerung arbeitet nach dem Verbindungstest ohne WebSocket-Sitzung", () =>
+{
+    Exception? failure = null;
+    var thread = new Thread(() =>
+    {
+        try
+        {
+            var scoped = new List<(KodiHttpEndpoint Endpoint, KodiBasicCredentials Credentials, FakeLiveControlTransport Transport)>();
+            var probe = new ConnectionProbe { Run = (_, _) => Task.FromResult(new KodiProbeResult(KodiProbeState.Pong)) };
+            var network = new NetworkViewModel(probe,
+                liveControlTransportFactory: (endpoint, credentials) =>
+                {
+                    var transport = new FakeLiveControlTransport();
+                    if (credentials is not null) scoped.Add((endpoint, credentials, transport));
+                    return transport;
+                })
+            {
+                Address = "http://127.0.0.1:8080",
+                UserName = "kodi",
+                UseAuthentication = true,
+            };
+
+            Check(!network.LiveControlAvailable && !network.LiveUpCommand.CanExecute(null),
+                "Steuerung war vor dem Verbindungstest verfügbar.");
+
+            var box = new System.Windows.Controls.PasswordBox { Password = "SYNTHETIC_SECRET" };
+            network.TestCommand.Execute(box);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!network.LiveControlAvailable && DateTime.UtcNow < deadline) Thread.Sleep(20);
+
+            Check(network.LiveControlAvailable, "Steuerung wurde nach dem Verbindungstest nicht gebunden: " + network.Status);
+            Check(!network.IsSessionActive, "Steuerung ist weiterhin an eine WebSocket-Sitzung gebunden.");
+            Check(network.LiveUpCommand.CanExecute(box), "Live-Befehl ist ohne Sitzung gesperrt.");
+
+            var empty = new System.Windows.Controls.PasswordBox();
+            network.LiveDownCommand.Execute(empty);
+            Check(network.LiveControlStatus.Contains("Passwortfeld ist leer", StringComparison.Ordinal),
+                "Leeres Passwort wurde nicht ausdrücklich gemeldet: " + network.LiveControlStatus);
+
+            box.Password = "SYNTHETIC_SECRET";
+            network.LiveUpCommand.Execute(box);
+            deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (scoped.Count == 0 && DateTime.UtcNow < deadline) Thread.Sleep(20);
+            Check(scoped.Count == 1 && scoped[0].Transport.Last == KodiLiveControlCommand.InputUp && scoped[0].Transport.Calls == 1,
+                "Befehl lief nicht über den angemeldeten Transport: " + network.LiveControlStatus);
+            Check(scoped[0].Endpoint.JsonRpcUri.AbsoluteUri == "http://127.0.0.1:8080/jsonrpc",
+                "Steueradresse falsch: " + scoped[0].Endpoint.JsonRpcUri);
+        }
+        catch (Exception ex) { failure = ex; }
+    });
+    thread.SetApartmentState(ApartmentState.STA);
+    thread.Start();
+    thread.Join();
+    if (failure is not null) throw failure;
+    return Task.CompletedTask;
+}
+));
+
 async Task CheckFireTvPage()
 {
     var events = new DiagnosticEventLog();
@@ -2111,6 +2233,28 @@ foreach (var (name, run) in tests)
 }
 Console.WriteLine(failed == 0 ? "Alle App-Diensttests bestanden." : $"{failed} App-Diensttest(s) fehlgeschlagen.");
 return failed == 0 ? 0 : 1;
+
+/// <summary>Ersatzablage für Zugangsdaten; hält die Einträge nur im Arbeitsspeicher.</summary>
+sealed class FakeCredentialStore : Kodimans.Core.Security.ICredentialStore
+{
+    public List<(string Key, string Secret)> Stored { get; } = new();
+
+    public Task StoreAsync(string key, string secret, CancellationToken cancellationToken = default)
+    {
+        Stored.RemoveAll(x => x.Key == key);
+        Stored.Add((key, secret));
+        return Task.CompletedTask;
+    }
+
+    public Task<string?> RetrieveAsync(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Stored.Where(x => x.Key == key).Select(x => (string?)x.Secret).LastOrDefault());
+
+    public Task<bool> RemoveAsync(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Stored.RemoveAll(x => x.Key == key) > 0);
+
+    public Task<IReadOnlyList<string>> ListKeysAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<string>>(Stored.Select(x => x.Key).OrderBy(x => x, StringComparer.Ordinal).ToList());
+}
 
 sealed class ProfileStorage : IKodiProfileStorage
 {

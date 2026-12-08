@@ -7,6 +7,7 @@ using Kodimans.Core.Addons;
 using Kodimans.Core.Backup;
 using Kodimans.Core.Diagnostics;
 using Kodimans.Core.Health;
+using Kodimans.Infrastructure.Security;
 using Kodimans.LocalAccess;
 using Microsoft.Win32;
 
@@ -60,7 +61,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _logDiagnostics = logDiagnostics ?? new KodiLogDiagnostics();
         _backupService = new UserDataBackupService(log: _diagnosticLog);
         _restoreService = new UserDataRestoreService(log: _diagnosticLog);
-        Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog);
+        Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog,
+            credentialStore: new DpapiCredentialStore(Path.Combine(AppPaths.LocalDataDirectory, "credentials")));
         FireTv = new FireTvViewModel(_diagnosticLog);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(ShowExplorer);
