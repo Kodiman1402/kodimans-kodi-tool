@@ -15,7 +15,8 @@ public enum AdbBackupStatus
     Cancelled
 }
 
-public sealed record AdbKodiBackupResult(AdbBackupStatus Status, UserDataBackupResult? Backup)
+public sealed record AdbKodiBackupResult(AdbBackupStatus Status, UserDataBackupResult? Backup,
+    AdbFailureReason Failure = AdbFailureReason.None)
 {
     public bool Completed => Status == AdbBackupStatus.Completed;
 }
@@ -62,7 +63,8 @@ public sealed class AdbKodiBackupService
             return new(AdbBackupStatus.RefusedUnsupportedDevice, null);
 
         var userData = await _session.FindKodiUserDataAsync(serial, cancellationToken).ConfigureAwait(false);
-        if (!userData.Found || userData.RemotePath is null) return new(AdbBackupStatus.RefusedNoKodiData, null);
+        if (!userData.Found || userData.RemotePath is null)
+            return new(AdbBackupStatus.RefusedNoKodiData, null, userData.Failure);
 
         var temporary = CreateTemporaryDirectory();
         if (temporary is null) return new(AdbBackupStatus.FailedPull, null);
@@ -71,7 +73,7 @@ public sealed class AdbKodiBackupService
         {
             var pull = await _session.PullAsync(serial, userData.RemotePath, localUserData, cancellationToken).ConfigureAwait(false);
             if (!pull.Succeeded || !Directory.Exists(localUserData) || !Directory.EnumerateFiles(localUserData, "*", SearchOption.AllDirectories).Any())
-                return new(AdbBackupStatus.FailedPull, null);
+                return new(AdbBackupStatus.FailedPull, null, AdbFailureClassifier.Classify(pull));
             var backup = await _writer.CreateAsync(localUserData, target, cancellationToken).ConfigureAwait(false);
             return new(AdbBackupStatus.Completed, backup);
         }

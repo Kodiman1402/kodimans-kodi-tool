@@ -91,6 +91,17 @@ public static partial class AdbCommands
         return Array.AsReadOnly(new[] { "disconnect", target.Endpoint });
     }
 
+    /// <summary>
+    /// Puts a USB-connected device into TCP mode on the given port. The device must already be
+    /// authorised over the cable; only then can the wireless connection be established.
+    /// </summary>
+    public static IReadOnlyList<string> TcpIp(string serial, int port)
+    {
+        var validated = RequireSerial(serial);
+        if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
+        return Array.AsReadOnly(new[] { "-s", validated, "tcpip", port.ToString(CultureInfo.InvariantCulture) });
+    }
+
     public static string RequireSerial(string? serial) =>
         IsValidSerial(serial) ? serial! : throw new ArgumentException("Ungültige Gerätekennung.", nameof(serial));
 

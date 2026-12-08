@@ -26,9 +26,11 @@ public sealed record AdbPropertiesResult(bool Succeeded, AdbDeviceProperties Pro
     public static AdbPropertiesResult Failed() => new(false, AdbDeviceProperties.Empty, FireTvDeviceKind.Unknown);
 }
 
-public sealed record AdbUserDataResult(bool Found, string? RemotePath, bool PackageInstalled)
+public sealed record AdbUserDataResult(bool Found, string? RemotePath, bool PackageInstalled,
+    AdbFailureReason Failure = AdbFailureReason.None)
 {
-    public static AdbUserDataResult NotFound(bool packageInstalled) => new(false, null, packageInstalled);
+    public static AdbUserDataResult NotFound(bool packageInstalled, AdbFailureReason failure = AdbFailureReason.None) =>
+        new(false, null, packageInstalled, failure);
 }
 
 /// <summary>
@@ -85,13 +87,16 @@ public sealed partial class AdbSession
         var package = await _runner.RunAsync(ExecutablePath, AdbCommands.PackagePath(serial, AdbCommands.KodiPackageName),
             _timeouts.Command, cancellationToken).ConfigureAwait(false);
         var installed = package.Succeeded && package.StandardOutput.Contains("package:", StringComparison.Ordinal);
+        var lastFailure = AdbFailureReason.None;
         foreach (var candidate in AdbKodiDataPaths.UserDataCandidates)
         {
             var probe = await _runner.RunAsync(ExecutablePath, AdbCommands.DirectoryExists(serial, candidate),
                 _timeouts.Command, cancellationToken).ConfigureAwait(false);
             if (probe.Succeeded && probe.StandardOutput.Contains(candidate, StringComparison.Ordinal))
                 return new(true, candidate, installed);
+            var reason = AdbFailureClassifier.Classify(probe);
+            if (reason == AdbFailureReason.PermissionDenied) lastFailure = reason;
         }
-        return AdbUserDataResult.NotFound(installed);
+        return AdbUserDataResult.NotFound(installed, lastFailure);
     }
 }

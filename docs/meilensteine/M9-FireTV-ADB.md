@@ -42,3 +42,10 @@ Ausgangslage und harte Grenze (geprüft am 08.12.2026 an Primärquellen):
 | M9-5 | Wiederherstellung: Ablehnung ohne passende Bestätigung, Ablehnung manipulierter Archive ohne Gerätezugriff, Sicherung vor Push, Push-Fehler gemeldet | **erfüllt (ohne Gerät)** |
 
 **Offene Einschränkung:** Am 08.12.2026 war **kein Fire-TV-Gerät angeschlossen** (`adb devices` leer). Paarung, Installation, Pull und Push sind daher nur gegen den deterministischen Testrunner belegt, **nicht** gegen echte Hardware. Diese Lücke wird nicht als Erfolg dargestellt; sie ist in `FORTSETZUNG.md` als nächster Live-Nachweis geführt.
+
+## Nachtrag 08.12.2026: Härtung nach der Umsetzung
+
+- **Feste Fehlerursachen:** `AdbFailureClassifier` ordnet die begrenzte `adb`-Ausgabe in fester Reihenfolge einem `AdbFailureReason` zu (unter anderem `DeviceUnauthorized`, `DeviceOffline`, `PermissionDenied`, `RemotePathMissing`, `InsufficientStorage`, `ServerProblem`, `ConnectionFailed`, `TimedOut`). Je Ursache gibt es genau einen festen deutschen Text; Geräteausgaben werden nicht durchgereicht und nicht journalisiert.
+- **Scoped Storage wird benannt:** `AdbUserDataResult`, `AdbKodiBackupResult` und `AdbKodiRestoreResult` tragen die Ursache mit. Verweigert das Gerät den Zugriff auf den Kodi-Ordner, steht in der Oberfläche „Zugriff verweigert“ samt Hinweis auf Scoped Storage – bisher war das fälschlich „Ordner nicht gefunden“.
+- **Geräteklassifizierung:** Fire OS wird zusätzlich über den Amazon-Modellcode (`AFT…`) erkannt, wenn Hersteller- und Markenangabe fehlen. Eine Vega-Kennzeichnung (`ro.build.characteristics` oder Modellname) führt auch dann zu „nicht unterstützt“, wenn Android-Eigenschaften vorhanden sind – die Ablehnung hat Vorrang.
+- **Tests:** `tests/Kodimans.FireTv.Tests` wuchs von 12 auf 16 Tests (Fehlerursachen, Klassifizierungshärtung, Zugriffsverweigerung bei Sicherung und Wiederherstellung, kabelloses ADB). Die WLAN-Stufen selbst sind in `M10-WLAN-ADB.md` beschrieben.

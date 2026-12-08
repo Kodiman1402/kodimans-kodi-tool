@@ -184,6 +184,27 @@
                     <ListBox ItemsSource="{Binding FireTv.Devices}" SelectedItem="{Binding FireTv.SelectedDevice, Mode=TwoWay}" DisplayMemberPath="Display" AutomationProperties.Name="Gefundene ADB-Geräte" MinHeight="54" MaxHeight="110" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"/>
                     <local:LiveRegionTextBlock Text="{Binding FireTv.DeviceStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.DeviceStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <local:LiveRegionTextBlock Text="{Binding FireTv.PropertiesStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.PropertiesStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Kabelloses ADB über WLAN" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock Text="Erster Weg: das Gerät genau einmal über USB autorisieren, „Auf WLAN umstellen“ wählen, danach das Kabel abziehen, die im Fire TV angezeigte IP-Adresse eintragen und verbinden. Zweiter Weg nur bei Fire OS 8 (Android 11 oder neuer): am Gerät „Über WLAN koppeln“ öffnen, Kopplungsport und sechsstelligen Code eingeben, danach mit dem Kopplungsport verbinden. Die Verbindung ist im lokalen Netz unverschlüsselt; Adresse und Kopplungscode werden nicht gespeichert und nicht protokolliert." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <TextBlock Text="IP-Adresse" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding FireTv.WirelessHost, UpdateSourceTrigger=PropertyChanged}" Width="170" AutomationProperties.Name="IP-Adresse des Fire TV" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                        <TextBlock Text="Port" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding FireTv.WirelessPort, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Port der kabellosen ADB-Verbindung" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <Button Content="Auf WLAN umstellen (USB nötig)" Command="{Binding FireTv.EnableTcpIpCommand}" AutomationProperties.Name="Angeschlossenes Gerät auf kabelloses ADB umstellen" Margin="0,0,10,6"/>
+                        <Button Content="Verbinden" Command="{Binding FireTv.ConnectWirelessCommand}" AutomationProperties.Name="Kabellose ADB-Verbindung aufbauen" Margin="0,0,10,6"/>
+                        <Button Content="Trennen" Command="{Binding FireTv.DisconnectWirelessCommand}" AutomationProperties.Name="Kabellose ADB-Verbindung trennen" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <TextBlock Text="Kopplungsport" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding FireTv.PairingPort, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Kopplungsport des Fire TV" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                        <TextBlock Text="Kopplungscode" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding FireTv.PairingCode, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Sechsstelliger Kopplungscode" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                        <Button Content="Koppeln" Command="{Binding FireTv.PairWirelessCommand}" AutomationProperties.Name="Gerät über WLAN koppeln" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <local:LiveRegionTextBlock Text="{Binding FireTv.WirelessStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="FireTvWirelessStatus" AutomationProperties.Name="{Binding FireTv.WirelessStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                     <TextBlock Text="Kodi installieren" FontWeight="SemiBold" Margin="0,14,0,6"/>
                     <TextBlock Text="Die APK wird vor der Übertragung als ZIP-Container geprüft (Endung, Größe bis 512 MiB, Architekturen, SHA-256). Passt die Architektur nicht zum Gerät oder ist es kein Android-Gerät, wird nichts übertragen. Installiert wird ohne Deinstallation und ohne Downgrade-Zwang; die Prüfsumme belegt Unversehrtheit, nicht die Herkunft der Datei." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
                     <TextBox Text="{Binding FireTv.ApkPath, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Pfad zur Kodi-APK" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="8"/>

@@ -16,7 +16,8 @@ public enum AdbRestoreStatus
     Cancelled
 }
 
-public sealed record AdbKodiRestoreResult(AdbRestoreStatus Status, int FilesVerified, int FilesPushed)
+public sealed record AdbKodiRestoreResult(AdbRestoreStatus Status, int FilesVerified, int FilesPushed,
+    AdbFailureReason Failure = AdbFailureReason.None)
 {
     public bool Completed => Status == AdbRestoreStatus.Completed;
 }
@@ -76,7 +77,7 @@ public sealed partial class AdbKodiRestoreService
 
         var userData = await _session.FindKodiUserDataAsync(serial, cancellationToken).ConfigureAwait(false);
         if (!userData.Found || userData.RemotePath is null)
-            return new(AdbRestoreStatus.RefusedNoKodiData, verification.FilesVerified, 0);
+            return new(AdbRestoreStatus.RefusedNoKodiData, verification.FilesVerified, 0, userData.Failure);
 
         var safety = await _backupService.CreateAsync(serial, safetyBackupZip, cancellationToken).ConfigureAwait(false);
         if (!safety.Completed) return new(AdbRestoreStatus.RefusedSafetyBackup, verification.FilesVerified, 0);
@@ -91,7 +92,7 @@ public sealed partial class AdbKodiRestoreService
                 .ConfigureAwait(false);
             return push.Succeeded
                 ? new(AdbRestoreStatus.Completed, verification.FilesVerified, extracted)
-                : new(AdbRestoreStatus.FailedPush, verification.FilesVerified, 0);
+                : new(AdbRestoreStatus.FailedPush, verification.FilesVerified, 0, AdbFailureClassifier.Classify(push));
         }
         finally
         {

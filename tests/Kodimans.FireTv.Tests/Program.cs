@@ -141,6 +141,71 @@ await Test("Geräteeigenschaften unterscheiden Fire OS, Android und Vega OS", ()
     return Task.CompletedTask;
 });
 
+await Test("Fire OS wird über den Amazon-Modellcode erkannt, Vega bleibt abgelehnt", () =>
+{
+    const string codeOnly = """
+        [ro.build.version.sdk]: [28]
+        [ro.product.model]: [AFTMM]
+        """;
+    Check(AdbDeviceClassifier.Classify(AdbDeviceClassifier.ParseProperties(codeOnly)) == FireTvDeviceKind.FireOs,
+        "Amazon-Modellcode ohne Herstellerangabe nicht als Fire OS erkannt.");
+
+    const string vegaMarked = """
+        [ro.build.version.sdk]: [30]
+        [ro.product.manufacturer]: [Amazon]
+        [ro.product.model]: [AFTXYZ]
+        [ro.build.characteristics]: [vega]
+        """;
+    var marked = AdbDeviceClassifier.ParseProperties(vegaMarked);
+    Check(marked.Characteristics == "vega", "characteristics nicht gelesen.");
+    Check(AdbDeviceClassifier.Classify(marked) == FireTvDeviceKind.Unsupported,
+        "Vega-Kennzeichnung trotz Android-Property nicht abgelehnt.");
+
+    const string plainAndroid = """
+        [ro.build.version.sdk]: [34]
+        [ro.build.characteristics]: [default]
+        [ro.product.model]: [Pixel]
+        """;
+    Check(AdbDeviceClassifier.Classify(AdbDeviceClassifier.ParseProperties(plainAndroid)) == FireTvDeviceKind.Android,
+        "Android-Gerät mit characteristics falsch eingeordnet.");
+    return Task.CompletedTask;
+});
+
+await Test("Fehlerursachen werden aus der adb-Antwort fest zugeordnet", () =>
+{
+    Check(AdbFailureClassifier.Classify(Ok("alles gut")) == AdbFailureReason.None, "Erfolg nicht als kein Fehler gewertet.");
+    Check(AdbFailureClassifier.Classify(new(AdbProcessState.TimedOut, -1, "", "")) == AdbFailureReason.TimedOut,
+        "Zeitlimit nicht erkannt.");
+    Check(AdbFailureClassifier.Classify(new(AdbProcessState.NotStarted, -1, "", "")) == AdbFailureReason.Unknown,
+        "Nicht gestartet falsch eingeordnet.");
+    var cases = new (string Text, AdbFailureReason Expected)[]
+    {
+        ("error: device unauthorized. Please check the confirmation dialog.", AdbFailureReason.DeviceUnauthorized),
+        ("error: device offline", AdbFailureReason.DeviceOffline),
+        ("adb: error: failed to copy 'x': remote Permission denied", AdbFailureReason.PermissionDenied),
+        ("ls: /sdcard/x: No such file or directory", AdbFailureReason.RemotePathMissing),
+        ("adb: error: failed to write; No space left on device", AdbFailureReason.InsufficientStorage),
+        ("adb server version (41) doesn't match this client (39); killing...", AdbFailureReason.ServerProblem),
+        ("failed to connect to '192.0.2.7:5555': Connection refused", AdbFailureReason.ConnectionFailed),
+        ("error: no devices/emulators found", AdbFailureReason.DeviceNotFound),
+        ("irgendetwas anderes", AdbFailureReason.Unknown)
+    };
+    foreach (var (text, expected) in cases)
+        Check(AdbFailureClassifier.Classify(Fail(text)) == expected, $"Falsche Ursache für: {text}");
+
+    foreach (var reason in Enum.GetValues<AdbFailureReason>())
+        Check(AdbFailureClassifier.Describe(reason).Length > 4, $"Keine Beschreibung für {reason}.");
+
+    var described = AdbFailureClassifier.DescribeWithFallback(AdbFailureReason.PermissionDenied, "Der Transfer ist fehlgeschlagen.");
+    Check(described.StartsWith("Der Transfer ist fehlgeschlagen.", StringComparison.Ordinal) &&
+          described.Contains("Scoped Storage", StringComparison.Ordinal), "Ursache wird nicht angehängt.");
+    Check(AdbFailureClassifier.DescribeWithFallback(AdbFailureReason.None, "unverändert") == "unverändert",
+        "Fallback ohne Ursache verändert.");
+    Check(!AdbFailureClassifier.Describe(AdbFailureReason.PermissionDenied).Contains("/sdcard", StringComparison.Ordinal),
+        "Beschreibung enthält Gerätepfad.");
+    return Task.CompletedTask;
+});
+
 await Test("Befehlslisten sind fest, validiert und ohne Shell", () =>
 {
     Check(AdbCommands.Devices().SequenceEqual(new[] { "devices", "-l" }), "devices falsch.");
@@ -379,7 +444,8 @@ string TemporaryRoot()
 }
 
 FakeRunner FireOsRunner(bool devicePresent = true, bool userData = true, bool pullWorks = true,
-    bool pushSucceeds = true, string properties = FireOsProperties)
+    bool pushSucceeds = true, string properties = FireOsProperties, string userDataFailure = "ls: No such file or directory",
+    string pullFailure = "adb: error: failed to stat remote object", string pushFailure = "adb: error: failed to copy")
 {
     var fake = new FakeRunner();
     fake.Responder = arguments =>
@@ -396,12 +462,13 @@ FakeRunner FireOsRunner(bool devicePresent = true, bool userData = true, bool pu
         {
             if (list[offset + 1] == "getprop") return Ok(properties);
             if (list[offset + 1] == "pm") return Ok("package:/data/app/org.xbmc.kodi-1/base.apk");
-            if (list[offset + 1] == "ls") return userData ? Ok(list[offset + 3]) : Fail("ls: No such file or directory");
+            if (list[offset + 1] == "ls") return userData ? Ok(list[offset + 3]) : Fail(userDataFailure);
             return Fail("unbekannter Shell-Aufruf");
         }
         if (list[offset] == "pull")
         {
-            if (!pullWorks) return Fail("adb: error: failed to stat remote object");
+            if (!pullWorks) return Fail(pullFailure);
+
             var local = list[offset + 2];
             Directory.CreateDirectory(local);
             File.WriteAllText(Path.Combine(local, "guisettings.xml"), "<settings/>");
@@ -409,11 +476,106 @@ FakeRunner FireOsRunner(bool devicePresent = true, bool userData = true, bool pu
             File.WriteAllText(Path.Combine(local, "addon_data", "a.xml"), "x");
             return Ok("2 files pulled.");
         }
-        if (list[offset] == "push") return pushSucceeds ? Ok("2 files pushed.") : Fail("adb: error: failed to copy");
+        if (list[offset] == "push") return pushSucceeds ? Ok("2 files pushed.") : Fail(pushFailure);
+
         return Fail("unbekannter Aufruf");
     };
     return fake;
 }
+
+await Test("Kabelloses ADB wird über feste Befehle mit festen Zuständen abgewickelt", async () =>
+{
+    const string target = "192.0.2.7";
+    var adb = Path.Combine(TemporaryRoot(), AdbToolLocator.ExecutableName);
+    File.WriteAllText(adb, string.Empty);
+
+    Check(AdbCommands.TcpIp(Serial, 5555).SequenceEqual(new[] { "-s", Serial, "tcpip", "5555" }), "tcpip falsch.");
+    CheckThrows<ArgumentOutOfRangeException>(() => AdbCommands.TcpIp(Serial, 0), "Port 0 für tcpip akzeptiert.");
+    CheckThrows<ArgumentException>(() => AdbCommands.TcpIp("-bogus", 5555), "Ungültige Seriennummer für tcpip akzeptiert.");
+
+    var runner = new FakeRunner
+    {
+        Responder = arguments =>
+        {
+            var list = arguments.ToArray();
+            var command = list.Length > 2 && list[0] == "-s" ? list[2] : list[0];
+            return command switch
+            {
+                "tcpip" => Ok("restarting in TCP mode port: 5555"),
+                "pair" => Ok("Successfully paired to 192.0.2.7:41234 [guid=adb-R51TESTDEVICE]"),
+                "connect" => Ok("connected to 192.0.2.7:5555"),
+                "disconnect" => Ok("disconnected 192.0.2.7:5555"),
+                _ => Fail("unbekannter Aufruf")
+            };
+        }
+    };
+    var session = new AdbSession(adb, runner);
+    Check(await session.EnableTcpIpAsync(Serial, 5555) == AdbTcpIpStatus.Enabled, "tcpip nicht bestätigt.");
+    Check(AdbWirelessTarget.TryCreate(target, 41234, out var pairTarget), "Kopplungsziel abgelehnt.");
+    Check(await session.PairAsync(pairTarget!, "123456") == AdbPairStatus.Paired, "Kopplung nicht bestätigt.");
+    Check(await session.ConnectAsync(pairTarget!) == AdbConnectStatus.Connected, "Verbindung nicht bestätigt.");
+    Check((await session.DisconnectAsync(pairTarget!)).Succeeded, "Trennen nicht bestätigt.");
+    Check(runner.Calls.Any(call => call.SequenceEqual(new[] { "pair", "192.0.2.7:41234", "123456" })),
+        "Kopplungscode nicht als eigenes Argument übergeben.");
+
+    var failing = new FakeRunner
+    {
+        Responder = arguments =>
+        {
+            var list = arguments.ToArray();
+            var command = list.Length > 2 && list[0] == "-s" ? list[2] : list[0];
+            return command switch
+            {
+                "tcpip" => Ok("error: device not found"),
+                "pair" => Fail("Failed: Wrong password or connection was dropped."),
+                "connect" => Fail("failed to connect to '192.0.2.7:5555': Connection refused"),
+                _ => Fail("error: no devices/emulators found")
+            };
+        }
+    };
+    var offline = new AdbSession(adb, failing);
+    Check(await offline.EnableTcpIpAsync(Serial, 5555) == AdbTcpIpStatus.Failed, "Fehlgeschlagenes tcpip nicht gemeldet.");
+    Check(await offline.PairAsync(pairTarget!, "000000") == AdbPairStatus.Failed, "Fehlgeschlagene Kopplung nicht gemeldet.");
+    Check(await offline.ConnectAsync(pairTarget!) == AdbConnectStatus.Failed, "Fehlgeschlagene Verbindung nicht gemeldet.");
+    var disconnected = await offline.DisconnectAsync(pairTarget!);
+    Check(!disconnected.Succeeded && AdbFailureClassifier.Classify(disconnected) == AdbFailureReason.DeviceNotFound,
+        "Fehler beim Trennen nicht eingeordnet.");
+});
+
+await Test("Verweigerter Zugriff wird bei Sicherung und Wiederherstellung als Ursache gemeldet", async () =>
+{
+    var root = TemporaryRoot();
+    var adb = Path.Combine(root, AdbToolLocator.ExecutableName);
+    File.WriteAllText(adb, string.Empty);
+    const string denied = "adb: error: remote Permission denied";
+    try
+    {
+        var backupTarget = Path.Combine(root, "scoped.zip");
+        var backup = await new AdbKodiBackupService(new AdbSession(adb, FireOsRunner(userData: false, userDataFailure: denied)),
+            temporaryRoot: () => root).CreateAsync(Serial, backupTarget);
+        Check(backup.Status == AdbBackupStatus.RefusedNoKodiData, $"Sicherung: {backup.Status}.");
+        Check(backup.Failure == AdbFailureReason.PermissionDenied, $"Sicherung ohne Ursache: {backup.Failure}.");
+
+        var pull = await new AdbKodiBackupService(new AdbSession(adb, FireOsRunner(pullWorks: false, pullFailure: denied)),
+            temporaryRoot: () => root).CreateAsync(Serial, backupTarget);
+        Check(pull.Status == AdbBackupStatus.FailedPull && pull.Failure == AdbFailureReason.PermissionDenied,
+            $"Pull-Fehler ohne Ursache: {pull.Status}/{pull.Failure}.");
+
+        var userdata = Path.Combine(root, "quelle", "userdata");
+        Directory.CreateDirectory(Path.Combine(userdata, "addon_data"));
+        await File.WriteAllTextAsync(Path.Combine(userdata, "guisettings.xml"), "<settings/>");
+        await File.WriteAllTextAsync(Path.Combine(userdata, "addon_data", "a.xml"), "x");
+        var archive = Path.Combine(root, "quelle.zip");
+        var written = await new UserDataBackupWriter().CreateAsync(userdata, archive);
+        var safety = Path.Combine(root, "sicherung.zip");
+        var restore = await new AdbKodiRestoreService(new AdbSession(adb, FireOsRunner(pushSucceeds: false, pushFailure: denied)),
+            temporaryRoot: () => root).RestoreAsync(Serial, archive, safety, written.FileCount);
+        Check(restore.Status == AdbRestoreStatus.FailedPush, $"Wiederherstellung: {restore.Status}.");
+        Check(restore.Failure == AdbFailureReason.PermissionDenied, $"Push-Fehler ohne Ursache: {restore.Failure}.");
+        Check(File.Exists(safety), "Sicherung vor dem Schreiben fehlt.");
+    }
+    finally { Directory.Delete(root, recursive: true); }
+});
 
 Console.WriteLine($"{executed - failures}/{executed} Tests bestanden.");
 return failures == 0 ? 0 : 1;

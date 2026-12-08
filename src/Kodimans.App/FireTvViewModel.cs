@@ -57,6 +57,11 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     private string _confirmCount = "";
     private string _installStatus = "Noch keine Installation ausgeführt.";
     private string _restoreStatus = "Noch keine Wiederherstellung ausgeführt.";
+    private string _wirelessHost = "";
+    private string _wirelessPort = "5555";
+    private string _pairingPort = "";
+    private string _pairingCode = "";
+    private string _wirelessStatus = "Kabelloses ADB ist nicht eingerichtet. Zuerst das Gerät über USB autorisieren.";
     private FireTvDeviceItem? _selectedDevice;
 
     public FireTvViewModel(DiagnosticEventLog? diagnostics = null, Func<string>? temporaryRoot = null)
@@ -76,6 +81,13 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
         VerifyArchiveCommand = new Command(async () => await VerifyArchiveAsync(), () => !IsBusy && ArchivePath.Length > 0);
         BrowseSafetyCommand = new Command(BrowseSafety, () => !IsBusy);
         RestoreCommand = new Command(async () => await RestoreAsync(), () => !IsBusy && SelectedDevice is { Usable: true } && ArchivePath.Length > 0 && SafetyPath.Length > 0);
+        EnableTcpIpCommand = new Command(async () => await EnableTcpIpAsync(), () => !IsBusy && SelectedDevice is { Usable: true });
+        PairWirelessCommand = new Command(async () => await PairWirelessAsync(),
+            () => !IsBusy && WirelessHost.Trim().Length > 0 && PairingPort.Trim().Length > 0 && PairingCode.Trim().Length > 0);
+        ConnectWirelessCommand = new Command(async () => await ConnectWirelessAsync(),
+            () => !IsBusy && WirelessHost.Trim().Length > 0 && WirelessPort.Trim().Length > 0);
+        DisconnectWirelessCommand = new Command(async () => await DisconnectWirelessAsync(),
+            () => !IsBusy && WirelessHost.Trim().Length > 0 && WirelessPort.Trim().Length > 0);
         CancelCommand = new Command(Cancel, () => IsBusy && _cancellation is { IsCancellationRequested: false });
     }
 
@@ -91,6 +103,10 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     public ICommand VerifyArchiveCommand { get; }
     public ICommand BrowseSafetyCommand { get; }
     public ICommand RestoreCommand { get; }
+    public ICommand EnableTcpIpCommand { get; }
+    public ICommand PairWirelessCommand { get; }
+    public ICommand ConnectWirelessCommand { get; }
+    public ICommand DisconnectWirelessCommand { get; }
     public ICommand CancelCommand { get; }
 
     public ObservableCollection<FireTvDeviceItem> Devices { get; }
@@ -111,6 +127,11 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     public string ConfirmCount { get => _confirmCount; set { _confirmCount = value; Changed(); } }
     public string RestoreStatus { get => _restoreStatus; private set { _restoreStatus = value; Changed(); } }
     public string InstallStatus { get => _installStatus; private set { _installStatus = value; Changed(); } }
+    public string WirelessHost { get => _wirelessHost; set { _wirelessHost = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
+    public string WirelessPort { get => _wirelessPort; set { _wirelessPort = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
+    public string PairingPort { get => _pairingPort; set { _pairingPort = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
+    public string PairingCode { get => _pairingCode; set { _pairingCode = value; Changed(); CommandManager.InvalidateRequerySuggested(); } }
+    public string WirelessStatus { get => _wirelessStatus; private set { _wirelessStatus = value; Changed(); } }
 
     public FireTvDeviceItem? SelectedDevice
     {
@@ -242,6 +263,112 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
             $"{(properties.SupportedAbis.Count == 0 ? "unbekannt" : string.Join(", ", properties.SupportedAbis))}.";
     }, text => PropertiesStatus = text);
 
+    /// <summary>
+    /// Ein Gerät muss genau einmal über Kabel autorisiert werden, bevor es auf WLAN umgestellt
+    /// werden kann. Nur diese eine Stufe braucht USB; der Schalter selbst wird nicht wiederholt.
+    /// </summary>
+    private Task EnableTcpIpAsync() => RunAsync(async token =>
+    {
+        if (_session is null || SelectedDevice is null)
+        {
+            WirelessStatus = "Kein verwendbares adb.exe oder kein ausgewähltes Gerät. Zuerst Werkzeug suchen und die Geräteliste lesen.";
+            return;
+        }
+        if (!TryReadPort(WirelessPort, out var port))
+        {
+            WirelessStatus = "Der Port muss eine ganze Zahl zwischen 1 und 65535 sein.";
+            return;
+        }
+        WirelessStatus = $"Das Gerät wird für kabelloses ADB auf Port {port} umgestellt …";
+        var status = await _session.EnableTcpIpAsync(SelectedDevice.Serial, port, token);
+        WirelessStatus = status switch
+        {
+            AdbTcpIpStatus.Enabled =>
+                $"Das Gerät nimmt jetzt Befehle auf Port {port} an. Kabel abziehen, die im Fire TV angezeigte IP-Adresse eintragen und verbinden.",
+            AdbTcpIpStatus.TimedOut => "Das Zeitlimit wurde erreicht; die Umstellung ist nicht bestätigt.",
+            _ => "Das Gerät hat die Umstellung nicht bestätigt. USB-Debugging, Autorisierung und Kabel prüfen; es wurde nichts verändert."
+        };
+    }, text => WirelessStatus = text);
+
+    /// <summary>
+    /// Kopplung nur für Geräte mit Android 11 oder neuer. Der Code wird genau einmal verwendet und
+    /// danach aus dem Feld entfernt; er wird nicht gespeichert und nicht protokolliert.
+    /// </summary>
+    private Task PairWirelessAsync() => RunAsync(async token =>
+    {
+        if (_session is null)
+        {
+            WirelessStatus = "Kein verwendbares adb.exe gefunden. Bitte zuerst das Werkzeug suchen.";
+            return;
+        }
+        if (!TryReadPort(PairingPort, out var pairingPort) || !AdbWirelessTarget.TryCreate(WirelessHost, pairingPort, out var target))
+        {
+            WirelessStatus = "Adresse und Kopplungsport prüfen: erwartet wird eine IP-Adresse und ein Port zwischen 1 und 65535.";
+            return;
+        }
+        var code = PairingCode.Trim();
+        if (!AdbCommands.IsValidPairingCode(code))
+        {
+            WirelessStatus = "Der Kopplungscode besteht aus genau sechs Ziffern; er steht am Fire TV im Dialog „Über WLAN koppeln“.";
+            return;
+        }
+        WirelessStatus = "Kopplung läuft …";
+        var status = await _session.PairAsync(target!, code, token);
+        PairingCode = string.Empty;
+        WirelessStatus = status switch
+        {
+            AdbPairStatus.Paired => "Kopplung bestätigt. Jetzt mit dem Kopplungsport verbinden; danach ist keine Kopplung mehr nötig.",
+            AdbPairStatus.TimedOut => "Das Zeitlimit wurde erreicht; die Kopplung ist nicht bestätigt.",
+            _ => "Die Kopplung ist fehlgeschlagen. Der Code gilt nur einmal und nur für den angezeigten Port; Dialog am Fire TV erneut öffnen."
+        };
+    }, text => WirelessStatus = text);
+
+    private Task ConnectWirelessAsync() => RunAsync(async token =>
+    {
+        if (_session is null)
+        {
+            WirelessStatus = "Kein verwendbares adb.exe gefunden. Bitte zuerst das Werkzeug suchen.";
+            return;
+        }
+        if (!TryReadPort(WirelessPort, out var port) || !AdbWirelessTarget.TryCreate(WirelessHost, port, out var target))
+        {
+            WirelessStatus = "Adresse und Port prüfen: erwartet wird eine IP-Adresse und ein Port zwischen 1 und 65535.";
+            return;
+        }
+        var wireless = target!;
+        WirelessStatus = $"Verbindung zu {wireless.Endpoint} wird aufgebaut …";
+        var status = await _session.ConnectAsync(wireless, token);
+        WirelessStatus = status switch
+        {
+            AdbConnectStatus.Connected =>
+                $"Verbunden mit {wireless.Endpoint}. Jetzt die Geräteliste lesen; das Gerät erscheint dann als Netzwerkgerät.",
+            AdbConnectStatus.TimedOut => "Das Zeitlimit wurde erreicht; es wurde keine Verbindung bestätigt.",
+            _ => $"Die Verbindung zu {wireless.Endpoint} ist fehlgeschlagen. Gleiches Netzwerk, Adresse und Port prüfen; nach einem Neustart des Fire TV ist die Umstellung auf WLAN oft wieder aus."
+        };
+    }, text => WirelessStatus = text);
+
+    private Task DisconnectWirelessAsync() => RunAsync(async token =>
+    {
+        if (_session is null)
+        {
+            WirelessStatus = "Kein verwendbares adb.exe gefunden. Bitte zuerst das Werkzeug suchen.";
+            return;
+        }
+        if (!TryReadPort(WirelessPort, out var port) || !AdbWirelessTarget.TryCreate(WirelessHost, port, out var target))
+        {
+            WirelessStatus = "Adresse und Port prüfen: erwartet wird eine IP-Adresse und ein Port zwischen 1 und 65535.";
+            return;
+        }
+        var wireless = target!;
+        var result = await _session.DisconnectAsync(wireless, token);
+        WirelessStatus = result.Succeeded
+            ? $"Verbindung zu {wireless.Endpoint} getrennt. Eine neue Verbindung erfordert wieder eine ausdrückliche Aktion."
+            : "Das Trennen wurde nicht bestätigt. " + AdbFailureClassifier.Describe(AdbFailureClassifier.Classify(result));
+    }, text => WirelessStatus = text);
+
+    private static bool TryReadPort(string? value, out int port) =>
+        int.TryParse(value?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is >= 1 and <= 65535;
+
     private void BrowseApk()
     {
         var dialog = new OpenFileDialog { Title = "Kodi-APK auswählen", Filter = "Android-Paket (*.apk)|*.apk", CheckFileExists = true };
@@ -344,9 +471,11 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
                 $"Sicherung abgeschlossen: {result.Backup!.FileCount} Dateien, {result.Backup.TotalBytes} Bytes. Ablage: {BackupPath.Trim()}. Vor einer Wiederherstellung das Archiv prüfen.",
             AdbBackupStatus.RefusedNoDevice => "Das gewählte Gerät ist nicht mehr autorisiert verbunden; es wurde nichts gesichert.",
             AdbBackupStatus.RefusedUnsupportedDevice => "Nicht unterstütztes Gerät (vermutlich Vega OS); es wurde nichts gesichert.",
-            AdbBackupStatus.RefusedNoKodiData => "Kein Kodi-Benutzerdatenordner an den dokumentierten Orten gefunden; es wurde nichts gesichert.",
+            AdbBackupStatus.RefusedNoKodiData => AdbFailureClassifier.DescribeWithFallback(result.Failure,
+                "Kein Kodi-Benutzerdatenordner an den dokumentierten Orten gefunden; es wurde nichts gesichert."),
             AdbBackupStatus.RefusedTargetExists => "Die Zieldatei existiert bereits und wird nicht überschrieben.",
-            AdbBackupStatus.FailedPull => "Der Transfer vom Gerät ist fehlgeschlagen; es wurde kein Archiv angelegt.",
+            AdbBackupStatus.FailedPull => AdbFailureClassifier.DescribeWithFallback(result.Failure,
+                "Der Transfer vom Gerät ist fehlgeschlagen; es wurde kein Archiv angelegt."),
             AdbBackupStatus.FailedArchive => "Das Archiv konnte nicht geschrieben werden.",
             _ => "Sicherung abgebrochen; es wurde kein Archiv angelegt."
         };
@@ -416,10 +545,12 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
             AdbRestoreStatus.RefusedIntegrity => "Das Archiv ist ungültig oder wurde verändert; es wurde nichts geschrieben.",
             AdbRestoreStatus.RefusedNoDevice => "Das gewählte Gerät ist nicht mehr autorisiert verbunden; es wurde nichts geschrieben.",
             AdbRestoreStatus.RefusedUnsupportedDevice => "Nicht unterstütztes Gerät (vermutlich Vega OS); es wurde nichts geschrieben.",
-            AdbRestoreStatus.RefusedNoKodiData => "Kein Kodi-Benutzerdatenordner am Gerät gefunden; es wurde nichts geschrieben.",
+            AdbRestoreStatus.RefusedNoKodiData => AdbFailureClassifier.DescribeWithFallback(result.Failure,
+                "Kein Kodi-Benutzerdatenordner am Gerät gefunden; es wurde nichts geschrieben."),
             AdbRestoreStatus.RefusedSafetyBackup => "Die Sicherung des aktuellen Gerätestands ist fehlgeschlagen; es wurde nichts geschrieben.",
             AdbRestoreStatus.FailedExtract => "Das Archiv konnte nicht in den temporären Ordner entpackt werden; es wurde nichts übertragen.",
-            AdbRestoreStatus.FailedPush => "Der Transfer zum Gerät ist fehlgeschlagen. Der vorherige Stand liegt in der Sicherung; ein automatischer Rollback findet nicht statt.",
+            AdbRestoreStatus.FailedPush => AdbFailureClassifier.DescribeWithFallback(result.Failure,
+                "Der Transfer zum Gerät ist fehlgeschlagen. Der vorherige Stand liegt in der Sicherung; ein automatischer Rollback findet nicht statt."),
             _ => "Wiederherstellung abgebrochen; der Gerätestand wurde nicht verändert."
         };
         _diagnostics.Record(result.Status switch

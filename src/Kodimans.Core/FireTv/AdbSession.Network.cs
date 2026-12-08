@@ -4,6 +4,9 @@ public enum AdbConnectStatus { Connected, Failed, TimedOut }
 
 public enum AdbPairStatus { Paired, Failed, TimedOut }
 
+/// <summary>Result of switching a USB-connected device into TCP mode.</summary>
+public enum AdbTcpIpStatus { Enabled, Failed, TimedOut }
+
 public sealed record AdbInstallResult(AdbInstallStatus Status, ApkInspection? Apk)
 {
     public bool Installed => Status == AdbInstallStatus.Installed;
@@ -36,6 +39,22 @@ public sealed partial class AdbSession
 
     public Task<AdbProcessResult> DisconnectAsync(AdbWirelessTarget target, CancellationToken cancellationToken = default) =>
         _runner.RunAsync(ExecutablePath, AdbCommands.Disconnect(target), _timeouts.Command, cancellationToken);
+
+    /// <summary>
+    /// Switches an authorised USB device into TCP mode. The answer is only accepted when ADB
+    /// confirms the restart; the address of the device is not read from the output.
+    /// </summary>
+    public async Task<AdbTcpIpStatus> EnableTcpIpAsync(string serial, int port = AdbWirelessTarget.DefaultPort,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _runner.RunAsync(ExecutablePath, AdbCommands.TcpIp(serial, port), _timeouts.Command, cancellationToken)
+            .ConfigureAwait(false);
+        if (result.State == AdbProcessState.TimedOut) return AdbTcpIpStatus.TimedOut;
+        var text = result.StandardOutput + "\n" + result.StandardError;
+        return result.Succeeded && text.Contains("restarting in tcp mode", StringComparison.OrdinalIgnoreCase)
+            ? AdbTcpIpStatus.Enabled
+            : AdbTcpIpStatus.Failed;
+    }
 
     /// <summary>
     /// Refuses non-APK files, oversized files, incompatible ABIs and devices without Android

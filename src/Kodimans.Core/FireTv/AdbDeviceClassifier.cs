@@ -19,6 +19,12 @@ public sealed record AdbDeviceProperties(string? Manufacturer, string? Brand, st
 {
     public static AdbDeviceProperties Empty { get; } =
         new(null, null, null, null, null, Array.Empty<string>());
+
+    /// <summary>
+    /// <c>ro.build.characteristics</c>; only inspected for a documented non-Android marker. Kept as an
+    /// extra property so the positional constructor stays unchanged for the tests.
+    /// </summary>
+    public string? Characteristics { get; init; }
 }
 
 /// <summary>
@@ -35,6 +41,7 @@ public static class AdbDeviceClassifier
     public const string FireOsProperty = "ro.build.version.fireos";
     public const string AbiListProperty = "ro.product.cpu.abilist";
     public const string AbiProperty = "ro.product.cpu.abi";
+    public const string CharacteristicsProperty = "ro.build.characteristics";
 
     public static AdbDeviceProperties ParseProperties(string? output)
     {
@@ -64,18 +71,28 @@ public static class AdbDeviceClassifier
 
         return new(Trim(values.GetValueOrDefault(ManufacturerProperty)), Trim(values.GetValueOrDefault(BrandProperty)),
             Trim(values.GetValueOrDefault(ModelProperty)), sdk, Trim(values.GetValueOrDefault(FireOsProperty)),
-            Array.AsReadOnly(abis));
+            Array.AsReadOnly(abis))
+        {
+            Characteristics = Trim(values.GetValueOrDefault(CharacteristicsProperty))
+        };
     }
 
+    /// <summary>
+    /// Classification order: an explicit Vega marker wins, because such a device must never be
+    /// treated as Android even if a build property looks like one. Without an Android SDK level the
+    /// device stays unsupported (or unknown when it reported nothing at all).
+    /// </summary>
     public static FireTvDeviceKind Classify(AdbDeviceProperties properties)
     {
         ArgumentNullException.ThrowIfNull(properties);
+        if (HasVegaMarker(properties)) return FireTvDeviceKind.Unsupported;
         if (properties.SdkLevel is null)
             return properties.Manufacturer is null && properties.Model is null && properties.Brand is null
                 ? FireTvDeviceKind.Unknown
                 : FireTvDeviceKind.Unsupported;
-        var amazon = ContainsAmazon(properties.Manufacturer) || ContainsAmazon(properties.Brand);
-        return amazon || properties.FireOsVersion is not null ? FireTvDeviceKind.FireOs : FireTvDeviceKind.Android;
+        var amazon = ContainsAmazon(properties.Manufacturer) || ContainsAmazon(properties.Brand) ||
+            IsAmazonModelCode(properties.Model) || properties.FireOsVersion is not null;
+        return amazon ? FireTvDeviceKind.FireOs : FireTvDeviceKind.Android;
     }
 
     public static string DescribeKind(FireTvDeviceKind kind) => kind switch
@@ -88,6 +105,19 @@ public static class AdbDeviceClassifier
 
     private static bool ContainsAmazon(string? value) =>
         value is not null && value.Contains("amazon", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Amazon uses <c>AFT…</c> device codes for Fire TV models (for example AFTKA, AFTMM). The prefix
+    /// is only used as an additional hint; the SDK level must still be present.
+    /// </summary>
+    private static bool IsAmazonModelCode(string? model) =>
+        model is { Length: >= 4 } && model.StartsWith("AFT", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A device that reports itself as Vega OS has no ADB support at all.</summary>
+    private static bool HasVegaMarker(AdbDeviceProperties properties) =>
+        (properties.Characteristics is { Length: > 0 } characteristics &&
+         characteristics.Contains("vega", StringComparison.OrdinalIgnoreCase)) ||
+        (properties.Model is { Length: > 0 } model && model.Contains("vega", StringComparison.OrdinalIgnoreCase));
 
     private static string? Trim(string? value)
     {

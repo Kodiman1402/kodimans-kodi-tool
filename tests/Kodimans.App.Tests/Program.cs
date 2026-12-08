@@ -1951,8 +1951,18 @@ async Task CheckFireTvPage()
     vm.ShowFireTvCommand.Execute(null);
     Check(vm.IsFireTv && vm.PageTitle == "Fire TV (ADB)", "Fire-TV-Seite nicht erreichbar");
     Check(!vm.FireTv.ListDevicesCommand.CanExecute(null) && !vm.FireTv.InstallCommand.CanExecute(null) &&
-        !vm.FireTv.CreateBackupCommand.CanExecute(null) && !vm.FireTv.RestoreCommand.CanExecute(null),
+        !vm.FireTv.CreateBackupCommand.CanExecute(null) && !vm.FireTv.RestoreCommand.CanExecute(null) &&
+        !vm.FireTv.EnableTcpIpCommand.CanExecute(null),
         "Geräteaktionen ohne gefundenes adb.exe aktiv");
+    Check(!vm.FireTv.ConnectWirelessCommand.CanExecute(null) && !vm.FireTv.PairWirelessCommand.CanExecute(null) &&
+        !vm.FireTv.DisconnectWirelessCommand.CanExecute(null),
+        "Kabellose Aktionen ohne Adresse aktiv");
+    vm.FireTv.WirelessHost = "192.0.2.7";
+    vm.FireTv.WirelessPort = "5555";
+    vm.FireTv.PairingPort = "41234";
+    vm.FireTv.PairingCode = "123456";
+    Check(vm.FireTv.ConnectWirelessCommand.CanExecute(null) && vm.FireTv.PairWirelessCommand.CanExecute(null),
+        "Kabellose Aktionen nach vollständiger Eingabe gesperrt");
     vm.FireTv.AdbPath = "relativ/adb.exe";
     vm.FireTv.LocateToolCommand.Execute(null);
     await Until(() => !vm.FireTv.IsBusy);

@@ -405,3 +405,22 @@ Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneu
 **Qualitäts-Gate (08.12.2026):** Release-Build 0 Warnungen/0 Fehler; `dotnet test KodimansAllInOne.slnx` **303 bestanden/0 Fehler**; `scripts/test.ps1` **Exit 0** inklusive der 12 Fire-Tv-Tests; `dotnet format --verify-no-changes` ohne Befund; Platzhalter-Check OK (89 Dateien, 0 Treffer).
 
 **Offen und ausdrücklich nicht als Erfolg dargestellt:** Es war **kein Fire-TV-Gerät angeschlossen**; Paarung, Installation, Pull und Push sind ausschließlich gegen den deterministischen Testrunner belegt. Nicht geprüft: echte Hardware, Scoped-Storage-Verweigerungen neuerer Fire-OS-Versionen, kabelloses ADB-Pairing im Netz, Verhalten bei laufendem Kodi während der Sicherung. Vega-OS-Geräte bleiben dauerhaft unsupported.
+
+## M9-Härtung und M10 kabelloses Fire TV (08.12.2026)
+
+**Umfang:** feste Fehlerursachen für alle ADB-Aufrufe (`AdbFailureClassifier`, `AdbFailureReason`), Ursache in `AdbKodiBackupResult`/`AdbKodiRestoreResult`/`AdbUserDataResult`, härtere Geräteklassifizierung (Amazon-Modellcode `AFT…`, Vega-Vorrang) und kabelloses ADB in drei ausdrücklichen Stufen (`tcpip`, `pair`, `connect`/`disconnect`) samt Oberfläche.
+
+**Messstand (mit sichtbarer Ausgabe erhoben):**
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Release-Build | `dotnet build KodimansAllInOne.slnx -c Release` | 0 Warnungen, 0 Fehler, Exit 0 |
+| Testprojekte (xUnit) | `dotnet test KodimansAllInOne.slnx -c Release --no-build` | 303 bestanden (273 Unit, 29 Sicherheit, 1 UI), 0 Fehler |
+| Gesamtharness | `pwsh -File scripts\test.ps1` | Exit 0, **312 `PASS`/0 `FAIL`/1 `SKIP`** |
+| Fire-TV-Harness | `dotnet run --project tests\Kodimans.FireTv.Tests -c Release` | 16/16 `PASS` (vorher 12) |
+| Formatierung | `dotnet format KodimansAllInOne.slnx --verify-no-changes --no-restore` | Exit 0 |
+| Platzhalter | `scripts\checks\check-placeholders.ps1` | OK, 90 Dateien, 0 Treffer |
+
+**Neue Tests im Fire-TV-Harness:** „Fire OS wird über den Amazon-Modellcode erkannt, Vega bleibt abgelehnt“, „Fehlerursachen werden aus der adb-Antwort fest zugeordnet“ (neun Marker, feste Beschreibungen, keine Gerätepfade in Texten), „Kabelloses ADB wird über feste Befehle mit festen Zuständen abgewickelt“ (Erfolgs- und Fehlerpfad, Code als eigenes Argument, Port 0 und ungültige Seriennummer abgelehnt), „Verweigerter Zugriff wird bei Sicherung und Wiederherstellung als Ursache gemeldet“. `Kodimans.App.Tests` prüft zusätzlich die Sperre der kabellosen Befehle ohne Werkzeug und ohne vollständige Eingabe; `Kodimans.LiveRegion.Tests` erwartet jetzt 17 Statusfelder.
+
+**Ausdrücklich nicht geprüft:** jede Handlung gegen echte Hardware — `adb tcpip`, Kopplung mit Code, Verbinden über WLAN, Installation, Pull und Push. Es ist kein Fire-TV angeschlossen. Die festen Fehlerursachen sind gegen den Testrunner belegt, nicht gegen Geräteantworten in allen Fire-OS-Versionen.
