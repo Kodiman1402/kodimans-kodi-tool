@@ -424,3 +424,21 @@ Live-Nachweis `--live-control` gegen die portable Installation (Kodi 21.3) erneu
 **Neue Tests im Fire-TV-Harness:** „Fire OS wird über den Amazon-Modellcode erkannt, Vega bleibt abgelehnt“, „Fehlerursachen werden aus der adb-Antwort fest zugeordnet“ (neun Marker, feste Beschreibungen, keine Gerätepfade in Texten), „Kabelloses ADB wird über feste Befehle mit festen Zuständen abgewickelt“ (Erfolgs- und Fehlerpfad, Code als eigenes Argument, Port 0 und ungültige Seriennummer abgelehnt), „Verweigerter Zugriff wird bei Sicherung und Wiederherstellung als Ursache gemeldet“. `Kodimans.App.Tests` prüft zusätzlich die Sperre der kabellosen Befehle ohne Werkzeug und ohne vollständige Eingabe; `Kodimans.LiveRegion.Tests` erwartet jetzt 17 Statusfelder.
 
 **Ausdrücklich nicht geprüft:** jede Handlung gegen echte Hardware — `adb tcpip`, Kopplung mit Code, Verbinden über WLAN, Installation, Pull und Push. Es ist kein Fire-TV angeschlossen. Die festen Fehlerursachen sind gegen den Testrunner belegt, nicht gegen Geräteantworten in allen Fire-OS-Versionen.
+
+## Startübersicht und Version 0.2.0 (08.12.2026)
+
+**Umfang:** Startseite als Übersicht der sechs Module (Status, Hinweis, „Öffnen“), `RefreshDashboardCommand`, Korrektur der fehlenden `IsFireTv`-Benachrichtigung beim Seitenwechsel, Versionsanzeige aus der Assembly, Versionssprung auf 0.2.0, MSI-Build.
+
+| Prüfung | Befehl | Ergebnis |
+| --- | --- | --- |
+| Release-Build | `dotnet build KodimansAllInOne.slnx -c Release` | 0 Warnungen, 0 Fehler |
+| Testprojekte (xUnit) | `dotnet test KodimansAllInOne.slnx -c Release --no-build` | 303 bestanden (273/29/1), 0 Fehler |
+| App-Diensttests | `dotnet run --project tests\Kodimans.App.Tests -c Release` | alle `PASS`, darunter „Startseite zeigt den Stand aller Module ohne eigene Aktion“ |
+| Gesamtharness | `pwsh -File scripts\test.ps1` | Exit 0, 313 `PASS`/0 `FAIL`/1 `SKIP` |
+| Formatierung | `dotnet format KodimansAllInOne.slnx --verify-no-changes --no-restore` | Exit 0 |
+| Platzhalter | `scripts\checks\check-placeholders.ps1` | OK, 91 Dateien |
+| Installer | `pwsh -File scripts\build-installer.ps1` + `wix msi validate` | `Kodimans.Kodi.Tool-0.2.0-x64.msi` (49,2 MB), Exit 0 (nur ICE61/ICE91) |
+
+**Der Dashboard-Test prüft:** sechs vollständige Einträge mit ausführbarem Befehl, den Fire-TV-Status „Noch nicht gesucht“, die Versionszeile aus der Assembly, **kein** Journalereignis durch das Anzeigen oder Aktualisieren, das Öffnen der Fire-TV-Seite über den Eintrag und die Meldung von `IsFireTv`/`IsDashboard` beim Zurückwechseln.
+
+**Nicht geprüft:** die Startseite mit angeschlossener Hardware oder gefüllten Modulen (Sitzung, Geräteliste, Sicherung); die Übersicht zeigt dann längere Statustexte, was nur durch die Übernahme der vorhandenen Felder belegt ist. Der MSI wurde gebaut und validiert, aber in dieser Sitzung nicht installiert.

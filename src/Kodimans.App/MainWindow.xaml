@@ -51,7 +51,7 @@
                 <StackPanel Margin="0,0,0,22">
                     <TextBlock Text="KODIMAN" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="13"/>
                     <TextBlock Text="Kodi Tool" FontWeight="SemiBold" FontSize="20" Margin="0,4,0,0"/>
-                    <TextBlock Text="DEVELOPMENT · 0.1.0" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
+                    <TextBlock Text="{Binding VersionLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>
                 </StackPanel>
                 <StackPanel>
                     <Button Content="Dashboard" Command="{Binding ShowDashboardCommand}"/>
@@ -71,6 +71,27 @@
             <StackPanel Margin="24,24,24,24" MaxWidth="900" HorizontalAlignment="Stretch">
                 <TextBlock Text="{Binding PageTitle}" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding PageSubtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="15" Margin="0,8,0,25" TextWrapping="Wrap"/>
+                <StackPanel Visibility="{Binding IsDashboard, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="Übersicht" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Zeigt den zuletzt erreichten Stand der Module. Diese Seite prüft, verbindet und verändert nichts; „Status aktualisieren“ liest nur die Anzeige neu, und „Öffnen“ wechselt zur jeweiligen Seite." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
+                    <ItemsControl ItemsSource="{Binding DashboardItems}" AutomationProperties.Name="Übersicht der Module">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" Padding="12" Margin="0,0,0,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,8"/>
+                                        <Button Content="Öffnen" Command="{Binding OpenCommand}" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Title, StringFormat=Modul {0} öffnen}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button Content="Status aktualisieren" Command="{Binding RefreshDashboardCommand}" AutomationProperties.Name="Status der Übersicht aktualisieren" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                </StackPanel>
                 <StackPanel Visibility="{Binding IsNetwork, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
                     <TextBlock Text="Geräteprofile" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <TextBlock Text="Profile speichern Namen und Adresse lokal, keine Zugangsdaten. Ein Profil auswählen und ausdrücklich übernehmen; es wird nicht automatisch verbunden. Aus dem gewählten Profil lässt sich die WebSocket-Adresse der Sitzung ableiten, ebenfalls ohne Verbindungsaufbau." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>

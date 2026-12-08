@@ -1,5 +1,14 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (dritter Teil): Startübersicht, Version 0.2.0, MSI gebaut
+
+- **Startübersicht (08.12.2026):** Neues `DashboardItem` und `ShellViewModel.DashboardItems` mit sechs Einträgen (lokaler Bestand, Kodi-Verbindung, Fire TV, Sicherung, Diagnosejournal, Version), je mit Status, Hinweis und „Öffnen“-Befehl; `RefreshDashboardCommand` liest die Anzeige neu. Die Übersicht prüft, verbindet und verändert nichts. **Nebenbei behoben:** `SetPage` benachrichtigte `IsFireTv` nicht — der Fire-TV-Bereich konnte nach einem Seitenwechsel sichtbar bleiben; `IsFireTv` und `IsDashboard` werden jetzt mitbenachrichtigt (App-Test „Startseite zeigt den Stand aller Module ohne eigene Aktion“).
+- **Version 0.2.0 (08.12.2026):** `Directory.Build.props` auf 0.2.0; Seitenleiste, „Über das Programm“ und Übersicht lesen die Version aus der Assembly (`ProductVersion`, `VersionLabel`) — eine Quelle. Release-Notes in `docs/releases/0.2.0.md`, README-Status und Auslieferungsentscheidung angepasst.
+- **MSI gebaut:** `artifacts/installer/Kodimans.Kodi.Tool-0.2.0-x64.msi` (49,2 MB, self-contained win-x64, per-machine, Startmenü-Verknüpfung). `wix msi validate` Exit 0 mit den bekannten Hinweisen ICE61 (`AllowSameVersionUpgrades`) und ICE91 (per-user Verknüpfung).
+- **Messstand 08.12.2026 (dritter Teil):** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 Tests (273 Unit + 29 Sicherheit + 1 UI) bestanden; `scripts/test.ps1` Exit 0 mit 313 `PASS`/0 `FAIL`/1 `SKIP`; `dotnet format --verify-no-changes` Exit 0; Platzhalter-Check OK (91 Dateien).
+- **Weiterhin offen:** Live-Nachweis gegen echte Fire-TV-Hardware für M9 und M10; akustischer Screenreader-Hörtest; andere Plattformen als Windows 11 x64. **Keine Freigabe** von M9/M10 ohne diese Nachweise.
+
+
 ## Stand 08.12.2026 (zweiter Teil): M9 nachgehärtet, M10 „Kabelloses Fire TV“ umgesetzt
 
 - **M9-Härtung (08.12.2026):** Neuer `AdbFailureClassifier` (`src/Kodimans.Core/FireTv/AdbFailureClassifier.cs`) mit festem `AdbFailureReason` und genau einem festen deutschen Text je Ursache; die begrenzte `adb`-Ausgabe wird in fester Reihenfolge ausgewertet und nie durchgereicht. `AdbKodiBackupResult`, `AdbKodiRestoreResult` und `AdbUserDataResult` tragen die Ursache mit (`Failure`), dadurch wird **Scoped Storage** von „Ordner nicht gefunden“ getrennt und in der Oberfläche benannt. `AdbDeviceClassifier` erkennt Fire OS zusätzlich über den Amazon-Modellcode (`AFT…`) und lehnt Vega-Kennzeichnungen (`ro.build.characteristics`/Modell) auch bei vorhandenen Android-Eigenschaften ab.

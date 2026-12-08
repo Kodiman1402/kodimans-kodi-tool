@@ -1973,6 +1973,40 @@ async Task CheckFireTvPage()
     Check(!item.Display.Contains("SYNTHETIC", StringComparison.Ordinal) && item.Display.Contains("AFTMM", StringComparison.Ordinal) && item.Usable,
         "Seriennummer wird vollständig angezeigt oder Zustand ist falsch");
 }
+
+async Task CheckDashboard()
+{
+    var events = new DiagnosticEventLog();
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
+    Check(vm.IsDashboard && vm.PageTitle == "Willkommen", "Startseite ist nicht die Übersicht");
+    Check(vm.DashboardItems.Count == 6, $"Erwartet werden 6 Übersichtseinträge, gefunden wurden {vm.DashboardItems.Count}");
+    foreach (var entry in vm.DashboardItems)
+    {
+        Check(entry.Title.Length > 0 && entry.Status.Length > 0 && entry.Hint.Length > 0,
+            $"Eintrag unvollständig: {entry.Title}");
+        Check(entry.OpenCommand.CanExecute(null), $"Eintrag ohne ausführbaren Befehl: {entry.Title}");
+    }
+    Check(vm.DashboardItems.Any(x => x.Title.Contains("Fire TV", StringComparison.Ordinal) &&
+                                     x.Status.Contains("Noch nicht gesucht", StringComparison.Ordinal)),
+        "Fire-TV-Zeile zeigt den Werkzeugstatus nicht");
+    Check(vm.DashboardItems.Any(x => x.Status.Contains(ShellViewModel.ProductVersion, StringComparison.Ordinal)),
+        "Versionszeile fehlt in der Übersicht");
+    Check(events.Snapshot().Count == 0, "Die Übersicht hat Ereignisse erzeugt oder Aktionen ausgelöst");
+
+    var fireTvEntry = vm.DashboardItems.First(x => x.Title.Contains("Fire TV", StringComparison.Ordinal));
+    fireTvEntry.OpenCommand.Execute(null);
+    Check(vm.IsFireTv && !vm.IsDashboard, "Übersichtseintrag hat die Fire-TV-Seite nicht geöffnet");
+    var notified = new List<string>();
+    vm.PropertyChanged += (_, args) => notified.Add(args.PropertyName ?? "");
+    vm.ShowDashboardCommand.Execute(null);
+    await Until(() => vm.IsDashboard);
+    Check(!vm.IsFireTv, "Fire-TV-Seite bleibt nach dem Wechsel zur Übersicht sichtbar");
+    Check(notified.Contains(nameof(vm.IsFireTv)) && notified.Contains(nameof(vm.IsDashboard)),
+        "Seitenwechsel meldet die Sichtbarkeit der Bereiche nicht");
+    Check(vm.DashboardItems.Count == 6 && events.Snapshot().Count == 0,
+        "Status aktualisieren hat die Übersicht verändert oder Ereignisse erzeugt");
+}
+tests.Add(("Startseite zeigt den Stand aller Module ohne eigene Aktion", CheckDashboard));
 tests.Add(("Fire-TV-Seite ist ohne Werkzeug gesperrt und zeigt keine vollständigen Seriennummern", CheckFireTvPage));
 
 

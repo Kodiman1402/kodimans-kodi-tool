@@ -43,10 +43,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private readonly ObservableCollection<string> _selectedFolders = new();
     private string? _selectedFolder;
     private bool _autoScanDone;
+    private readonly ObservableCollection<DashboardItem> _dashboard = new();
 
     public ShellViewModel(ILocalKodiDetector detector, ILocalKodiSizeAnalyzer sizeAnalyzer, ILocalKodiProfileAnalyzer profileAnalyzer, ILocalKodiConfigurationAnalyzer? configurationAnalyzer = null, ILocalKodiAddonInventoryAnalyzer? addonAnalyzer = null, ILocalKodiSourcesAnalyzer? sourcesAnalyzer = null, ILocalKodiLogAnalyzer? logAnalyzer = null, DiagnosticEventLog? diagnosticLog = null, IKodiConnectionProbe? connectionProbe = null, IKodiLogDiagnostics? logDiagnostics = null)
     {
         SelectedFolders = new ReadOnlyObservableCollection<string>(_selectedFolders);
+        DashboardItems = new ReadOnlyObservableCollection<DashboardItem>(_dashboard);
         _detector = detector ?? throw new ArgumentNullException(nameof(detector));
         _sizeAnalyzer = sizeAnalyzer ?? throw new ArgumentNullException(nameof(sizeAnalyzer));
         _profileAnalyzer = profileAnalyzer ?? throw new ArgumentNullException(nameof(profileAnalyzer));
@@ -66,6 +68,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ShowFireTvCommand = new Command(() => SetPage("firetv"));
         ShowBackupCommand = new Command(() => SetPage("backup"));
         ShowAboutCommand = new Command(() => SetPage("about"));
+        RefreshDashboardCommand = new Command(RefreshDashboard);
         ScanCommand = new Command(async () => await ScanAsync(), () => !IsScanning);
         SelectFolderCommand = new Command(SelectFolder, () => !IsScanning);
         RemoveSelectedFolderCommand = new Command(RemoveSelectedFolder, () => !IsScanning && SelectedFolder is not null);
@@ -83,6 +86,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         PreviewRestoreCommand = new Command(async () => await PreviewRestoreAsync(), () => !IsScanning && !IsBackupBusy);
         RestoreBackupCommand = new Command(async () => await RestoreBackupAsync(), () => !IsScanning && !IsBackupBusy && _restorePlan is not null);
         CancelBackupCommand = new Command(CancelBackup, () => IsBackupBusy && _backupCancellation is { IsCancellationRequested: false });
+        RefreshDashboard();
     }
 
     public ICommand ShowDashboardCommand { get; }
@@ -92,6 +96,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand ShowFireTvCommand { get; }
     public FireTvViewModel FireTv { get; }
     public ICommand ShowAboutCommand { get; }
+    public ICommand RefreshDashboardCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand SelectFolderCommand { get; }
     public ICommand RemoveSelectedFolderCommand { get; }
@@ -117,6 +122,13 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public ICommand RestoreBackupCommand { get; }
     public ICommand CancelBackupCommand { get; }
     public bool IsBackup => _page == "backup";
+    public bool IsDashboard => _page == "dashboard";
+
+    /// <summary>
+    /// Übersicht der Module mit dem zuletzt erreichten Stand. Jeder Eintrag öffnet nur die
+    /// zugehörige Seite; es wird nichts geprüft, verbunden oder geschrieben.
+    /// </summary>
+    public ReadOnlyObservableCollection<DashboardItem> DashboardItems { get; }
     public bool IsBackupBusy
     {
         get => _isBackupBusy;
@@ -130,9 +142,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
     public string ScanResults { get => _scanResults; private set { _scanResults = value; OnPropertyChanged(); } }
+    /// <summary>Seitenleiste: eine Quelle für die angezeigte Version ist `Directory.Build.props`.</summary>
+    public string VersionLabel => "DEVELOPMENT · " + ProductVersion;
+
     public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", "firetv" => "Fire TV (ADB)", "backup" => "Sicherung & Wiederherstellung", _ => "Willkommen" };
     public string PageSubtitle => _page switch { "about" => "Kodimans Kodi Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", "firetv" => "Fire-TV-Geräte per ADB prüfen, Kodi installieren, Benutzerdaten sichern", "backup" => "Benutzerdaten als ZIP sichern, prüfen und wiederherstellen", _ => "Deine Kodi-Werkzeuge an einem Ort" };
-    public string SectionTitle => _page switch { "about" => "Development-Build · Version 0.1.0", "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", "firetv" => "Umfang und Grenzen", "backup" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
+    public string SectionTitle => _page switch { "about" => "Development-Build · Version " + ProductVersion, "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", "firetv" => "Umfang und Grenzen", "backup" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch
     {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
@@ -1052,7 +1067,51 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private void SetPage(string page)
     {
         _page = page;
-        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(IsDashboard), nameof(IsFireTv), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+        if (page == "dashboard") RefreshDashboard();
+    }
+
+    /// <summary>Angezeigte Version aus der Assembly; eine Quelle ist `Directory.Build.props`.</summary>
+    public static string ProductVersion { get; } =
+        typeof(ShellViewModel).Assembly.GetName().Version is { } version
+            ? $"{version.Major}.{version.Minor}.{version.Build}"
+            : "unbekannt";
+
+    /// <summary>
+    /// Füllt die Übersicht ausschließlich mit bereits erreichten Statusfeldern. Es wird nichts
+    /// geprüft, verbunden, gesucht oder geschrieben; jeder Eintrag öffnet nur seine Seite.
+    /// </summary>
+    private void RefreshDashboard()
+    {
+        var events = _diagnosticLog.Snapshot();
+        var entries = new (string Title, string Status, string Hint, ICommand Open)[]
+        {
+            ("Lokaler Bestand",
+                _installations.Count == 0 ? ScanStatus : $"{_installations.Count} Kodi-Installation(en) erkannt.",
+                "Bekannte Standardorte rein lesend prüfen und Größen, Profile, Quellen, Add-ons sowie Protokolle auswerten.",
+                ShowExplorerCommand),
+            ("Kodi-Verbindung", Network.SessionStatus,
+                "Adresse und Anmeldung prüfen, Sitzung ausdrücklich aufbauen, Ping senden und Lautstärke steuern.",
+                ShowNetworkCommand),
+            ("Fire TV (ADB)", FireTv.ToolStatus,
+                FireTv.Devices.Count == 0
+                    ? "adb.exe suchen, Geräteliste lesen, Kodi installieren oder Benutzerdaten sichern – auch über WLAN."
+                    : $"{FireTv.Devices.Count} Gerät(e) in der Geräteliste.",
+                ShowFireTvCommand),
+            ("Sicherung & Wiederherstellung", BackupStatus,
+                "Benutzerdaten als ZIP sichern, prüfen und mit Trockenlauf wiederherstellen.",
+                ShowBackupCommand),
+            ("Diagnosejournal",
+                events.Count == 0 ? "Noch keine Ereignisse aufgezeichnet." : $"{events.Count} Ereignis(se) aufgezeichnet.",
+                "Feste Codes mit Zeit und Schweregrad; keine Adressen, Seriennummern oder Zugangsdaten.",
+                ShowAboutCommand),
+            ("Über das Programm", "Version " + ProductVersion,
+                "Inoffizielles Werkzeug für Kodi: Herkunft, Datenschutz und Betriebsregeln.",
+                ShowAboutCommand)
+        };
+        _dashboard.Clear();
+        foreach (var entry in entries)
+            _dashboard.Add(new DashboardItem(entry.Title, entry.Status, entry.Hint, entry.Open));
     }
 
     /// <summary>
