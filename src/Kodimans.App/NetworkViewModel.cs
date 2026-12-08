@@ -538,14 +538,23 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
     {
         _profiles.Clear();
         foreach (var profile in profiles) _profiles.Add(profile);
-        SelectedProfile = null;
+        // Nach dem Laden bleibt die Liste bedienbar: Das erste Profil wird ausgewählt, damit
+        // „Profil übernehmen“ nicht gesperrt wirkt. Auswahl ist keine Verbindung und füllt keine Felder.
+        SelectedProfile = _profiles.Count > 0 ? _profiles[0] : null;
     }
 
     private async Task LoadProfilesAsync()
     {
         if (!CanEdit) return;
         SetProfileBusy(true);
-        try { var profiles = await _profileStorage.LoadAsync(CancellationToken.None); ReplaceProfiles(profiles); Status = $"Geräteprofile geladen: {profiles.Count}."; }
+        try
+        {
+            var profiles = await _profileStorage.LoadAsync(CancellationToken.None);
+            ReplaceProfiles(profiles);
+            Status = profiles.Count == 0
+                ? "Keine Geräteprofile gespeichert. Namen und Adresse eingeben und „Profil speichern“ wählen."
+                : $"Geräteprofile geladen: {profiles.Count}. Ausgewählt: „{SelectedProfile?.Name}“. Mit „Profil übernehmen“ werden Name und Adresse in die Felder übernommen.";
+        }
         catch (Exception) { Status = "Geräteprofile konnten nicht geladen werden. Datei oder Zugriff prüfen."; }
         finally { SetProfileBusy(false); }
     }
@@ -583,6 +592,9 @@ public sealed class NetworkViewModel : INotifyPropertyChanged
             }
 
             ReplaceProfiles(profiles);
+
+            // Das gerade gespeicherte Profil bleibt ausgewählt, damit „Profil übernehmen“ sofort nutzbar ist.
+            SelectedProfile = _profiles.FirstOrDefault(p => p.Id == profile.Id) ?? SelectedProfile;
 
             if (!RememberPassword || _profileCredentials is null)
             {

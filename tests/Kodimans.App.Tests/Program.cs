@@ -804,6 +804,8 @@ tests.Add(("Geräteprofile speichern, laden und entfernen nur explizit", async (
     Check(restarted.Profiles.Count == 0 && !restarted.DiscoverCommand.CanExecute(null), "Profil oder Verbindung automatisch geladen");
     restarted.LoadProfilesCommand.Execute(null); await Until(() => restarted.CanEdit);
     Check(restarted.Profiles.Count == 1 && restarted.Address == "", "Laden verband oder übernahm automatisch");
+    Check(restarted.SelectedProfile?.Id == restarted.Profiles[0].Id && restarted.UseProfileCommand.CanExecute(null),
+        "Nach dem Laden ist kein Profil ausgewählt - „Profil übernehmen“ bliebe gesperrt");
     restarted.SelectedProfile = restarted.Profiles[0];
     restarted.UseProfileCommand.Execute(null);
     Check(restarted.Address == "http://localhost:8080/jsonrpc" && !restarted.DiscoverCommand.CanExecute(null), "Profilwahl führte zur Verbindung");

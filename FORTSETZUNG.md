@@ -1,5 +1,15 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (zwölfter Teil): 0.3.4 – „Profil laden" wirkt jetzt
+
+- **Rückmeldung des Nutzers:** „Profil laden geht nicht" (aus der installierten 0.3.3).
+- **Nachgestellt und Ursache gemessen:** „Profile laden" meldet „Geräteprofile geladen: 1.", die Liste enthält den Eintrag, aber `ReplaceProfiles` setzte `SelectedProfile = null`. Dadurch war „Profil übernehmen" **`enabled=False`** (per UI Automation belegt) — für den Benutzer sah es aus, als würde Laden nichts bewirken.
+- **Behoben in 0.3.4:** `ReplaceProfiles` wählt das erste Profil aus; nach „Profil speichern" bleibt das gespeicherte Profil ausgewählt; der Status nennt Anzahl, Auswahl und nächsten Schritt bzw. erklärt bei leerer Ablage, wie ein Profil entsteht. Auswahl bleibt ausdrücklich **keine** Verbindung: Adressfelder bleiben leer, nichts wird automatisch übernommen.
+- **Belegt (Release-Build, echte Anwendung):** Nach „Profile laden" ist „Profil übernehmen" `enabled=True` → „Geräteprofil gewählt; gespeicherte Anmeldung übernommen …" → „JSON-RPC-Antwort entspricht Ping." → Live „Hoch" → „Aktion bestätigt." (ohne Sitzung).
+- **Test:** Der bestehende App-Diensttest prüft jetzt zusätzlich, dass nach dem Laden ein Profil ausgewählt und `UseProfileCommand` ausführbar ist und die Adresse weiterhin leer bleibt. Release-Build 0 Fehler, App-Diensttests bestanden.
+- **Version 0.3.4:** `Directory.Build.props` (0.3.4 / 0.3.4.0), CHANGELOG, `docs/releases/0.3.4.md`, README.
+- **Offen:** Installation der 0.3.4 (MSI mit Erhöhung starten); Kodi-Passwort wechseln; Fire-TV-Abnahme (M9/M10-7/M11-10).
+
 ## Stand 08.12.2026 (elfter Teil): 0.3.3 installiert und vom Nutzer abgenommen
 
 - **Rückmeldung des Nutzers:** „Jetzt funktioniert es auch der Start und die Verbindung." Damit sind Start, Verbindungstest und – nach dem Live-Nachweis im zehnten Teil – auch die Live-Steuerung und die gespeicherte Profil-Anmeldung in der **installierten** Fassung bestätigt.
