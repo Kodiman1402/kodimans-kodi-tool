@@ -1,5 +1,16 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (elfter Teil): 0.3.3 installiert und vom Nutzer abgenommen
+
+- **Rückmeldung des Nutzers:** „Jetzt funktioniert es auch der Start und die Verbindung." Damit sind Start, Verbindungstest und – nach dem Live-Nachweis im zehnten Teil – auch die Live-Steuerung und die gespeicherte Profil-Anmeldung in der **installierten** Fassung bestätigt.
+- **Installationsnachweis (nachgeprüft, nicht angenommen):**
+  - `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe`: `FileVersion 0.3.3.0`.
+  - Deinstallationsliste: **nur** „Kodimans Kodi Tool 0.3.3" (`InstallDate 20261208`) neben den anderen Kodimans-Werkzeugen — keine 0.3.2 mehr.
+  - `Kodimans.App.dll` (Zeitstempel 08.12.2026 11:19:34) enthält die neuen Texte „Passwort im Profil speichern", „Passwortfeld ist leer" und „Live-Steuerung gesperrt" — das Paket trägt den Fix also wirklich.
+  - `ProductVersion` lautet `0.3.3+dd5a0c0…`: Das Paket wurde **vor** dem Commit gebaut, daher stammt der eingebettete Revisionsstempel noch vom vorherigen Commit. Der Inhalt entspricht dem gepushten Stand `b811159` (durch die Textsuche oben belegt).
+  - Ablage unter `%LOCALAPPDATA%\Kodimans Kodi Tool`: `devices.json` (0,2 KB) und `credentials\cred-4c9f4f67….cred` — die Geräteliste bleibt ohne Zugangsdaten, die Anmeldung liegt ausschließlich im DPAPI-Blob des angemeldeten Benutzers.
+- **Offen:** Kodi-Passwort wechseln (es war im Gesprächsverlauf sichtbar; in keiner Repository-Datei enthalten); Live-Abnahme auf dem Fire-TV (M9/M10-7/M11-10) mangels Gerät weiterhin nicht möglich.
+
 ## Stand 08.12.2026 (zehnter Teil): 0.3.3 — Passwort im Profil, Live-Steuerung ohne Sitzung
 
 - **Anlass:** „Es geht immer noch nicht. Alles überprüfen! Das Passwort soll mit im Profil gespeichert werden können! Fixen dann pushen."
