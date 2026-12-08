@@ -1039,3 +1039,22 @@ Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn St
 **Lehre.** Ein `StreamReader.ReadLine` auf dem JSON-RPC-Socket wirft nach dem Empfangs-Zeitlimit und liefert dann „keine Antwort“, obwohl das Gerät antwortet — die `DataAvailable`-Schleife mit Ruhe-Erkennung (wie in `kodi-rpc.ps1`) ist die verlässliche Variante. Und: „Aktion bestätigt.“ der App ist nur dann ein Wirkungsnachweis, wenn der Gerätezustand separat gelesen wird.
 
 
+**Nachtrag 08.12.2026 (sechzehnter Teil): Doku-Konsistenz – zwei Dateien widersprachen dem Stand.**
+
+**Anlass.** Nach der Bestandsaufnahme der offenen Punkte fielen zwei Doku-Stellen auf, die den erreichten Stand falsch darstellten, obwohl Code und Release-Notes korrekt waren:
+
+1. `ROADMAP.md` endete mit der Ergänzung zu **Version 0.3.0**; die Versionen 0.3.1 bis 0.3.6 mit ihren Fehlerbehebungen fehlten. Wer nur die Roadmap las, arbeitete auf einem Stand von fünf Releases zuvor.
+2. `docs/reports/TEST-REPORT.md` beginnt mit dem Messstand vom 05.12.2026 („keine Kodi-Version getestet … Release-Bewertung: blockiert“) und enthält im Abschnitt „M6 Abnahme-Vorbereitung (07.12.2026)“ den Zwischenstand „abgenommen ist M6 noch nicht“. Beides war zum Zeitpunkt der Niederschrift wahr, ohne Standhinweis aber irreführend — zumal M4/M5/M6/M7/M8-ABNAHME den Bericht ausdrücklich als Nachweisquelle zitieren.
+
+**Änderung (nur Dokumente, kein Code).**
+
+- `ROADMAP.md`: neuer Standhinweis am Anfang („Aktueller Stand (08.12.2026): Version 0.3.6“, Verweis auf die letzte Ergänzung als maßgeblich, Benennung der verbliebenen offenen Punkte). Sechs neue Ergänzungen zu 0.3.1 (Ursache statt Sammelmeldung, Installer-Reparatur), 0.3.2 (Live-Steuerung sendet die Anmeldung mit), 0.3.3 (Passwort bleibt erhalten, Live-Steuerung ohne Sitzung), 0.3.4 („Profil laden“ wählt aus), 0.3.5 (Profilname statt Datensatz), 0.3.6 (Lautstärkeabfrage über `Application.GetProperties`, Wiedergabe gegen laufenden Player, Passwortrotation, Grenze Port 9090) sowie ein Absatz „Offene Punkte nach 0.3.6“.
+- `docs/reports/TEST-REPORT.md`: Standhinweis im Kopf (der Bericht wird fortgeschrieben, die Zeilen darunter sind der Erststand vom 05.12.2026, aktueller Messstand 0.3.6); der M6-Zwischenstand ist als **überholt** markiert (M6 wurde am 07.12.2026 abgenommen); neuer Abschnitt „Messstand 08.12.2026 (zehnter Teil) – Versionen 0.3.3 bis 0.3.6“ mit Tabelle (Befund/Änderung/Nachweis je Version), Wiedergabe- und Rotationsnachtrag, Messstand und einer Liste der nicht geprüften Punkte inklusive des Hinweises, dass die Prüfwerkzeuge unter `artifacts/live-check/` **nicht versioniert** sind.
+
+**Bewusst nicht geändert.** Die historischen Abschnitte der Roadmap bleiben im Wortlaut stehen (sie sind datiert und als Zwischenstand erkennbar); die Abnahme-Dokumente M4–M8 wurden nicht angefasst, weil ihre Zitate auf den Testbericht weiterhin zutreffen und die neuen Abschnitte die Kette nur ergänzen. Keine Version erhöht: kein Produktcode betroffen.
+
+**Messstand nach der Änderung.** Release-Build `KodimansAllInOne.slnx` 0 Warnungen/0 Fehler; `dotnet test` 303 bestanden (273 Unit, 29 Sicherheit, 1 UI) — unverändert, da nur Markdown geändert wurde.
+
+**Lehre.** Ein Projekt, das jede Änderung gewissenhaft in Release-Notes protokolliert, braucht trotzdem eine Datei, die den **aktuellen** Stand an einer Stelle führt; sonst entsteht ein Widerspruch zwischen dem, was dokumentiert ist, und dem, was der Leser zuerst sieht.
+
+

@@ -1,5 +1,12 @@
 # Testbericht – Entwicklungsstand
 
+> **Standhinweis (08.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
+> Ergänzung ist „Messstand 08.12.2026 (zehnter Teil) – Versionen 0.3.3 bis 0.3.6“. Die Zeilen
+> direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
+> wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.3.6**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.3.6.md`).
+
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
 - Solution-Release-Build seriell: bestanden, 0 Warnungen, 0 Fehler.
@@ -306,7 +313,7 @@ Nicht geprüft: fehlender Speicherplatz (nicht simuliert), ein reales ZIP64-Arch
 
 ## M6 Abnahme-Vorbereitung (07.12.2026)
 
-Die Abnahme von M6 wurde auf Basis der vorhandenen Nachweise vorbereitet; **abgenommen ist M6 noch nicht** (die förmliche Nutzerbestätigung steht aus). Neue Checkliste `docs/meilensteine/M6-ABNAHME.md` führt je Kriterium M6-1 … M6-8 den konkreten Nachweis (Testname in `tests/Kodimans.Backup.Tests` bzw. Live-Lauf `--live-backup`) auf, im selben Format wie `M4-ABNAHME.md`/`M5-ABNAHME.md`. `docs/meilensteine/README.md` und `M6-Backup-Recovery.md` verweisen auf die Checkliste.
+Die Abnahme von M6 wurde auf Basis der vorhandenen Nachweise vorbereitet; **zum Zeitpunkt dieses Abschnitts war M6 noch nicht abgenommen** (die förmliche Nutzerbestätigung stand aus). **Überholt:** M6 wurde am 07.12.2026 durch `Kodiman_Himself` abgenommen, Status in `docs/meilensteine/M6-ABNAHME.md`. Neue Checkliste `docs/meilensteine/M6-ABNAHME.md` führt je Kriterium M6-1 … M6-8 den konkreten Nachweis (Testname in `tests/Kodimans.Backup.Tests` bzw. Live-Lauf `--live-backup`) auf, im selben Format wie `M4-ABNAHME.md`/`M5-ABNAHME.md`. `docs/meilensteine/README.md` und `M6-Backup-Recovery.md` verweisen auf die Checkliste.
 
 Messstand am 07.12.2026 erneut ausgeführt: Release-Build 0 Warnungen/0 Fehler; `dotnet test` 273 Unit-Tests + 1 UI-Starttest, 0 Fehler; `scripts/test.ps1` → `EXIT=0`, **271 `PASS`/0 `FAIL`** (davon `Kodimans.Backup.Tests` 27 `PASS`); `dotnet format --verify-no-changes` ohne Befund. Live-Nachweis `--live-backup` unverändert: 13 Dateien/2 818 325 Bytes, `EXIT=0`.
 
@@ -558,4 +565,23 @@ Erhoben mit sichtbarer Ausgabe:
 **Paket 0.3.2:** MSI `artifacts/installer/Kodimans.Kodi.Tool-0.3.2-x64.msi` (49,19 MB), `msiexec /i … /qn /norestart /l*v` **Exit 0** (`install-0.3.2.log`), 0.3.1 per `MajorUpgrade` entfernt, nur „Kodimans Kodi Tool 0.3.2“ (`{17F997E9-6C54-4946-9626-4B3FAEC18DDF}`), **258** Dateien, `FileVersion 0.3.2.0`, `ProductVersion 0.3.2+f7052f9`; die installierte `Kodimans.App.dll` enthält `Benutzername fehlt` (UTF-16) und `Klick erneut mitgesendet` (UTF-8/BAML), die alte Formulierung fehlt.
 
 **Nicht geprüft:** Bedienung des Live-Blocks im installierten Fenster mit echten Zugangsdaten (interaktive Passworteingabe, bleibt Nutzerabnahme); Fire-TV-Hardware (M9, M10-7, M11-10).
+
+## Messstand 08.12.2026 (zehnter Teil) – Versionen 0.3.3 bis 0.3.6
+
+Vier Fehlerbehebungen aus dem Betrieb, jeweils in der installierten Vorversion nachgestellt (UI Automation, Kodi 21.3 unter `http://192.0.2.121:8080`):
+
+| Version | Befund | Änderung | Nachweis |
+| --- | --- | --- | --- |
+| 0.3.3 | Passwortfeld wurde nach jeder Aktion geleert, danach `401`; die Live-Steuerung war an eine WebSocket-Sitzung gebunden, obwohl jeder Befehl eine eigene HTTP-Anfrage ist | Kästchen „Passwort im Profil speichern (verschlüsselt, nur dieser Windows-Benutzer)“ mit DPAPI-Ablage; Live-Steuerung an den geprüften HTTP-Endpunkt gebunden; eigener Text, wenn das Passwortfeld leer ist | Live: Live-Knopf **ohne** Sitzung meldet „Aktion bestätigt.“ |
+| 0.3.4 | „Profil laden“ meldete „Geräteprofile geladen: 1.“, wählte aber nichts aus — „Profil übernehmen“ blieb gesperrt (`enabled=False`) | `ReplaceProfiles` wählt das erste Profil aus; nach „Profil speichern“ bleibt das gespeicherte Profil gewählt | Live: „Profil übernehmen“ `enabled=True`; App-Diensttest hält die Auswahl fest |
+| 0.3.5 | Der Listeneintrag trug den technischen Datensatz `KodiDeviceProfile { Id = … }` als zugänglichen Namen (WPF bildet ihn aus `ToString()`) | `KodiDeviceProfile.ToString()` liefert nur den Profilnamen | Live: `Auswahl nach Laden: 1 -> Kodi (kodi-beispiel.invalid)`; `Kodimans.DeviceProfiles.Tests` 5/5 |
+| 0.3.6 | „Lautstärke abfragen“ fragte `Application.GetVolume` ab; die Methode gibt es in Kodi 21 nicht mehr (Antwort `-32601`) | Abfrage über `Application.GetProperties` mit dem Feld `volume` (ganze Zahl 0–100); angezeigt wird weiterhin nur „Antwort erhalten.“ | Live: alle 15 Befehle in einem Lauf; Setzen gegengeprüft (`{"volume":40}`), Ausgangswert 99 wiederhergestellt |
+
+**Wiedergabe/Pause gegen einen wirklich laufenden Player (Nachtrag zu 0.3.6):** `Player.Open` startete eine Datei der Videoquelle (Lautstärke vorher auf 20 gesenkt). Der Gerätezustand wurde unabhängig vom angezeigten Text über `Player.GetProperties` gelesen → `speed`: Ausgangslage `1`, nach dem ersten Klick „Wiedergabe oder Pause“ `0` (Pause), nach dem zweiten `1` (läuft weiter), nach „Wiedergabe stoppen“ kein aktiver Player. Die App meldete jedes Mal „Aktion bestätigt.“; ohne laufenden Player bleibt es beim festen Text „Kein aktiver Player.“ (kein Fehler). Lautstärke danach wieder 99.
+
+**Zugangsdaten rotiert (Nachtrag zu 0.3.6):** `services.webserverpassword` wurde über `Settings.SetSettingValue` ersetzt (`result=True`); anonym weiterhin `HTTP 401`, mit dem neuen Passwort `HTTP 200`, ein Kodi-Neustart war nicht nötig. Die Anwendung speicherte das neue Passwort erneut im DPAPI-Speicher; nach einem Neustart der Anwendung war der Verbindungstest grün („JSON-RPC-Antwort entspricht Ping.“), „Lautstärke abfragen“ meldete „Antwort erhalten.“, die Profilliste enthielt genau ein Profil. Gegenprobe: Weder die Dateien unter `%LOCALAPPDATA%\Kodimans Kodi Tool` (`devices.json`, `settings.json`, `cred-….cred`, `diagnostics.log`) noch eine versionierte Datei enthalten das Passwort im Klartext.
+
+**Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 Tests (273 Unit, 29 Sicherheit, 1 UI) bestanden; `dotnet format --verify-no-changes` ohne Befund; MSI 0.3.5 mit Erhöhung installiert (`FileVersion 0.3.5.0`). Details je Version: `docs/releases/0.3.3.md` bis `docs/releases/0.3.6.md`.
+
+**Nicht geprüft:** Fire-TV-Hardware (M9, M10-7, M11-10; `adb devices` meldet kein Gerät), akustischer Screenreader-Hörtest (kein Screenreader installiert), Live-Nachweis unter Linux/macOS (ausgeschlossen), Codesignatur und Auto-Update (entschieden: nicht vorhanden). Die Prüfwerkzeuge dieses Abschnitts liegen unter `artifacts/live-check/` und sind **nicht versioniert** — die Nachweise sind damit nur über dieses Protokoll reproduzierbar.
 
