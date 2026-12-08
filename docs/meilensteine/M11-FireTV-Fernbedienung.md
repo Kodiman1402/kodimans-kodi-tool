@@ -1,9 +1,10 @@
 # M11 – Fire-TV-Fernbedienung über ADB
 
-Stand 08.12.2026. **Kriterien zuerst festgelegt, Umsetzung folgt.** Vorgesehen sind
-`src/Kodimans.Core/FireTv/` (`AdbKey`, `AdbCommands.KeyEvent`/`TextInput`,
-`AdbSession.SendKeyAsync`/`SendTextAsync`) und `src/Kodimans.App/FireTvViewModel.cs` mit dem
-XAML-Abschnitt „Fernbedienung“. Nicht Teil: Vega OS (kein ADB).
+Stand 08.12.2026. **Umgesetzt** (M11-1 … M11-9 erfüllt); offen ist ausschließlich der Live-Nachweis
+gegen echte Hardware (M11-10). Gebaut in `src/Kodimans.Core/FireTv/` (`AdbKey`, `AdbKeys.ToKeyCode`,
+`AdbCommands.KeyEvent`/`TextInput`, `AdbSession.SendKeyAsync`/`SendTextAsync`, `AdbRemoteResult`) und
+`src/Kodimans.App/FireTvViewModel.cs`/`FireTvRemoteKey.cs` mit dem XAML-Abschnitt „Fernbedienung“.
+Nicht Teil: Vega OS (kein ADB).
 
 ## Ausgangslage
 
