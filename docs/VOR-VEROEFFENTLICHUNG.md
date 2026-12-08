@@ -16,7 +16,7 @@ pwsh -File scripts/check-publication.ps1 -IncludeHistory
 - **Exitcode 2** = kein Git-Repository gefunden.
 - `-WarnOnly` liefert nur einen Bericht mit Exitcode 0 (für Zwischenstände).
 
-## Stand 08.12.2026: 81 Vorkommen in 15 Dateien
+## Stand 08.12.2026: 80 Vorkommen in 15 Dateien
 
 | Datei | Vorkommen | Datei | Vorkommen |
 | --- | --- | --- | --- |
