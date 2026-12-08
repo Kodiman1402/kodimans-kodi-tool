@@ -1,5 +1,5 @@
 # Rotiert das Passwort des Kodi-HTTP-Webservers (Port 8080) über JSON-RPC.
-# Aufruf: rotate-webserver-password.ps1 -HostName <Adresse> [-NewPassword <Text>] [-NoClipboard]
+# Aufruf: rotate-webserver-password.ps1 -HostName <Adresse> [-NewPassword <Text>] [-Prefix <Text>] [-NoClipboard]
 # Ohne -NewPassword wird ein zufälliges Passwort aus Buchstaben und Ziffern erzeugt (24 Zeichen),
 # damit es sich ohne Sonderzeichen im Passwortfeld der Anwendung tippen lässt.
 #
