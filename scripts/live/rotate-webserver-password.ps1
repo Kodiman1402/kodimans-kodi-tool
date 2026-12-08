@@ -13,6 +13,8 @@ param(
     [int]$RpcPort = 9090,
     [int]$HttpPort = 8080,
     [string]$UserName = 'kodi',
+    # Nur für die Tippbarkeit im Passwortfeld; der Zufallsanteil bleibt 20 Zeichen lang.
+    [string]$Prefix = 'Kodi',
     [switch]$NoClipboard
 )
 
@@ -80,7 +82,7 @@ if (-not $NewPassword) {
     $bytes = New-Object byte[] 24
     [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
     $alnum = ([Convert]::ToBase64String($bytes) -replace '[^A-Za-z0-9]', '')
-    $NewPassword = 'Kodi' + $alnum.Substring(0, 20)
+    $NewPassword = $Prefix + $alnum.Substring(0, 20)
     $generated = $true
 }
 
