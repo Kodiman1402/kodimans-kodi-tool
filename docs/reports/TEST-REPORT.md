@@ -517,3 +517,23 @@ Erhoben mit sichtbarer Ausgabe:
 
 **Nicht geprüft:** ein erfolgreicher Verbindungstest gegen das MacBook selbst — dafür wäre das Kodi-Passwort nötig. Belegt sind nur Erreichbarkeit (8080/9090 offen) und die 401-Antwort ohne Anmeldung.
 
+
+## Messstand 08.12.2026 (achter Teil): Version 0.3.1 gebaut und installiert
+
+**Anlass:** Der Meldungs-Fix aus dem siebten Teil (fehlendes Anmeldekästchen als 401-Ursache) sollte installierbar werden.
+
+| Schritt | Mittel | Ergebnis |
+|---|---|---|
+| Version | `Directory.Build.props` | **0.3.1** (`AssemblyVersion`/`FileVersion` 0.3.1.0), Release-Notes `docs/releases/0.3.1.md` |
+| MSI bauen | `scripts/build-installer.ps1` | **Exit 0** → `artifacts/installer/Kodimans.Kodi.Tool-0.3.1-x64.msi` |
+| Paketprüfung | `wix msi validate … --acceptEula wix7` | Exit 0, nur `ICE61` (`AllowSameVersionUpgrades`, bekannter Hinweis) |
+| Installation | `msiexec /i …0.3.1-x64.msi /qn /norestart /l*v` (UAC) | **Exit 0**; Protokoll `artifacts/installer/install-0.3.1.log` |
+| Upgrade | Registry `…\Uninstall\*` | **nur** „Kodimans Kodi Tool 0.3.1" (`{9F7B86E8-7800-499D-A302-F1D6F60C0B1F}`); 0.3.0 entfernt |
+| Dateien | `C:\Program Files\Kodimans Kodi Tool` | `Kodimans.App.exe` mit `FileVersion 0.3.1.0`, `ProductVersion 0.3.1+589e70d`; **258** Dateien |
+| Startmenü | `C:\ProgramData\…\Start Menu\Programs\Kodimans Kodi Tool\Kodimans Kodi Tool.lnk` | vorhanden |
+| Fix im Paket | `Kodimans.App.dll` (UTF-16-Textsuche) | enthält `ist nicht angehakt` und `das Passwortfeld leert sich nach jeder Aktion` |
+| Fenster | UI Automation | „Kodimans Kodi Tool – Development", Anzeige „DEVELOPMENT · 0.3.1" und „Version 0.3.1" |
+| Verbindung (Nutzer-Screenshot) | Formular mit Haken, Benutzer `kodi`, Passwort | „JSON-RPC-Antwort entspricht Ping. Identität und Echtheit des Geräts sind nicht nachgewiesen." |
+
+**Nicht geprüft:** Folgeaktionen (Wiedergabe abfragen, Navigationsfähigkeiten, Befehle) gegen das MacBook — dafür müsste das Kodi-Passwort bei jeder Aktion erneut eingegeben werden; ein automatisierter Nachweis ist ohne dieses Geheimnis nicht möglich. Fire-TV-Hardware (M9, M10-7, M11-10) weiterhin offen.
+

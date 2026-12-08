@@ -1,5 +1,20 @@
 # Fortsetzung
 
+## Stand 08.12.2026 (achter Teil): Version 0.3.1 gebaut und installiert
+
+- **Anlass:** Auf die Rückmeldung „Geht nicht! Installiere neue Version" wurde der Meldungs-Fix aus dem siebten Teil in eine eigene Version gebracht, damit er installierbar ist.
+- **Version 0.3.1:** `Directory.Build.props` auf **0.3.1** (`AssemblyVersion`/`FileVersion` 0.3.1.0); Release-Notes `docs/releases/0.3.1.md`; README-Status und Auslieferungsentscheidung auf 0.3.1.
+- **MSI gebaut:** `scripts/build-installer.ps1` **Exit 0** → `artifacts/installer/Kodimans.Kodi.Tool-0.3.1-x64.msi`; `wix msi validate` Exit 0 mit ausschließlich dem bekannten `ICE61`-Hinweis (`AllowSameVersionUpgrades`, Maximum-Version = aktuelle Version).
+- **Installiert:** `msiexec /i …0.3.1-x64.msi /qn /norestart /l*v` mit UAC-Erhöhung → **Exit 0**. Protokoll: `artifacts/installer/install-0.3.1.log`.
+- **Belege nach der Installation:**
+  - Deinstallationsverzeichnis: **nur** „Kodimans Kodi Tool 0.3.1" (`{9F7B86E8-7800-499D-A302-F1D6F60C0B1F}`) — 0.3.0 wurde per `MajorUpgrade` entfernt.
+  - `Kodimans.App.exe`: `FileVersion 0.3.1.0`, `ProductVersion 0.3.1+589e70d`.
+  - Programmordner `C:\Program Files\Kodimans Kodi Tool`: **258** Dateien; Startmenü-Verknüpfung `…\Kodimans Kodi Tool\Kodimans Kodi Tool.lnk` vorhanden.
+  - `Kodimans.App.dll` enthält die neuen Meldungstexte (`ist nicht angehakt`, `das Passwortfeld leert sich nach jeder Aktion`) — der Fix ist also im Paket.
+  - Fensterprüfung (UI Automation): „Kodimans Kodi Tool – Development", Anzeige „DEVELOPMENT · 0.3.1" und „Version 0.3.1".
+- **Verbindungsbefund aus dem Fenster (Nutzer-Screenshot):** Mit angehaktes Kästchen „HTTP-Basic-Anmeldung verwenden", Benutzer `kodi` und Passwort meldet die App „JSON-RPC-Antwort entspricht Ping. Identität und Echtheit des Geräts sind nicht nachgewiesen." — die Kodi-Verbindung zum MacBook funktioniert damit; der 401-Fall von vorher war die fehlende Anmeldung.
+- **Offen:** Für weitere Aktionen (Wiedergabe abfragen, Navigationsfähigkeiten, Befehle) muss das Passwort jeweils neu eingegeben werden; ein Live-Nachweis dieser Folgeaktionen gegen das MacBook steht aus (dafür ist das Kodi-Passwort nötig). Fire-TV-Hardware-Nachweise (M9, M10-7, M11-10) bleiben offen.
+
 ## Stand 08.12.2026 (siebter Teil): Kodi-Verbindung zum MacBook – 401 durch nicht angehaktes Anmeldekästchen
 
 - **Befund (Nutzermeldung „Verbindung zum MacBook (Kodi) geht nicht"):** Der Mac ist erreichbar; Port **8080** und **9090** sind offen (Port 80 geschlossen). Ein HTTP-POST mit `JSONRPC.Ping` an `http://192.0.2.121:8080/jsonrpc` antwortet **ohne** Anmeldung mit **401 Unauthorized**, derselbe Ping über einen rohen TCP-Socket an Port **9090** liefert `{"id":1,"jsonrpc":"2.0","result":"pong"}`. Port 8080 verlangt also Zugangsdaten, Port 9090 nicht (deckt sich mit dem Befund aus `--live-auth`).
