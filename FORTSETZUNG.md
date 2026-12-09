@@ -42,8 +42,10 @@
   „Nicht umgesetzt“, nächster Schritt), `docs/meilensteine/README.md`, `scripts/live/README.md`.
 - **Bewusst nicht gemacht:** kein VDA, kein VPKG, keine Geräteprotokolle, keine Kodi-Aktionen; keine
   Live-Behauptung ohne Gerät; keine Installation auf einem echten Windows 10/8.1 geprüft.
-- **Nächster Schritt:** GitHub-Release `v0.3.8` veröffentlichen und im Release `v0.3.7` einen Hinweis auf
-  die nicht installierbare MSI anbringen; unabhängig davon bleiben M9/M10/M11 ohne Live-Nachweis gegen
+- **Veröffentlicht am 09.12.2026:** Pre-Release `v0.3.8` mit MSI, portablem ZIP, `SHA256SUMS.txt` und
+  den Notizen aus `docs/releases/0.3.8.md`; das Release `v0.3.7` trägt jetzt einen Warnhinweis auf die
+  nicht installierbare MSI.
+- **Weiter offen:** unabhängig davon bleiben M9/M10/M11 ohne Live-Nachweis gegen
   Fire-TV-Hardware, M12-8 ohne Vega-Gerät und SDK-Host, der Screenreader-Hörtest ohne Screenreader und
   E3 offen.
 

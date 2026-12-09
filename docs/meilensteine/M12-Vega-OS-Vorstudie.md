@@ -217,8 +217,8 @@ Protokollesen, Kodi-Aktionen, Netzwerksuche. Der Umfang bleibt E1(a).
    `Kodimans.LiveRegion.Tests` und `Kodimans.App.Tests` nachgezogen.
 2. **Version und Release (erledigt 09.12.2026):** 0.3.7 samt CHANGELOG-Eintrag, Release-Notiz
    (`docs/releases/0.3.7.md`) und MSI; diese MSI war **nicht installierbar**, 0.3.8 behebt das
-   (`docs/releases/0.3.8.md`) und wurde installiert und abgenommen. Offen ist die Veröffentlichung
-   des 0.3.8-Pakets.
+   (`docs/releases/0.3.8.md`) und wurde installiert und abgenommen. Veröffentlicht als Pre-Release
+   `v0.3.8` am 09.12.2026.
 3. **E3** bleibt zu entscheiden, falls Kodi auf Vega OS je ein Thema wird; ohne Kodi-VPKG gibt es
    dafür keinen Ansatzpunkt.
 4. Ein Live-Nachweis braucht Vega-Hardware **und** einen macOS-/Ubuntu-Host mit Vega SDK; beides ist
