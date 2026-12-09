@@ -36,6 +36,12 @@
   (2) `ROADMAP.md` behauptete noch, die Live-Prüfwerkzeuge unter `artifacts/live-check/` seien nicht
   versioniert — sie liegen seit dem 09.12.2026 versioniert unter `scripts/live/` (`uia-check.ps1`,
   `kodi-rpc.ps1`, `rotate-webserver-password.ps1`).
+- **Release-Workflow nachgezogen:** `.github/workflows/release.yml` erzeugte die Prüfsummendatei noch mit
+  dem alten Inline-Snippet (kulturabhängige Reihenfolge, `Set-Content -Encoding ascii`) und hätte damit
+  beim nächsten Tag eine **andere** Datei erzeugt als das geprüfte Skript. Der Schritt ruft jetzt
+  `pwsh -NoProfile -File scripts/build-release.ps1 -SkipBuild`. Lokal belegt: Exit **0**, Datei danach
+  **bytegleich**; YAML per Parser geprüft. **Nicht belegt:** ein echter Tag-Lauf (kommt erst beim
+  nächsten Release).
 - **Messstand:** unverändert, weil kein Code angefasst wurde — `scripts/test.ps1` Exit **0** mit
   332 `PASS`/0 `FAIL`/1 `SKIP`, CI auf `alpha` grün.
 - **Unverändert offen:** Live-Nachweis gegen Fire-TV-Hardware (M9, M10-7, M11-10), Live-Nachweis gegen

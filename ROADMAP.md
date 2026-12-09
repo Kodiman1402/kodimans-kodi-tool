@@ -2,7 +2,7 @@
 
 M0 Bestandsaufnahme und Grundlage; M1 Application Foundation; M2 Local Explorer; M3 Netzwerk; M4 Diagnose; M5 Add-ons; M6 Backup & Recovery; M7 Live Control; M8 Release. Die Abnahmekriterien für M4–M8 sind seit dem 07.12.2026 im Repository festgelegt (`docs/meilensteine/README.md` und je eine Datei pro Meilenstein); sie sind aus ROADMAP, ARCHITECTURE, SECURITY und dem vorhandenen Code abgeleitet, nicht wörtlich aus dem Master-Prompt — bei Abweichung gilt der Master-Prompt. Kein Meilenstein gilt allein durch ein Gerüst als abgeschlossen.
 
-**Aktueller Stand (09.12.2026): Version 0.3.8.** Maßgeblich ist immer die **letzte** Ergänzung dieser Datei; die älteren Abschnitte sind chronologische Zwischenstände und teils überholt (etwa „M6 und M7 fehlen“ im Absatz darunter). M1–M8 wurden am 07.12.2026 durch `Kodiman_Himself` abgenommen; M9, M10 und M11 sind umgesetzt, aber ohne Live-Nachweis gegen echte Hardware. Offen bleiben: Fire-TV-Hardware (M9, M10-7, M11-10), der akustische Screenreader-Hörtest und — als Produktentscheidung — die Verschlüsselung der Backup-Archive.
+**Aktueller Stand (09.12.2026): Version 0.3.8.** Maßgeblich ist immer die **letzte** Ergänzung dieser Datei; die älteren Abschnitte sind chronologische Zwischenstände und teils überholt (etwa „M6 und M7 fehlen“ im Absatz darunter). M1–M8 wurden am 07.12.2026 durch `Kodiman_Himself` abgenommen; M9, M10 und M11 sind umgesetzt, aber ohne Live-Nachweis gegen echte Hardware. Offen bleiben nur noch: Fire-TV-Hardware (M9, M10-7, M11-10), Vega-Hardware samt SDK-Host (M12-8) und die Entscheidung E3 (eigener Kodi-VPKG-Port). Screenreader-Hörtest und Backup-Verschlüsselung sind am 09.12.2026 als **Anforderungen entfallen** (Produktentscheidung, kein Nachweis) — siehe letzte Ergänzung.
 
 
 

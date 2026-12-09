@@ -37,14 +37,7 @@ jobs:
         run: pwsh -NoProfile -File scripts/build-installer.ps1
 
       - name: Pruefsummen erzeugen
-        shell: pwsh
-        run: |
-          $files = Get-ChildItem 'artifacts/installer/*.msi', 'artifacts/installer/*-portable.zip'
-          $lines = foreach ($file in $files) {
-            '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash, $file.Name
-          }
-          $lines | Set-Content -Encoding ascii 'artifacts/installer/SHA256SUMS.txt'
-          Get-Content 'artifacts/installer/SHA256SUMS.txt'
+        run: pwsh -NoProfile -File scripts/build-release.ps1 -SkipBuild
 
       - name: Release veroeffentlichen
         shell: pwsh
