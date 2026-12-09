@@ -66,3 +66,25 @@ Gleitchreibung mit Live-Region: Das UIA-Ereignis `LiveRegionChanged` und der Tex
 - **Nur Windows 11 x64:** Linux/macOS sind ausgeschlossen und werden nicht als unterstützt dargestellt (Abschnitt 1 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 1).
 - **Screenreader-Hörtest offen:** Der technische Live-Region-Nachweis ist erbracht; die akustische Ansage durch eine reale Sprachausgabe ist nicht geprüft (Abschnitt 3 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3).
 
+
+## Branches: `master` ist der Auslieferungsstand, `alpha` die Werkbank
+
+- **`master`** enthält genau den Stand, der veröffentlicht ist (derzeit **0.3.8**, Pre-Release
+  `v0.3.8`). Auslieferungspakete und Tags (`v0.3.8`) hängen an diesem Stand; auf `master` landet nur,
+  was geprüft und abgenommen ist.
+- **`alpha`** ist der Arbeitsbranch für die nächste Version. Hier laufen die Änderungen mehrerer
+  Arbeitspakete zusammen, bevor sie nach `master` übernommen werden. Angelegt am 09.12.2026 aus
+  `master` (`adb44a1`), damals inhaltsgleich.
+- **Ablauf je Release:** Arbeit auf `alpha` — für größere Pakete eigene Themen-Branches, die per
+  Pull-Request nach `alpha` gehen —, Prüflauf `scripts/test.ps1`, dann `alpha` nach `master`
+  übernehmen (Merge oder Fast-Forward), Version in `Directory.Build.props` erhöhen, Pakete bauen, Tag
+  `v0.x.y` setzen und Release veröffentlichen.
+- **Prüflauf:** `.github/workflows/dotnet-desktop.yml` baut `master` **und** `alpha` bei jedem Push und
+  bei Pull-Requests gegen beide Branches. `.github/workflows/release.yml` hängt allein an Tags `v*`;
+  der Auslieferungsweg ist damit unabhängig vom Branch-Modell.
+- **Einordnung:** Ein dauerhafter Integrationsbranch neben dem Auslieferungsstand ist die übliche
+  Variante von Git Flow (dort heißt er `develop`); werkzeugarm ist auch „nur Themen-Branches, direkt
+  auf `master`“. Beides ist vertretbar. Solange das Programm selbst als Alpha läuft, heißt der Zweig
+  hier `alpha`; wird das Projekt stabil, ist `develop` der passendere Name — das wäre eine Umbenennung,
+  keine Historienänderung.
+

@@ -6,14 +6,17 @@
 # Windows-Desktop-Sitzung (WPF, UI Automation) und ist deshalb nicht Teil dieses Workflows.
 #
 # Installer und Release-Pakete baut `.github/workflows/release.yml` bei einem Tag `v*`.
+#
+# Geprüft werden `master` (Auslieferungsstand) und `alpha` (Arbeitsbranch für die nächste
+# Version, siehe Abschnitt „Branches“ in `README.md`).
 
 name: Build
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [ "master", "alpha" ]
   pull_request:
-    branches: [ "master" ]
+    branches: [ "master", "alpha" ]
 
 permissions:
   contents: read

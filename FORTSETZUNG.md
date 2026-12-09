@@ -49,6 +49,13 @@
   Fire-TV-Hardware, M12-8 ohne Vega-Gerät und SDK-Host, der Screenreader-Hörtest ohne Screenreader und
   E3 offen.
 
+- **Branch-Modell (09.12.2026, Wunsch von `Kodiman_Himself`):** `master` bleibt unverändert auf dem
+  veröffentlichten Stand (`adb44a1`, Version 0.3.8, Tag `v0.3.8`). Die weitere Arbeit läuft auf dem
+  neuen Branch **`alpha`**, angelegt aus `master` und zunächst inhaltsgleich; lokal ist `alpha`
+  ausgecheckt und verfolgt `origin/alpha`. Der Build-Workflow prüft jetzt `master` **und** `alpha`,
+  `release.yml` bleibt taggesteuert. Beschreibung des Ablaufs in `README.md`, Abschnitt „Branches“.
+  Offen (nicht eingerichtet, weil eine Entscheidung des Repository-Inhabers): Branch-Schutz für
+  `master`, damit dort nur noch geprüfte Stände landen.
 
 ## Stand 09.12.2026 (sechzehnter Teil): M12 – Oberfläche angebunden, Version 0.3.7 und MSI gebaut
 
