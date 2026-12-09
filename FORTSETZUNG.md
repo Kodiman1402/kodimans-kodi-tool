@@ -1,5 +1,40 @@
 # Fortsetzung
 
+## Stand 09.12.2026 (fünfzehnter Teil): M12 – Entscheidung E1(a) und Kern-Diagnose umgesetzt (ohne Oberfläche)
+
+- **Entscheidung von `Kodiman_Himself`:** **E1 = (a)** – auf Windows nur Diagnose und Abgrenzung;
+  VDA-Verbindung, VPKG-Installation und Protokolle bleiben gesperrt. Damit ist auch E2 praktisch
+  festgelegt (nur eingegebene Adresse, kein Netz-Scan); E3 (Kodi-VPKG) bleibt offen und der
+  Kodi-Teil ungebaut. E4 ist gegenstandslos (kein VDA-Läufer), E5 gilt als „nein“ und ist als
+  Sperre im Code benannt.
+- **Neu in `src/Kodimans.Core/Vega/`:** `VegaTarget` (strenge Prüfung von IPv4/Name und Port
+  1–65535, kein Standardport, feste Fehlerzustände), `TcpVegaProbe` (genau ein Verbindungsversuch,
+  4 s Verbindungs- und 750 ms Lesezeitlimit, **sendet nichts**, liest maximal 24 Byte; Beleg ist
+  ausschließlich das ADB-Kommando `CNXN`), `VegaDiagnosisService`/`VegaDiagnosisText` (je Ergebnis
+  genau ein fester deutscher Satz ohne Adresse und Port) und `VegaCapabilities` (nur `Diagnosis`
+  frei; VDA, VPKG, Protokolle, Kodi gesperrt mit benanntem Grund inklusive Plattformgrenze).
+- **Journal:** fünf neue feste Codes `VegaProbeStarted`, `VegaProbeAnswered`, `VegaProbeCancelled`
+  (Information), `VegaProbeUnanswered` (Warnung), `VegaProbeFailed` (Fehler) in
+  `DiagnosticEventLog` samt Schweregradzuordnung; keine Adressen, Ports oder Protokollinhalte.
+- **Neu angelegt:** `tests/Kodimans.Vega.Tests` (Konsolenharness wie `Kodimans.FireTv.Tests`,
+  12 Prüfungen) und Eintrag in `KodimansAllInOne.sln` sowie `scripts/test.ps1`.
+- **Belegt:** 12/12 Prüfungen grün – 25 ungültige Eingaben mit erwartetem Fehler abgelehnt,
+  ungültige Adresse ohne Verbindungsversuch, `CNXN`-Loopback als ADB-Beleg, fremde Antwort als
+  „möglicherweise Vega OS – nicht bestätigt“, stiller Port als „keine Aussage“, abgelehnter Port
+  benannt, **eine** Verbindung und **null** gesendete Bytes, Abbruch verbindet nicht, Zeitlimits
+  geprüft, Journalcodes mit festen Schweregraden, Meldungen ohne Adresse und Port.
+- **Messstand:** Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` Exit 0 mit **331
+  `PASS`/0 `FAIL`/1 `SKIP`** (vorher 319, +12 Vega); `dotnet test` unverändert 303 (273 Unit + 29
+  Sicherheit + 1 UI), 0 Fehler; `dotnet format whitespace --verify-no-changes` Exit 0.
+- **Bewusst nicht gemacht:** keine Oberfläche (`VegaViewModel`, Seite, Dashboard-Zeile,
+  Live-Region-Feld), keine Werkzeugsuche nach `vega`/`vda`, kein VDA, kein VPKG, keine
+  Protokolle, keine Kodi-Aktionen, **keine Versionserhöhung, kein MSI, keine Abnahme** – der Kern
+  ist für Nutzer noch nicht sichtbar.
+- **Nächster Schritt:** Oberfläche an `VegaDiagnosisService`/`VegaCapabilities` anbinden (Seite
+  „Vega OS (VDA)“, Dashboard-Eintrag, Live-Region-Feld, Zählungen in `Kodimans.LiveRegion.Tests`
+  und `Kodimans.App.Tests` nachziehen) und erst dann Version 0.3.7 mit CHANGELOG und MSI bauen.
+
+
 ## Stand 09.12.2026 (vierzehnter Teil): „Vega Device Manager“ als Vorstudie vorgemerkt – keine Umsetzung
 
 - **Auftrag:** „Ich würde langfristig ein zusätzliches Modul namens Vega Device Manager einplanen“ mit

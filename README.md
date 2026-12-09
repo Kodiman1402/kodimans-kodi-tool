@@ -19,6 +19,8 @@ Das Zielbild umfasst sieben Funktionsbereiche. Diese Übersicht beschreibt den *
 | Live-Steuerung | Wiedergabe und grundlegende Aktionen aus der Oberfläche steuern |
 | Fire TV / ADB | Fire-TV-Geräte mit Fire OS über eine vorhandene `adb.exe` prüfen, Kodi-APK installieren, Kodi-Benutzerdaten sichern und zurückspielen; Geräte mit Vega OS werden abgelehnt |
 
+Vega OS wird nicht unterstützt: Es gibt kein VDA, keine VPKG-Installation, keine Geräteprotokolle und kein Kodi für Vega OS. Seit 09.12.2026 existiert ausschließlich ein **Diagnose-Kern ohne Oberfläche** (Adresse einmal prüfen, Fire OS nur mit ADB-Beleg von „Vega OS vermutet“ trennen), siehe [docs/meilensteine/M12-Vega-OS-Vorstudie.md](docs/meilensteine/M12-Vega-OS-Vorstudie.md).
+
 Grundsatz: keine Änderung an produktiven Kodi-Daten ohne ausdrückliche Bestätigung. Verbindliche Grenzen und Schutzmaßnahmen stehen in [SECURITY.md](SECURITY.md).
 
 ## Systemvoraussetzungen

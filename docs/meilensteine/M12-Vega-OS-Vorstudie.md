@@ -1,10 +1,12 @@
 # M12 – Vega Device Manager (Vorstudie)
 
-Stand 09.12.2026. **Status: Vorstudie, nichts umgesetzt.** Es gibt keinen Code, keine Version, keine
-Abnahme und keinen Eintrag in einem Release. Diese Datei hält fest, was der Wunsch „Vega Device
-Manager“ technisch bedeuten würde, was davon auf Windows 11 x64 möglich ist und welche Entscheidungen
-`Kodiman_Himself` vor einer Umsetzung treffen muss. Sie ersetzt keine Kriterien mit Nachweis; die
-Statusspalte nennt ausschließlich „geplant“, „nicht entschieden“ oder „nicht möglich“.
+Stand 09.12.2026. **Status: Vorstudie entschieden, Teil 1 umgesetzt (Kern-Diagnose), Oberfläche offen.**
+`Kodiman_Himself` hat am 09.12.2026 **E1 = (a)** gewählt: auf Windows nur Diagnose und Abgrenzung,
+VDA-Verbindung, VPKG-Installation und Protokolle bleiben gesperrt. Umgesetzt ist der Kern in
+`src/Kodimans.Core/Vega/` mit eigenem Testprojekt `tests/Kodimans.Vega.Tests` (12 Prüfungen, alle
+offline gegen Loopback-Listener). Es gibt weiterhin keine Version, keinen MSI, keine Abnahme und
+keine Oberfläche; Kriterien mit Status „entfällt“ sind durch E1(a) aus dem Umfang gefallen, nicht
+stillschweigend gestrichen.
 
 ## Auftrag (Wunsch vom 09.12.2026)
 
@@ -57,7 +59,7 @@ ableitbar wäre) und ob Vega-OS-Geräte irgendeinen Dienst im Netz ankündigen (
 | Kodi-Versionen aktualisieren | **nicht möglich** — setzt Kodi-VPKG und Bezugsquelle voraus | E3; ein Update fremder Software lädt das Werkzeug nicht selbst herunter (bisherige Regel) |
 | Verbindungsprobleme diagnostizieren | **teilweise** — ohne SDK möglich: Erreichbarkeit, Port, falscher Modus (USB statt TCP/IP), Hinweis auf `Connection Mode` am Gerät, fehlendes Werkzeug auf diesem Host; vollständige Diagnose nur mit SDK-Host | E1; jede Aussage bleibt auf die eingegebene Adresse und den geprüften Port begrenzt |
 
-## Architekturentwurf (nur Entwurf, nicht gebaut)
+## Architekturentwurf (nur die Diagnose ist gebaut)
 
 Damit eine spätere Umsetzung nicht gegen die bestehenden Vertrauensgrenzen läuft, folgt der Entwurf
 denselben drei Schichten wie M9 – Befehlsbau, Ausführung, Auswertung:
@@ -91,20 +93,49 @@ denselben drei Schichten wie M9 – Befehlsbau, Ausführung, Auswertung:
 - **Wiederverwendung:** `AdbProcessRunner` ist ADB-benannt und startet `adb.exe`; ein gemeinsamer
   Läufer wäre sauberer, ändert aber M9-Code. Das ist Entscheidung E4 und nicht stillschweigend zu tun.
 
-## Kriterien-Entwurf (M12-1 … M12-8)
+## Kriterien (M12-1 … M12-8)
 
-Alle Zeilen sind **Vorschläge**. Kein Kriterium ist erfüllt; es existiert kein Nachweis.
+Die Kriterien sind geschärft; „erfüllt im Kern“ heißt: durch Tests in `tests/Kodimans.Vega.Tests`
+belegt, aber noch ohne Oberfläche und ohne Live-Nachweis gegen echte Hardware.
 
 | Nr. | Kriterium (Vorschlag) | Status |
 | --- | --- | --- |
-| M12-1 | Ein Ziel wird ausschließlich als eingegebene Adresse geprüft (IPv4/Hostname, Port 1–65535), je Aktion ein Verbindungsversuch mit Zeitlimit; kein Scan, kein Broadcast, keine Wiederholung ohne neue Nutzeraktion. | nicht entschieden (E2) |
-| M12-2 | Die Geräteart wird nie behauptet: Fire OS nur mit gültigem ADB-Beleg, sonst höchstens „Vega OS vermutet“ mit benanntem Grund; kein Text „Vega OS erkannt“. | geplant |
-| M12-3 | Fehlt das Vega-Werkzeug (Regelfall auf Windows), ist das Modul gesperrt und nennt die Ursache samt Plattformgrenze; es gibt keinen Ersatzweg und keinen Nachbau des Protokolls. | geplant |
-| M12-4 | Werkzeugsuche nur an festen Orten, nur echte ausführbare Dateien, Version streng gelesen; Ausführung ausschließlich über `ArgumentList`, ohne Shell, mit Zeitlimit und begrenzter Ausgabe. | geplant |
-| M12-5 | Eine VPKG wird vor jeder Installation geprüft (Endung, Größe, Container, Architektur, SHA-256); Installation nur nach ausdrücklicher Bestätigung, nie Deinstallation, nie erzwungenes Downgrade. | nicht entschieden (E1/E3) |
-| M12-6 | Protokolle werden nur auf ausdrückliche Aktion gelesen, größenbegrenzt, geschwärzt und nie automatisch übertragen oder journalisiert. | nicht entschieden (E1) |
-| M12-7 | Adressen, Ports und Protokollinhalte erscheinen in keiner Datei und in keinem Journalcode; das Diagnosejournal trägt nur feste Codes. | geplant |
+| M12-1 | Ein Ziel wird ausschließlich als eingegebene Adresse geprüft (IPv4/Hostname, Port 1–65535), je Aktion ein Verbindungsversuch mit Zeitlimit; kein Scan, kein Broadcast, keine Wiederholung ohne neue Nutzeraktion. | **erfüllt im Kern 09.12.2026** – `VegaTarget`/`TcpVegaProbe`; Test belegt eine Verbindung und null gesendete Bytes. Offen: Bedienung über die Oberfläche |
+| M12-2 | Die Geräteart wird nie behauptet: Fire OS nur mit gültigem ADB-Beleg, sonst höchstens „Vega OS vermutet“ mit benanntem Grund; kein Text „Vega OS erkannt“. | **erfüllt im Kern 09.12.2026** – Beleg ist nur `CNXN`, sonst „möglicherweise Vega OS – nicht bestätigt“ (Test) |
+| M12-3 | Fehlt das Vega-Werkzeug (Regelfall auf Windows), ist das Modul gesperrt und nennt die Ursache samt Plattformgrenze; es gibt keinen Ersatzweg und keinen Nachbau des Protokolls. | **erfüllt im Kern 09.12.2026** – `VegaCapabilities` sperrt VDA, VPKG, Protokolle und Kodi mit festem Grund |
+| M12-4 | Werkzeugsuche nur an festen Orten, nur echte ausführbare Dateien, Version streng gelesen; Ausführung ausschließlich über `ArgumentList`, ohne Shell, mit Zeitlimit und begrenzter Ausgabe. | **entfällt durch E1(a)** – gehört zum VDA-Umfang, nicht gebaut |
+| M12-5 | Eine VPKG wird vor jeder Installation geprüft (Endung, Größe, Container, Architektur, SHA-256); Installation nur nach ausdrücklicher Bestätigung, nie Deinstallation, nie erzwungenes Downgrade. | **entfällt durch E1(a)** – es wird keine VPKG installiert |
+| M12-6 | Protokolle werden nur auf ausdrückliche Aktion gelesen, größenbegrenzt, geschwärzt und nie automatisch übertragen oder journalisiert. | **entfällt durch E1(a)** – es werden keine Geräteprotokolle gelesen |
+| M12-7 | Adressen, Ports und Protokollinhalte erscheinen in keiner Datei und in keinem Journalcode; das Diagnosejournal trägt nur feste Codes. | **teilweise erfüllt 09.12.2026** – Meldungen ohne Adresse/Port, Journal nur mit festen Codes (Tests); Nachweis über Oberfläche und Journaldatei steht aus |
 | M12-8 | Live-Nachweis gegen echte Vega-Hardware (Developer Mode, TCP/IP-Modus, Verbindung, Diagnose). | **nicht möglich** in der heutigen Umgebung (kein Gerät, kein Linux-/macOS-Host) |
+
+## Umsetzungsstand Teil 1 (09.12.2026): Kern-Diagnose
+
+Gebaut ist ausschließlich der Umfang von E1(a). Vier Dateien in `src/Kodimans.Core/Vega/`:
+
+| Datei | Inhalt |
+| --- | --- |
+| `VegaTarget.cs` | `VegaTarget.TryCreate` prüft Adresse und Port streng: IPv4 nur als vier blanke Dezimalteile ohne führende Null, sonst DNS-Name (Labels 1–63, gesamt ≤ 253, Buchstaben/Ziffern/Bindestrich, kein führender oder endender Bindestrich); `:`, `/`, `\`, `@`, `?`, `#`, `%`, Klammern, Leerzeichen und rein numerische Namen werden abgewiesen; Port ganzzahlig 1–65535, **kein Standardport**. Feste Fehlerzustände `MissingHost`, `MissingPort`, `InvalidHost`, `InvalidPort`. |
+| `VegaProbe.cs` | `IVegaProbe`/`TcpVegaProbe`: **genau ein** Verbindungsversuch mit eigenem Zeitlimit (Standard 4 s), danach höchstens 24 Byte lesen (Standard 750 ms). Der Test sendet **nichts**. Beleg ist ausschließlich das dokumentierte ADB-Kommando `CNXN` am Anfang der Antwort; alles andere ist `NotAdb`, Schweigen ist `NoGreeting`. Zustände: `Answered`, `Refused`, `Unreachable`, `TimedOut`, `Unresolved`, `Cancelled`. Namensauflösung nur bei eingegebenem Namen (IPv4 umgeht sie). |
+| `VegaDiagnosisService.cs` | `DiagnoseAsync(host, port)` verbindet Prüfung und Auswertung; je Aufruf genau ein Versuch, optionaler `DiagnosticEventLog`. `VegaDiagnosisText` liefert je Ergebnis **genau einen** festen deutschen Satz, der die eingegebene Adresse und den Port nie wiederholt. |
+| `VegaCapabilities.cs` | Fähigkeitsgatter `Diagnosis` (frei), `VdaConnection`, `PackageInstall`, `DebugLogs`, `KodiControl` (gesperrt mit benanntem Grund, Plattformgrenze macOS/Ubuntu ausdrücklich genannt). `DetectPlatform` liefert `Windows`/`MacOs`/`Linux`. |
+
+Journal: fünf neue feste Codes `VegaProbeStarted`, `VegaProbeAnswered`, `VegaProbeCancelled`
+(Information), `VegaProbeUnanswered` (Warnung), `VegaProbeFailed` (Fehler) — ohne Adresse, Port,
+Gerätekennung oder Protokollinhalt.
+
+**Belegt (`tests/Kodimans.Vega.Tests`, 12/12, offline):** Ablehnung von 25 ungültigen Eingaben mit
+dem jeweils erwarteten Fehler; ungültige Adresse löst **keinen** Verbindungsversuch aus; Loopback
+mit `CNXN`-Kopf gilt als ADB-Beleg; fremde Antwort (`HTTP/1.1 400 …`) ergibt genau „möglicherweise
+Vega OS – nicht bestätigt“; stiller Port ergibt „keine Aussage“; abgelehnter Port wird benannt;
+**eine** Verbindung und **null gesendete Bytes**; Abbruch verbindet nicht; Zeitlimits außerhalb
+0–30 s werden abgewiesen; nur die Diagnose ist verfügbar (alle drei Plattformen); Journalcodes
+tragen die festen Schweregrade; Meldungen enthalten weder `127.0.0.1` noch den Port.
+
+**Nicht gebaut (bewusst):** Oberfläche (`VegaViewModel`, Seite, Dashboard-Zeile, Live-Region-Feld),
+Werkzeugsuche nach `vega`/`vda`, VDA-Verbindung, VPKG-Installation, Protokollesen, Kodi-Aktionen,
+Version, MSI. Ohne Oberfläche ist der Kern nur über Tests und die spätere ViewModel-Anbindung
+erreichbar — das ist der nächste, noch offene Schritt.
 
 ## Sicherheitsplan (Entwurf)
 
@@ -126,28 +157,39 @@ Alle Zeilen sind **Vorschläge**. Kein Kriterium ist erfüllt; es existiert kein
 - **Grenze der Aussage:** VDA über TCP ist unverschlüsselt; eine bestätigte Verbindung belegt die
   Antwort auf der eingegebenen Adresse, nicht Identität oder Echtheit des Geräts.
 
-## Nicht Teil dieser Vorstudie
+## Nicht umgesetzt (Stand 09.12.2026)
 
-- Kein Code, keine Version, kein MSI, keine Änderung an `src/` oder `tests/`.
-- Kein Kodi-Port für Vega OS und keine Aussage über dessen Machbarkeit.
+- **Keine Oberfläche**, keine Version, kein MSI: der Kern ist nur über Tests und die spätere
+  ViewModel-Anbindung erreichbar.
+- **Kein VDA, kein VPKG, keine Geräteprotokolle, keine Kodi-Aktionen** – durch E1(a) gesperrt und im
+  Code als gesperrt benannt (`VegaCapabilities`).
+- Kein Kodi-Port für Vega OS und keine Aussage über dessen Machbarkeit (E3 offen).
 - Keine Umgehung von Appstore- oder Sideloading-Beschränkungen.
-- Keine Netzwerksuche, keine Portfreigabe, kein Broadcast.
+- Keine Netzwerksuche, keine Portfreigabe, kein Broadcast: geprüft wird ausschließlich die
+  eingegebene Adresse, ein Versuch je Nutzeraktion.
 - Keine Anmeldung an Amazon-Konten, keine Übernahme von Kontodaten.
 
 ## Offene Entscheidungen (für `Kodiman_Himself`)
 
-| Nr. | Frage | Vorschlag |
+| Nr. | Frage | Stand 09.12.2026 |
 | --- | --- | --- |
-| E1 | Wie soll das Modul mit der fehlenden Windows-Werkzeugkette umgehen? (a) nur Diagnose auf Windows, klare Sperre für alles Weitere; (b) Brücke zu einem Linux-/macOS-Host mit SDK; (c) zurückstellen | **(a)**, weil belegbar und ohne neue Vertrauensgrenze; (b) bräuchte einen eigenen Entscheid (SSH/WSL = fremder Host, heute nicht Teil der Nachweisumgebung) |
-| E2 | Geräteerkennung: eingegebene Adresse oder begrenzter Scan? | **eingegebene Adresse**, konsistent zu M10 und SECURITY; ein Scan wäre eine neue, ausdrücklich zu genehmigende Fähigkeit |
-| E3 | Gibt es einen eigenen Kodi-VPKG-Port? Ohne ihn entfallen „Kodi starten/beenden/aktualisieren“ und Kodi-Protokolle | erst nach Vorliegen eines VPKG; bis dahin im Modul als nicht verfügbar benennen |
-| E4 | Gemeinsamer Prozessläufer für ADB und VDA oder getrennte Läufer? | getrennt beginnen (kein Eingriff in M9), Zusammenführung nur mit eigenem Testlauf |
-| E5 | Soll ein nicht dokumentiertes VDA-Protokoll nachgebaut werden? | **nein**; nur das dokumentierte SDK-Werkzeug benutzen |
+| E1 | Wie soll das Modul mit der fehlenden Windows-Werkzeugkette umgehen? (a) nur Diagnose auf Windows, klare Sperre für alles Weitere; (b) Brücke zu einem Linux-/macOS-Host mit SDK; (c) zurückstellen | **entschieden: (a)** durch `Kodiman_Himself`; Teil 1 umgesetzt |
+| E2 | Geräteerkennung: eingegebene Adresse oder begrenzter Scan? | **durch E1(a) festgelegt:** nur eingegebene Adresse; ein Scan wäre eine neue, ausdrücklich zu genehmigende Fähigkeit und ist nicht gebaut |
+| E3 | Gibt es einen eigenen Kodi-VPKG-Port? Ohne ihn entfallen „Kodi starten/beenden/aktualisieren“ und Kodi-Protokolle | **offen**; bis dahin im Modul als nicht verfügbar benannt (`KodiControl`), nichts gebaut |
+| E4 | Gemeinsamer Prozessläufer für ADB und VDA oder getrennte Läufer? | **derzeit gegenstandslos** – es gibt keinen VDA-Läufer; M9-Code unverändert |
+| E5 | Soll ein nicht dokumentiertes VDA-Protokoll nachgebaut werden? | **nein** – umgesetzt als ausdrückliche Sperre; die Diagnose sendet nichts und deutet nur Empfangenes |
 
 ## Nächster Schritt
 
-1. Entscheidung **E1–E3** durch `Kodiman_Himself`; ohne E3 ist der Kodi-Teil nicht planbar.
-2. Erst danach Kriterien schärfen (M12-1 … M12-8) und ein Testprojekt `tests/Kodimans.Vega.Tests`
-   nach dem Muster von `tests/Kodimans.FireTv.Tests` vorsehen.
-3. Ein Live-Nachweis braucht Vega-Hardware **und** einen macOS-/Ubuntu-Host mit Vega SDK; beides ist
-   heute nicht vorhanden und wäre wie bei M9/M10 ausdrücklich zurückzustellen, nicht zu erfinden.
+1. **Oberfläche (offen):** `src/Kodimans.App/VegaViewModel.cs` gegen `VegaDiagnosisService` und
+   `VegaCapabilities`, Seite „Vega OS (VDA)“ in `MainWindow.xaml`, ein Eintrag in
+   `ShellViewModel.DashboardItems`, ein Live-Region-Feld — ohne Werkzeug und ohne gültige Adresse
+   bleiben alle Aktionen gesperrt. Dazu die Zählungen in `Kodimans.LiveRegion.Tests` und
+   `Kodimans.App.Tests` nachziehen.
+2. **Version und Release:** erst mit der Oberfläche eine Version (0.3.7) samt CHANGELOG-Eintrag und
+   Release-Notiz; der Kern allein ist für Nutzer nicht sichtbar und wurde deshalb ohne
+   Versionserhöhung und ohne MSI abgelegt.
+3. **E3** bleibt zu entscheiden, falls Kodi auf Vega OS je ein Thema wird; ohne Kodi-VPKG gibt es
+   dafür keinen Ansatzpunkt.
+4. Ein Live-Nachweis braucht Vega-Hardware **und** einen macOS-/Ubuntu-Host mit Vega SDK; beides ist
+   heute nicht vorhanden und bleibt wie bei M9/M10 ausdrücklich zurückgestellt, nicht zu erfinden.

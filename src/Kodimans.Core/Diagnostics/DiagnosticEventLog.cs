@@ -51,7 +51,12 @@ public enum DiagnosticEventCode
     AdbInstallStarted,
     AdbInstallCompleted,
     AdbInstallRefused,
-    AdbInstallFailed
+    AdbInstallFailed,
+    VegaProbeStarted,
+    VegaProbeAnswered,
+    VegaProbeUnanswered,
+    VegaProbeCancelled,
+    VegaProbeFailed
 }
 
 public enum DiagnosticSeverity { Information, Warning, Error }
@@ -110,7 +115,9 @@ public sealed class DiagnosticEventLog
         DiagnosticEventCode.UserDataRestoreCompleted or
         DiagnosticEventCode.AdbBackupStarted or DiagnosticEventCode.AdbBackupCompleted or
         DiagnosticEventCode.AdbRestoreStarted or DiagnosticEventCode.AdbRestoreCompleted or
-        DiagnosticEventCode.AdbInstallStarted or DiagnosticEventCode.AdbInstallCompleted
+        DiagnosticEventCode.AdbInstallStarted or DiagnosticEventCode.AdbInstallCompleted or
+        DiagnosticEventCode.VegaProbeStarted or DiagnosticEventCode.VegaProbeAnswered or
+        DiagnosticEventCode.VegaProbeCancelled
         => DiagnosticSeverity.Information,
         DiagnosticEventCode.SettingsLoadFailed or DiagnosticEventCode.SettingsSaveFailed or
         DiagnosticEventCode.DiagnosticJournalFailed or DiagnosticEventCode.NetworkSessionConnectFailed or
@@ -122,14 +129,16 @@ public sealed class DiagnosticEventLog
         DiagnosticEventCode.UserDataRestoreRefused or
         DiagnosticEventCode.AdbBackupCancelled or DiagnosticEventCode.AdbBackupRefused or
         DiagnosticEventCode.AdbRestoreCancelled or DiagnosticEventCode.AdbRestoreRefused or
-        DiagnosticEventCode.AdbInstallRefused => DiagnosticSeverity.Warning,
+        DiagnosticEventCode.AdbInstallRefused or DiagnosticEventCode.VegaProbeUnanswered
+        => DiagnosticSeverity.Warning,
         DiagnosticEventCode.LocalScanFailed or DiagnosticEventCode.UnhandledUiException or
         DiagnosticEventCode.UnhandledTaskException or DiagnosticEventCode.UnhandledBackgroundException or
         DiagnosticEventCode.NetworkSessionProtocolFailure or
         DiagnosticEventCode.UserDataBackupFailed or
         DiagnosticEventCode.UserDataRestoreFailed or
         DiagnosticEventCode.AdbBackupFailed or DiagnosticEventCode.AdbRestoreFailed or
-        DiagnosticEventCode.AdbInstallFailed => DiagnosticSeverity.Error,
+        DiagnosticEventCode.AdbInstallFailed or DiagnosticEventCode.VegaProbeFailed
+        => DiagnosticSeverity.Error,
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 
