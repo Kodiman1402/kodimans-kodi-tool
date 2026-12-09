@@ -149,7 +149,9 @@ internal static class Program
         var fields = Regex.Matches(xaml, "<local:LiveRegionTextBlock\\b[^>]*>", RegexOptions.Singleline)
             .Select(match => match.Value)
             .ToArray();
-        Check(fields.Length == 18, $"Erwartet werden 18 Statusfelder, gefunden wurden {fields.Length}");
+        Check(fields.Length == 19, $"Erwartet werden 19 Statusfelder, gefunden wurden {fields.Length}");
+        Check(fields.Any(field => field.Contains("Vega.Status", StringComparison.Ordinal)),
+            "Der Status der Vega-Diagnose ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.ToolStatus", StringComparison.Ordinal)),
             "Der ADB-Werkzeugstatus ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.RemoteStatus", StringComparison.Ordinal)),

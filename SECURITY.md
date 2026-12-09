@@ -31,3 +31,12 @@ Ein Tastendruck am Fire TV ist Fernsteuerung: er kann alles auslösen, was ein M
 Schutzmaßnahmen: ein Aufruf = genau ein Prozessstart ohne Shell, ohne Wiederholung, ohne Halten und ohne Makro, mit dem Zeitlimit für Einzelbefehle (30 s) und begrenzter Ausgabe. Erfolg gilt nur bei Rückgabewert 0 **und** ohne Fehlermarker in der Ausgabe; Rohausgaben werden nie angezeigt. Texteingabe: 1–64 Zeichen druckbares ASCII **ohne** `%`, Leerzeichen wird als `%s` übergeben (so erwartet es `adb shell input text`), alles andere wird abgelehnt statt bereinigt. Der Text ist flüchtig: kein Verlauf, keine Datei, kein Journal, keine Wiederholung; das Feld wird nach dem Versuch geleert, und der Status nennt nur „Text gesendet“. Die Fernbedienung ist ausschließlich bei gefundenem `adb.exe` und autorisiertem, ausgewähltem Gerät aktiv.
 
 Grenzen: ein angenommener Befehl belegt nicht, dass eine Anwendung reagiert hat — Bildschirminhalt und Rückmeldung fehlen. Bei kabellosem ADB (M10) ist jeder Tastendruck im lokalen Netz mitlesbar. Kodi selbst wird weiterhin über die JSON-RPC-Sitzung gesteuert (M7), nicht über Tastendrücke. Ein Live-Nachweis gegen echte Hardware steht aus.
+
+## Vega-Diagnose (M12, Entscheidung E1 = a)
+
+Die Diagnose ist **passiv**: Sie öffnet zu genau der ausdrücklich eingegebenen Adresse und dem eingegebenen Port **eine** TCP-Verbindung mit Zeitlimit (4 s Verbindung, 750 ms Lesen), sendet **kein Byte** und liest höchstens 24 Byte. Es gibt keine Netzwerksuche, keinen Broadcast, keine Portspanne, keine Wiederholung ohne neue Nutzeraktion und keinen Standardport — fehlt der Port, wird nichts geprüft.
+
+Schutzmaßnahmen: Beleg für ADB (Fire OS/Android) ist ausschließlich das dokumentierte Kommandowort `CNXN` am Anfang der Antwort; jeder andere Inhalt bleibt „möglicherweise Vega OS – nicht bestätigt“. Adresse, Port, Empfangsbytes und Gerätekennungen gelangen weder in die Anzeige noch in das Journal (feste Codes `VegaProbe*`); das ViewModel hält die Eingabe nur im Arbeitsspeicher. VDA-Verbindungen, VPKG-Installation, Debug-Protokolle und Kodi-Aktionen sind gesperrt und nennen ihren Grund; das Vega SDK (laut Amazon nur macOS/Ubuntu) wird weder gebündelt noch nachgebaut.
+
+Grenzen: VDA und ADB über TCP nutzen denselben Port (üblicherweise 5555) — ein offener Port beweist kein Vega OS, und eine Antwort belegt keine Geräteidentität. Die Verbindung ist unverschlüsselt. Ohne Vega-Gerät und ohne macOS-/Ubuntu-SDK-Host gibt es keinen Live-Nachweis (M12-8).
+

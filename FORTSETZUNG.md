@@ -1,5 +1,45 @@
 # Fortsetzung
 
+## Stand 09.12.2026 (sechzehnter Teil): M12 – Oberfläche angebunden, Version 0.3.7 und MSI gebaut
+
+- **Fortsetzung der Empfehlung aus dem fünfzehnten Teil.** Der Kern der Vega-Diagnose ist jetzt
+  bedienbar; der Umfang bleibt E1(a) — nur Diagnose einer eingegebenen Adresse, alles andere
+  gesperrt.
+- **Neu `src/Kodimans.App/VegaViewModel.cs`:** Adress- und Portfeld **ohne Vorbelegung** (kein
+  stiller Standardport), `DiagnoseCommand` = genau ein Versuch je Klick über
+  `VegaDiagnosisService`, eigener Abbrechpunkt (`CancelCommand`), gesperrte Knöpfe während des
+  Laufs, fester Fehlertext statt Ausnahme. `VegaCapabilityItem` zeigt Titel, „verfügbar“/„gesperrt“
+  und den Grund aus `VegaCapabilities`; `ToString()` liefert die Anzeige (kein technischer Datensatz
+  im Listeneintrag).
+- **`ShellViewModel`:** `Vega`, `ShowVegaCommand`, `IsVega` (auch in `SetPage` benachrichtigt),
+  Seitentexte „Vega OS (Diagnose)“ und eine Zeile in `DashboardItems` mit `Vega.Status` (jetzt
+  **7** Einträge).
+- **`MainWindow.xaml`:** Seitenleisten-Knopf „Vega OS (Diagnose)“, Seite mit Adresse/Port,
+  „Adresse prüfen“, „Abbrechen“, Fortschrittsbalken, Fähigkeitsliste und neuem Live-Region-Feld
+  `VegaDiagnosisStatus` (**19** Statusfelder).
+- **Tests:** neuer App-Diensttest „Vega-Seite prüft genau eine Adresse und nennt jede Sperre mit
+  Grund“ (nur `Diagnosis` frei, Gründe vorhanden, leere Eingabe → fester Satz + genau ein
+  Journalcode, Loopback-`CNXN` → „Antwort mit ADB-Kennung“, Status ohne Adresse/Port, geprüfte
+  Adresse → Start- und Ergebnis-Code); Live-Region-Prüfung von 18 auf **19** Felder samt
+  `Vega.Status`; Übersichtstest von 6 auf **7** Einträge samt Vega-Zeile.
+- **Messstand:** Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` Exit 0 mit **332
+  `PASS`/0 `FAIL`/1 `SKIP`** (vorher 331, +1 App-Test); `dotnet test` **303** Tests (273 Unit + 29
+  Sicherheit + 1 UI), 0 Fehler; `dotnet format whitespace --verify-no-changes` Exit 0.
+- **Version und Paket:** `Directory.Build.props` auf **0.3.7**; MSI
+  `artifacts/installer/Kodimans.Kodi.Tool-0.3.7-x64.msi` (**49,18 MB**) über
+  `scripts/build-installer.ps1` (**Exit 0**, `wix msi validate` Exit 0, nur der bekannte
+  `ICE61`-Hinweis), Publish `FileVersion 0.3.7.0`, `ProductVersion 0.3.7+cf7111b`. **Nicht
+  installiert** — die Abnahme am installierten Paket steht aus.
+- **Doku nachgezogen:** `docs/releases/0.3.7.md`, `CHANGELOG.md`, `docs/meilensteine/
+  M12-Vega-OS-Vorstudie.md` (Kriterienstände, Umsetzungsstand, offene Punkte), `README.md`,
+  `ROADMAP.md`, `docs/meilensteine/README.md`, `ARCHITECTURE.md`.
+- **Bewusst nicht gemacht:** kein VDA, kein VPKG, keine Geräteprotokolle, keine Kodi-Aktionen, keine
+  Werkzeugsuche nach `vega`/`vda`, keine Netzwerksuche, keine Live-Behauptung. M12-8 bleibt ohne
+  Gerät und ohne SDK-Host nicht möglich.
+- **Nächster Schritt:** Abnahme der 0.3.7 am installierten Paket (Installation, Fensterprüfung der
+  Seite und des Live-Felds) und danach die Entscheidung, ob E3 (Kodi-VPKG) weiterverfolgt wird;
+  unabhängig davon bleiben M9/M10/M11 ohne Live-Nachweis gegen Fire-TV-Hardware.
+
 ## Stand 09.12.2026 (fünfzehnter Teil): M12 – Entscheidung E1(a) und Kern-Diagnose umgesetzt (ohne Oberfläche)
 
 - **Entscheidung von `Kodiman_Himself`:** **E1 = (a)** – auf Windows nur Diagnose und Abgrenzung;

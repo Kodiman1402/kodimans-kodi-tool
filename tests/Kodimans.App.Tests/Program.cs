@@ -2190,12 +2190,55 @@ async Task CheckFireTvPage()
         "Seriennummer wird vollständig angezeigt oder Zustand ist falsch");
 }
 
+async Task CheckVegaPage()
+{
+    var events = new DiagnosticEventLog();
+    var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
+    Check(!vm.IsVega && vm.Vega.Status == "Noch nicht geprüft.", "Vega-Seite unerwartet aktiv oder Status schon gesetzt");
+    vm.ShowVegaCommand.Execute(null);
+    Check(vm.IsVega && vm.PageTitle == "Vega OS (Diagnose)", "Vega-Seite nicht erreichbar");
+    Check(vm.Vega.Capabilities.Count == 5 && vm.Vega.Capabilities.Count(item => item.IsAvailable) == 1 &&
+        vm.Vega.Capabilities.Single(item => item.IsAvailable).Capability == Kodimans.Core.Vega.VegaCapability.Diagnosis,
+        "Die Fähigkeitsliste gibt mehr als die Diagnose frei");
+    Check(vm.Vega.Capabilities.All(item => item.Reason.Length > 0 && item.ToString() == item.Display &&
+        !string.Equals(item.ToString(), item.Capability.ToString(), StringComparison.Ordinal)),
+        "Gesperrte Fähigkeit ohne Grund oder Listeneintrag mit technischem Namen");
+    Check(vm.Vega.DiagnoseCommand.CanExecute(null) && !vm.Vega.CancelCommand.CanExecute(null),
+        "Diagnose ohne laufende Aktion gesperrt oder Abbruch bereits aktiv");
+    vm.Vega.DiagnoseCommand.Execute(null);
+    await Until(() => !vm.Vega.IsBusy);
+    Check(vm.Vega.Status.Contains("Bitte die Adresse", StringComparison.Ordinal),
+        "Fehlende Adresse nicht gemeldet: " + vm.Vega.Status);
+    Check(events.Snapshot().Count == 1, "Ungültige Eingabe wurde nicht genau einmal journalisiert");
+
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    var accept = Task.Run(async () =>
+    {
+        using var client = await listener.AcceptTcpClientAsync();
+        await client.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes("CNXN"));
+    });
+    vm.Vega.Host = "127.0.0.1";
+    vm.Vega.Port = port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    vm.Vega.DiagnoseCommand.Execute(null);
+    await Until(() => !vm.Vega.IsBusy);
+    await accept;
+    listener.Stop();
+    Check(vm.Vega.Status.Contains("Antwort mit ADB-Kennung", StringComparison.Ordinal),
+        "ADB-Antwort wurde nicht bis in die Oberfläche gemeldet: " + vm.Vega.Status);
+    Check(!vm.Vega.Status.Contains("127.0.0.1", StringComparison.Ordinal) &&
+        !vm.Vega.Status.Contains(port.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal),
+        "Der Statustext wiederholt Adresse oder Port");
+    Check(events.Snapshot().Count == 3, "Geprüfte Adresse wurde nicht als Start und Ergebnis journalisiert");
+}
+
 async Task CheckDashboard()
 {
     var events = new DiagnosticEventLog();
     var vm = new ShellViewModel(detector, sizes, profiles, configuration, addons, sources, logs, events);
     Check(vm.IsDashboard && vm.PageTitle == "Willkommen", "Startseite ist nicht die Übersicht");
-    Check(vm.DashboardItems.Count == 6, $"Erwartet werden 6 Übersichtseinträge, gefunden wurden {vm.DashboardItems.Count}");
+    Check(vm.DashboardItems.Count == 7, $"Erwartet werden 7 Übersichtseinträge, gefunden wurden {vm.DashboardItems.Count}");
     foreach (var entry in vm.DashboardItems)
     {
         Check(entry.Title.Length > 0 && entry.Status.Length > 0 && entry.Hint.Length > 0,
@@ -2205,6 +2248,9 @@ async Task CheckDashboard()
     Check(vm.DashboardItems.Any(x => x.Title.Contains("Fire TV", StringComparison.Ordinal) &&
                                      x.Status.Contains("Noch nicht gesucht", StringComparison.Ordinal)),
         "Fire-TV-Zeile zeigt den Werkzeugstatus nicht");
+    Check(vm.DashboardItems.Any(x => x.Title.Contains("Vega", StringComparison.Ordinal) &&
+                                     x.Status.Contains("Noch nicht geprüft", StringComparison.Ordinal)),
+        "Vega-Zeile zeigt den Diagnosestatus nicht");
     Check(vm.DashboardItems.Any(x => x.Status.Contains(ShellViewModel.ProductVersion, StringComparison.Ordinal)),
         "Versionszeile fehlt in der Übersicht");
     Check(events.Snapshot().Count == 0, "Die Übersicht hat Ereignisse erzeugt oder Aktionen ausgelöst");
@@ -2219,11 +2265,12 @@ async Task CheckDashboard()
     Check(!vm.IsFireTv, "Fire-TV-Seite bleibt nach dem Wechsel zur Übersicht sichtbar");
     Check(notified.Contains(nameof(vm.IsFireTv)) && notified.Contains(nameof(vm.IsDashboard)),
         "Seitenwechsel meldet die Sichtbarkeit der Bereiche nicht");
-    Check(vm.DashboardItems.Count == 6 && events.Snapshot().Count == 0,
+    Check(vm.DashboardItems.Count == 7 && events.Snapshot().Count == 0,
         "Status aktualisieren hat die Übersicht verändert oder Ereignisse erzeugt");
 }
 tests.Add(("Startseite zeigt den Stand aller Module ohne eigene Aktion", CheckDashboard));
 tests.Add(("Fire-TV-Seite ist ohne Werkzeug gesperrt und zeigt keine vollständigen Seriennummern", CheckFireTvPage));
+tests.Add(("Vega-Seite prüft genau eine Adresse und nennt jede Sperre mit Grund", CheckVegaPage));
 
 
 int failed = 0;

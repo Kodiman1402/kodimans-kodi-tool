@@ -1,6 +1,6 @@
 # M12 – Vega Device Manager (Vorstudie)
 
-Stand 09.12.2026. **Status: Vorstudie entschieden, Teil 1 umgesetzt (Kern-Diagnose), Oberfläche offen.**
+Stand 09.12.2026. **Status: Vorstudie entschieden, Teil 1 umgesetzt (Kern-Diagnose), Teil 2 umgesetzt (Oberfläche in 0.3.7), Live-Nachweis offen.**
 `Kodiman_Himself` hat am 09.12.2026 **E1 = (a)** gewählt: auf Windows nur Diagnose und Abgrenzung,
 VDA-Verbindung, VPKG-Installation und Protokolle bleiben gesperrt. Umgesetzt ist der Kern in
 `src/Kodimans.Core/Vega/` mit eigenem Testprojekt `tests/Kodimans.Vega.Tests` (12 Prüfungen, alle
@@ -85,9 +85,10 @@ denselben drei Schichten wie M9 – Befehlsbau, Ausführung, Auswertung:
     ohne Rohausgabe in Status oder Journal.
   - `KodiVpkgInspector` – Endung, Größe, lesbares Containerformat, Architektur (armv7/x86_64/aarch64),
     SHA-256; Installation nur bei passender Architektur.
-- **Oberfläche:** `src/Kodimans.App/VegaViewModel.cs` als eigenes ViewModel, Seite „Vega OS (VDA)“ in
-  `MainWindow.xaml`, ein Live-Region-Feld `VegaStatus`, ein Eintrag in `ShellViewModel.DashboardItems`.
-  Ohne Werkzeug und ohne gültiges Ziel bleiben alle Aktionen gesperrt (Muster von `FireTvViewModel`).
+- **Oberfläche (in 0.3.7 umgesetzt):** `src/Kodimans.App/VegaViewModel.cs` als eigenes ViewModel, Seite
+  „Vega OS (Diagnose)“ in `MainWindow.xaml`, Live-Region-Feld `VegaDiagnosisStatus`, Eintrag in
+  `ShellViewModel.DashboardItems`. Von den fünf Fähigkeiten ist nur die Diagnose frei; die übrigen
+  vier bleiben gesperrt und nennen in der Oberfläche ihren Grund (Muster von `FireTvViewModel`).
 - **Journal:** neue feste Codes `VegaProbe*`, `VegaConnect*`, `VegaInstall*` mit fester
   Schweregradzuordnung; keine Adressen, keine Ports, keine Rohausgaben, keine Protokollinhalte.
 - **Wiederverwendung:** `AdbProcessRunner` ist ADB-benannt und startet `adb.exe`; ein gemeinsamer
@@ -96,17 +97,18 @@ denselben drei Schichten wie M9 – Befehlsbau, Ausführung, Auswertung:
 ## Kriterien (M12-1 … M12-8)
 
 Die Kriterien sind geschärft; „erfüllt im Kern“ heißt: durch Tests in `tests/Kodimans.Vega.Tests`
-belegt, aber noch ohne Oberfläche und ohne Live-Nachweis gegen echte Hardware.
+und `tests/Kodimans.App.Tests` belegt, in 0.3.7 auch über die Oberfläche erreichbar — aber ohne
+Live-Nachweis gegen echte Hardware.
 
 | Nr. | Kriterium (Vorschlag) | Status |
 | --- | --- | --- |
-| M12-1 | Ein Ziel wird ausschließlich als eingegebene Adresse geprüft (IPv4/Hostname, Port 1–65535), je Aktion ein Verbindungsversuch mit Zeitlimit; kein Scan, kein Broadcast, keine Wiederholung ohne neue Nutzeraktion. | **erfüllt im Kern 09.12.2026** – `VegaTarget`/`TcpVegaProbe`; Test belegt eine Verbindung und null gesendete Bytes. Offen: Bedienung über die Oberfläche |
+| M12-1 | Ein Ziel wird ausschließlich als eingegebene Adresse geprüft (IPv4/Hostname, Port 1–65535), je Aktion ein Verbindungsversuch mit Zeitlimit; kein Scan, kein Broadcast, keine Wiederholung ohne neue Nutzeraktion. | **erfüllt im Kern 09.12.2026** – `VegaTarget`/`TcpVegaProbe`; Test belegt eine Verbindung und null gesendete Bytes. Seit 0.3.7 auch über die Oberfläche bedienbar (App-Diensttest) |
 | M12-2 | Die Geräteart wird nie behauptet: Fire OS nur mit gültigem ADB-Beleg, sonst höchstens „Vega OS vermutet“ mit benanntem Grund; kein Text „Vega OS erkannt“. | **erfüllt im Kern 09.12.2026** – Beleg ist nur `CNXN`, sonst „möglicherweise Vega OS – nicht bestätigt“ (Test) |
-| M12-3 | Fehlt das Vega-Werkzeug (Regelfall auf Windows), ist das Modul gesperrt und nennt die Ursache samt Plattformgrenze; es gibt keinen Ersatzweg und keinen Nachbau des Protokolls. | **erfüllt im Kern 09.12.2026** – `VegaCapabilities` sperrt VDA, VPKG, Protokolle und Kodi mit festem Grund |
+| M12-3 | Fehlt das Vega-Werkzeug (Regelfall auf Windows), ist das Modul gesperrt und nennt die Ursache samt Plattformgrenze; es gibt keinen Ersatzweg und keinen Nachbau des Protokolls. | **erfüllt im Kern 09.12.2026** – `VegaCapabilities` sperrt VDA, VPKG, Protokolle und Kodi mit festem Grund; seit 0.3.7 steht jede Sperre samt Grund in der Oberfläche (App-Test) |
 | M12-4 | Werkzeugsuche nur an festen Orten, nur echte ausführbare Dateien, Version streng gelesen; Ausführung ausschließlich über `ArgumentList`, ohne Shell, mit Zeitlimit und begrenzter Ausgabe. | **entfällt durch E1(a)** – gehört zum VDA-Umfang, nicht gebaut |
 | M12-5 | Eine VPKG wird vor jeder Installation geprüft (Endung, Größe, Container, Architektur, SHA-256); Installation nur nach ausdrücklicher Bestätigung, nie Deinstallation, nie erzwungenes Downgrade. | **entfällt durch E1(a)** – es wird keine VPKG installiert |
 | M12-6 | Protokolle werden nur auf ausdrückliche Aktion gelesen, größenbegrenzt, geschwärzt und nie automatisch übertragen oder journalisiert. | **entfällt durch E1(a)** – es werden keine Geräteprotokolle gelesen |
-| M12-7 | Adressen, Ports und Protokollinhalte erscheinen in keiner Datei und in keinem Journalcode; das Diagnosejournal trägt nur feste Codes. | **teilweise erfüllt 09.12.2026** – Meldungen ohne Adresse/Port, Journal nur mit festen Codes (Tests); Nachweis über Oberfläche und Journaldatei steht aus |
+| M12-7 | Adressen, Ports und Protokollinhalte erscheinen in keiner Datei und in keinem Journalcode; das Diagnosejournal trägt nur feste Codes. | **erfüllt im Kern und über die Oberfläche 09.12.2026** – Meldungen ohne Adresse/Port, Journal nur mit festen Codes; der App-Diensttest prüft, dass der angezeigte Statustext weder Adresse noch Port enthält. Offen: Nachweis an der Journaldatei einer installierten Version |
 | M12-8 | Live-Nachweis gegen echte Vega-Hardware (Developer Mode, TCP/IP-Modus, Verbindung, Diagnose). | **nicht möglich** in der heutigen Umgebung (kein Gerät, kein Linux-/macOS-Host) |
 
 ## Umsetzungsstand Teil 1 (09.12.2026): Kern-Diagnose
@@ -132,10 +134,31 @@ Vega OS – nicht bestätigt“; stiller Port ergibt „keine Aussage“; abgele
 0–30 s werden abgewiesen; nur die Diagnose ist verfügbar (alle drei Plattformen); Journalcodes
 tragen die festen Schweregrade; Meldungen enthalten weder `127.0.0.1` noch den Port.
 
-**Nicht gebaut (bewusst):** Oberfläche (`VegaViewModel`, Seite, Dashboard-Zeile, Live-Region-Feld),
-Werkzeugsuche nach `vega`/`vda`, VDA-Verbindung, VPKG-Installation, Protokollesen, Kodi-Aktionen,
-Version, MSI. Ohne Oberfläche ist der Kern nur über Tests und die spätere ViewModel-Anbindung
-erreichbar — das ist der nächste, noch offene Schritt.
+**Damals nicht gebaut (in Teil 2 nachgeholt):** Oberfläche (`VegaViewModel`, Seite, Dashboard-Zeile,
+Live-Region-Feld) und Version samt MSI — siehe unten.
+
+## Umsetzungsstand Teil 2 (09.12.2026): Oberfläche und Version 0.3.7
+
+| Datei | Inhalt |
+| --- | --- |
+| `src/Kodimans.App/VegaViewModel.cs` | Adress- und Portfeld **ohne Vorbelegung**, `DiagnoseCommand` (genau ein Versuch je Klick, eigener Abbrechpunkt, feste Fehlertexte), `CancelCommand`, `Status` aus `VegaDiagnosisText`; `VegaCapabilityItem` je Fähigkeit mit Titel, Zustand und Grund aus `VegaCapabilities`, `ToString()` liefert die Anzeige |
+| `src/Kodimans.App/ShellViewModel.cs` | `Vega`, `ShowVegaCommand`, `IsVega` (in `SetPage` benachrichtigt), Seitentexte „Vega OS (Diagnose)“, Zeile in `DashboardItems` mit `Vega.Status` (jetzt 7 Einträge) |
+| `src/Kodimans.App/MainWindow.xaml` | Seitenleisten-Knopf „Vega OS (Diagnose)“, Seite mit Adresse/Port, „Adresse prüfen“, „Abbrechen“, Fortschrittsbalken, Fähigkeitsliste, Live-Region-Feld `VegaDiagnosisStatus` (jetzt 19 Statusfelder) |
+| `tests/Kodimans.App.Tests`, `tests/Kodimans.LiveRegion.Tests` | neuer Diensttest „Vega-Seite prüft genau eine Adresse und nennt jede Sperre mit Grund“; Live-Region-Zählung auf 19; Übersicht auf 7 Einträge |
+
+**Belegt (offline):** Nur `Diagnosis` ist verfügbar; jede der vier gesperrten Fähigkeiten nennt einen
+Grund, und kein Listeneintrag liest den technischen Datensatz vor. Eine leere Eingabe meldet „Bitte
+die Adresse …“ und erzeugt genau einen Journalcode. Eine Loopback-Antwort mit `CNXN` erscheint als
+„Antwort mit ADB-Kennung …“; der angezeigte Text enthält weder `127.0.0.1` noch den Port. Eine
+gültige Eingabe erzeugt Start- und Ergebnis-Code im Journal.
+
+**Paket:** `Directory.Build.props` auf **0.3.7**; MSI
+`artifacts/installer/Kodimans.Kodi.Tool-0.3.7-x64.msi` (**49,18 MB**), `wix msi validate` Exit 0 mit
+dem bekannten `ICE61`-Hinweis, Publish `FileVersion 0.3.7.0`. **Nicht installiert** und damit nicht am
+Paket abgenommen.
+
+**Nicht gebaut (bewusst):** Werkzeugsuche nach `vega`/`vda`, VDA-Verbindung, VPKG-Installation,
+Protokollesen, Kodi-Aktionen, Netzwerksuche. Der Umfang bleibt E1(a).
 
 ## Sicherheitsplan (Entwurf)
 
@@ -159,8 +182,8 @@ erreichbar — das ist der nächste, noch offene Schritt.
 
 ## Nicht umgesetzt (Stand 09.12.2026)
 
-- **Keine Oberfläche**, keine Version, kein MSI: der Kern ist nur über Tests und die spätere
-  ViewModel-Anbindung erreichbar.
+- **Kein Live-Nachweis** und keine Abnahme am installierten Paket: 0.3.7 ist gebaut, aber nicht
+  installiert; M12-8 bleibt ohne Vega-Gerät und ohne macOS-/Ubuntu-SDK-Host nicht möglich.
 - **Kein VDA, kein VPKG, keine Geräteprotokolle, keine Kodi-Aktionen** – durch E1(a) gesperrt und im
   Code als gesperrt benannt (`VegaCapabilities`).
 - Kein Kodi-Port für Vega OS und keine Aussage über dessen Machbarkeit (E3 offen).
@@ -181,14 +204,12 @@ erreichbar — das ist der nächste, noch offene Schritt.
 
 ## Nächster Schritt
 
-1. **Oberfläche (offen):** `src/Kodimans.App/VegaViewModel.cs` gegen `VegaDiagnosisService` und
-   `VegaCapabilities`, Seite „Vega OS (VDA)“ in `MainWindow.xaml`, ein Eintrag in
-   `ShellViewModel.DashboardItems`, ein Live-Region-Feld — ohne Werkzeug und ohne gültige Adresse
-   bleiben alle Aktionen gesperrt. Dazu die Zählungen in `Kodimans.LiveRegion.Tests` und
-   `Kodimans.App.Tests` nachziehen.
-2. **Version und Release:** erst mit der Oberfläche eine Version (0.3.7) samt CHANGELOG-Eintrag und
-   Release-Notiz; der Kern allein ist für Nutzer nicht sichtbar und wurde deshalb ohne
-   Versionserhöhung und ohne MSI abgelegt.
+1. **Oberfläche (erledigt 09.12.2026):** `VegaViewModel`, Seite „Vega OS (Diagnose)“, Eintrag in
+   `DashboardItems`, Live-Region-Feld `VegaDiagnosisStatus` (19 Statusfelder); Zählungen in
+   `Kodimans.LiveRegion.Tests` und `Kodimans.App.Tests` nachgezogen.
+2. **Version und Release (erledigt 09.12.2026):** 0.3.7 samt CHANGELOG-Eintrag, Release-Notiz
+   (`docs/releases/0.3.7.md`) und MSI; **offen** bleibt die Installation und damit die Abnahme am
+   Paket.
 3. **E3** bleibt zu entscheiden, falls Kodi auf Vega OS je ein Thema wird; ohne Kodi-VPKG gibt es
    dafür keinen Ansatzpunkt.
 4. Ein Live-Nachweis braucht Vega-Hardware **und** einen macOS-/Ubuntu-Host mit Vega SDK; beides ist

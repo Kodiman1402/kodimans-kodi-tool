@@ -64,10 +64,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog,
             credentialStore: new DpapiCredentialStore(Path.Combine(AppPaths.LocalDataDirectory, "credentials")));
         FireTv = new FireTvViewModel(_diagnosticLog);
+        Vega = new VegaViewModel(diagnostics: _diagnosticLog);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(ShowExplorer);
         ShowNetworkCommand = new Command(() => SetPage("network"));
         ShowFireTvCommand = new Command(() => SetPage("firetv"));
+        ShowVegaCommand = new Command(() => SetPage("vega"));
         ShowBackupCommand = new Command(() => SetPage("backup"));
         ShowAboutCommand = new Command(() => SetPage("about"));
         RefreshDashboardCommand = new Command(RefreshDashboard);
@@ -97,6 +99,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public NetworkViewModel Network { get; }
     public ICommand ShowFireTvCommand { get; }
     public FireTvViewModel FireTv { get; }
+    public ICommand ShowVegaCommand { get; }
+    public VegaViewModel Vega { get; }
     public ICommand ShowAboutCommand { get; }
     public ICommand RefreshDashboardCommand { get; }
     public ICommand ScanCommand { get; }
@@ -141,30 +145,33 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public bool IsExplorer => _page == "explorer";
     public bool IsNetwork => _page == "network";
     public bool IsFireTv => _page == "firetv";
+    public bool IsVega => _page == "vega";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
     public string ScanResults { get => _scanResults; private set { _scanResults = value; OnPropertyChanged(); } }
     /// <summary>Seitenleiste: eine Quelle für die angezeigte Version ist `Directory.Build.props`.</summary>
     public string VersionLabel => "DEVELOPMENT · " + ProductVersion;
 
-    public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", "firetv" => "Fire TV (ADB)", "backup" => "Sicherung & Wiederherstellung", _ => "Willkommen" };
-    public string PageSubtitle => _page switch { "about" => "Kodimans Kodi Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", "firetv" => "Fire-TV-Geräte per ADB prüfen, Kodi installieren, Benutzerdaten sichern", "backup" => "Benutzerdaten als ZIP sichern, prüfen und wiederherstellen", _ => "Deine Kodi-Werkzeuge an einem Ort" };
-    public string SectionTitle => _page switch { "about" => "Development-Build · Version " + ProductVersion, "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", "firetv" => "Umfang und Grenzen", "backup" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
+    public string PageTitle => _page switch { "about" => "Über das Programm", "explorer" => "Local Kodi Explorer", "network" => "Kodi-Verbindung", "firetv" => "Fire TV (ADB)", "vega" => "Vega OS (Diagnose)", "backup" => "Sicherung & Wiederherstellung", _ => "Willkommen" };
+    public string PageSubtitle => _page switch { "about" => "Kodimans Kodi Tool", "explorer" => "Lokale Installationen lesend erkennen", "network" => "Manueller JSON-RPC-Verbindungstest", "firetv" => "Fire-TV-Geräte per ADB prüfen, Kodi installieren, Benutzerdaten sichern", "vega" => "Eingegebene Adresse einmal prüfen und Fire OS von einem Vega-Verdacht trennen", "backup" => "Benutzerdaten als ZIP sichern, prüfen und wiederherstellen", _ => "Deine Kodi-Werkzeuge an einem Ort" };
+    public string SectionTitle => _page switch { "about" => "Development-Build · Version " + ProductVersion, "explorer" => "Prüfumfang", "network" => "Umfang und Grenzen", "firetv" => "Umfang und Grenzen", "vega" => "Umfang und Grenzen", "backup" => "Umfang und Grenzen", _ => "Entwicklung läuft" };
     public string SectionText => _page switch
     {
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts.",
         "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Die Netzwerksuche ist einmalig und rein lesend; gemeldete Dienste übernehmen Sie ausdrücklich als Adresse. Profile speichern Namen und Adresse lokal; Zugangsdaten gelten jeweils nur für die Anfrage. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
         "firetv" => "Nutzt eine vorhandene adb.exe aus dem Android SDK oder dem PATH; dieses Werkzeug lädt kein ADB herunter und bündelt keines. Nur Fire OS und Android unterstützen ADB: Fire-TV-Geräte mit Vega OS (z. B. Stick 4K Select) bieten kein ADB und werden abgelehnt. Jede Aktion ist ein einzelner, zeitlich begrenzter Aufruf ohne Shell; kabelloses ADB über IP und Port ist im lokalen Netz unverschlüsselt. Die Wiederherstellung prüft das Archiv, verlangt die geprüfte Dateizahl und sichert vorher den Gerätestand.",
+        "vega" => "Geprüft wird ausschließlich die hier eingetragene Adresse: genau ein Verbindungsversuch mit Zeitlimit, ohne Suche im Netz, ohne Broadcast und ohne Wiederholung. Das Werkzeug sendet dabei nichts, sondern liest höchstens 24 Byte der Antwort. Beleg für Fire OS oder Android ist allein die ADB-Kennung; antwortet der Port ohne diese Kennung, bleibt es bei „möglicherweise Vega OS – nicht bestätigt“, denn VDA und ADB über TCP nutzen denselben Port. VDA-Verbindungen, VPKG-Installation, Debug-Protokolle und Kodi-Aktionen sind gesperrt: Das Vega SDK gibt es laut Amazon nur für macOS und Ubuntu, und Kodi existiert für Vega OS nicht.",
         "backup" => "Gesichert werden alle Dateien des erkannten Benutzerdatenordners außer Cache und Thumbnails der obersten Ebene; Verweise werden nicht verfolgt, Dateiinhalte nicht auf Geheimnisse geprüft. Vor dem Start werden ein laufendes Kodi und exklusiv belegte Dateien erkannt; bei einem Treffer wird die Sicherung verweigert. Die Wiederherstellung prüft zuerst das gesamte Archiv samt SHA-256, bietet einen Trockenlauf und verlangt für jeden Konflikt eine Bestätigung. SHA-256 belegt Unversehrtheit, nicht Echtheit.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft."
     };
-    public string DetailTitle => _page switch { "about" => "Datenschutz und Betrieb", "backup" => "Hinweise zu Wiederherstellung und Journal", "firetv" => "Hinweise zu Geräten und Journal", _ => "Entwicklungsstand" };
+    public string DetailTitle => _page switch { "about" => "Datenschutz und Betrieb", "backup" => "Hinweise zu Wiederherstellung und Journal", "firetv" => "Hinweise zu Geräten und Journal", "vega" => "Hinweise zu Diagnose und Journal", _ => "Entwicklungsstand" };
     public string DetailText => _page switch
     {
         "about" => "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation.",
         "backup" => "Jede Datei wird über eine temporäre Nachbardatei atomar veröffentlicht; ein Abbruch oder Fehler hinterlässt kein halb geschriebenes Ziel. Identische vorhandene Dateien bleiben unverändert. Verweigerungen, Abbrüche und Fehler werden mit festen Codes im Journal vermerkt. Kodi sollte während Sicherung und Wiederherstellung geschlossen sein.",
         "firetv" => "Seriennummern werden nur gekürzt angezeigt; Adressen, Pairing-Codes und Rohausgaben von adb gelangen nie in das Journal. Feste Codes (AdbBackup*, AdbRestore*, AdbInstall*) mit Zeit und Schweregrad genügen zur Nachvollziehbarkeit. Es gibt kein Polling, keine Wiederholung und kein force-stop. Ohne angeschlossenes Gerät bleibt jeder Nachweis auf der sicheren Seite eine Verweigerung – das ist kein Erfolgsnachweis.",
+        "vega" => "Je Aktion entsteht genau ein Journalcode mit Zeit und Schweregrad: VegaProbeStarted, VegaProbeAnswered, VegaProbeUnanswered, VegaProbeCancelled oder VegaProbeFailed. Adresse, Port, Gerätekennung und Antwortinhalt gelangen in keine Datei und in keinen Journalcode. Ohne echte Vega-Hardware ist die Diagnose nur gegen Testserver belegt – das ist kein Erfolgsnachweis, und ein offener Port bleibt ein Verdacht.",
         _ => "Geräteverwaltung, Diagnose, Add-on-Analyse, Backup und Fernbedienung werden ergänzt. Die lokale Erkennung deckt noch nicht alle Installationsarten ab."
     };
 
@@ -1069,7 +1076,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private void SetPage(string page)
     {
         _page = page;
-        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(IsDashboard), nameof(IsFireTv), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(IsDashboard), nameof(IsFireTv), nameof(IsVega), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
         if (page == "dashboard") RefreshDashboard();
     }
 
@@ -1100,6 +1107,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
                     ? "adb.exe suchen, Geräteliste lesen, Kodi installieren oder Benutzerdaten sichern – auch über WLAN."
                     : $"{FireTv.Devices.Count} Gerät(e) in der Geräteliste.",
                 ShowFireTvCommand),
+            ("Vega OS (Diagnose)", Vega.Status,
+                "Eine eingegebene Adresse einmal prüfen und Fire OS von einem Vega-Verdacht trennen; Steuerung bleibt gesperrt.",
+                ShowVegaCommand),
             ("Sicherung & Wiederherstellung", BackupStatus,
                 "Benutzerdaten als ZIP sichern, prüfen und mit Trockenlauf wiederherstellen.",
                 ShowBackupCommand),

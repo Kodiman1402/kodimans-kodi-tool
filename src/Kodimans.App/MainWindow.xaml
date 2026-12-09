@@ -58,6 +58,7 @@
                     <Button Content="Local Kodi Explorer" Command="{Binding ShowExplorerCommand}"/>
                     <Button Content="Kodi-Verbindung" Command="{Binding ShowNetworkCommand}"/>
                     <Button Content="Fire TV (ADB)" Command="{Binding ShowFireTvCommand}"/>
+                    <Button Content="Vega OS (Diagnose)" Command="{Binding ShowVegaCommand}"/>
                     <Button Content="Sicherung &amp; Wiederherstellung" Command="{Binding ShowBackupCommand}"/>
                     <Button Content="Über das Programm" Command="{Binding ShowAboutCommand}"/>
                     <Button x:Name="ThemeButton" Content="Heller Modus" Click="ToggleTheme_Click"/>
@@ -280,6 +281,34 @@
                         <Button Content="Wiederherstellen" Command="{Binding FireTv.RestoreCommand}" AutomationProperties.Name="Benutzerdaten auf dem Gerät wiederherstellen" Margin="0,0,10,6"/>
                     </WrapPanel>
                     <local:LiveRegionTextBlock Text="{Binding FireTv.RestoreStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding FireTv.RestoreStatus}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsVega, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <TextBlock Text="Eine Adresse prüfen" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="Geprüft wird ausschließlich die hier eingetragene Adresse: genau ein Verbindungsversuch mit Zeitlimit, ohne Suche im Netz, ohne Broadcast und ohne Wiederholung. Das Werkzeug sendet dabei nichts und liest höchstens 24 Byte der Antwort. Beleg für Fire OS oder Android ist allein die ADB-Kennung; ohne diese Kennung bleibt es bei „möglicherweise Vega OS – nicht bestätigt“, denn VDA und ADB über TCP nutzen denselben Port (üblicherweise 5555). Einen Standardport setzt das Werkzeug nicht ein: Adresse und Port werden immer selbst eingetragen." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <WrapPanel>
+                        <TextBlock Text="Adresse" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding Vega.Host, UpdateSourceTrigger=PropertyChanged}" Width="180" AutomationProperties.Name="Adresse des Geräts als IPv4 oder Name" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,14,6"/>
+                        <TextBlock Text="Port" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <TextBox Text="{Binding Vega.Port, UpdateSourceTrigger=PropertyChanged}" Width="70" AutomationProperties.Name="Port des Geräts" Background="{DynamicResource PageBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}" Padding="6" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <WrapPanel>
+                        <Button Content="Adresse prüfen" Command="{Binding Vega.DiagnoseCommand}" AutomationProperties.Name="Eingegebene Adresse genau einmal prüfen" Margin="0,0,10,6"/>
+                        <Button Content="Abbrechen" Command="{Binding Vega.CancelCommand}" AutomationProperties.Name="Vega-Prüfung abbrechen" Margin="0,0,10,6"/>
+                    </WrapPanel>
+                    <ProgressBar IsIndeterminate="True" Height="6" Margin="0,8,0,0" AutomationProperties.Name="Vega-Prüfung läuft" Visibility="{Binding Vega.IsBusy, Converter={StaticResource BoolVisibility}}"/>
+                    <local:LiveRegionTextBlock Text="{Binding Vega.Status}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="VegaDiagnosisStatus" AutomationProperties.Name="{Binding Vega.Status}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                    <TextBlock Text="Was dieses Werkzeug für Vega OS nicht kann" FontWeight="SemiBold" Margin="0,14,0,6"/>
+                    <TextBlock Text="Das Vega SDK (vega, VDA) gibt es laut Amazon nur für macOS und Ubuntu; dieses Werkzeug bündelt es nicht und baut das Protokoll nicht nach. Jede Zeile nennt deshalb ihren Grund, statt still zu scheitern." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,6"/>
+                    <ItemsControl ItemsSource="{Binding Vega.Capabilities}" AutomationProperties.Name="Fähigkeiten und Sperren für Vega OS">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,8">
+                                    <TextBlock Text="{Binding Display}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsExplorer, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
                     <TextBlock Text="Zusätzlich ausgewählte Kodi-Ordner" FontWeight="SemiBold" Margin="0,0,0,5"/>
