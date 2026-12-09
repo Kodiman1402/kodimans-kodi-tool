@@ -1,12 +1,12 @@
 # M12 – Vega Device Manager (Vorstudie)
 
-Stand 09.12.2026. **Status: Vorstudie entschieden, Teil 1 umgesetzt (Kern-Diagnose), Teil 2 umgesetzt (Oberfläche in 0.3.7), Live-Nachweis offen.**
+Stand 09.12.2026. **Status: Vorstudie entschieden, Teil 1 umgesetzt (Kern-Diagnose), Teil 2 umgesetzt (Oberfläche in 0.3.7), am installierten Paket 0.3.8 abgenommen (ohne Gerät), Live-Nachweis gegen Hardware offen.**
 `Kodiman_Himself` hat am 09.12.2026 **E1 = (a)** gewählt: auf Windows nur Diagnose und Abgrenzung,
 VDA-Verbindung, VPKG-Installation und Protokolle bleiben gesperrt. Umgesetzt ist der Kern in
 `src/Kodimans.Core/Vega/` mit eigenem Testprojekt `tests/Kodimans.Vega.Tests` (12 Prüfungen, alle
-offline gegen Loopback-Listener). Es gibt weiterhin keine Version, keinen MSI, keine Abnahme und
-keine Oberfläche; Kriterien mit Status „entfällt“ sind durch E1(a) aus dem Umfang gefallen, nicht
-stillschweigend gestrichen.
+offline gegen Loopback-Listener). Oberfläche, MSI und Version folgten mit 0.3.7 (Teil 2, unten),
+die Abnahme am installierten Paket mit 0.3.8; Kriterien mit Status „entfällt“ sind durch E1(a) aus
+dem Umfang gefallen, nicht stillschweigend gestrichen.
 
 ## Auftrag (Wunsch vom 09.12.2026)
 
@@ -157,6 +157,13 @@ gültige Eingabe erzeugt Start- und Ergebnis-Code im Journal.
 dem bekannten `ICE61`-Hinweis, Publish `FileVersion 0.3.7.0`. **Nicht installiert** und damit nicht am
 Paket abgenommen.
 
+> **Nachtrag 09.12.2026:** Diese MSI ließ sich **nicht installieren** (Exit 1603,
+> `LaunchConditions` Rückgabewert 3). Ursache war die `Launch Condition` auf
+> `VersionNT`/`WindowsBuild`, die Windows Installer auf dem Prüfrechner als 603/9600 meldete.
+> Behoben in **0.3.8** (Registry-Wert `CurrentBuildNumber`); Belege in `docs/releases/0.3.8.md`
+> und im Messstand „siebzehnter Teil“ von `docs/reports/TEST-REPORT.md`. Die Oberfläche der
+> Vega-Seite wurde am installierten 0.3.8 abgenommen.
+
 **Nicht gebaut (bewusst):** Werkzeugsuche nach `vega`/`vda`, VDA-Verbindung, VPKG-Installation,
 Protokollesen, Kodi-Aktionen, Netzwerksuche. Der Umfang bleibt E1(a).
 
@@ -182,8 +189,9 @@ Protokollesen, Kodi-Aktionen, Netzwerksuche. Der Umfang bleibt E1(a).
 
 ## Nicht umgesetzt (Stand 09.12.2026)
 
-- **Kein Live-Nachweis** und keine Abnahme am installierten Paket: 0.3.7 ist gebaut, aber nicht
-  installiert; M12-8 bleibt ohne Vega-Gerät und ohne macOS-/Ubuntu-SDK-Host nicht möglich.
+- **Kein Live-Nachweis gegen Hardware:** Die Seite wurde am installierten Paket 0.3.8 am 09.12.2026
+  abgenommen (ohne Gerät, Adresse aus dem reservierten TEST-NET-1-Bereich); M12-8 bleibt ohne
+  Vega-Gerät und ohne macOS-/Ubuntu-SDK-Host nicht möglich.
 - **Kein VDA, kein VPKG, keine Geräteprotokolle, keine Kodi-Aktionen** – durch E1(a) gesperrt und im
   Code als gesperrt benannt (`VegaCapabilities`).
 - Kein Kodi-Port für Vega OS und keine Aussage über dessen Machbarkeit (E3 offen).
@@ -208,8 +216,9 @@ Protokollesen, Kodi-Aktionen, Netzwerksuche. Der Umfang bleibt E1(a).
    `DashboardItems`, Live-Region-Feld `VegaDiagnosisStatus` (19 Statusfelder); Zählungen in
    `Kodimans.LiveRegion.Tests` und `Kodimans.App.Tests` nachgezogen.
 2. **Version und Release (erledigt 09.12.2026):** 0.3.7 samt CHANGELOG-Eintrag, Release-Notiz
-   (`docs/releases/0.3.7.md`) und MSI; **offen** bleibt die Installation und damit die Abnahme am
-   Paket.
+   (`docs/releases/0.3.7.md`) und MSI; diese MSI war **nicht installierbar**, 0.3.8 behebt das
+   (`docs/releases/0.3.8.md`) und wurde installiert und abgenommen. Offen ist die Veröffentlichung
+   des 0.3.8-Pakets.
 3. **E3** bleibt zu entscheiden, falls Kodi auf Vega OS je ein Thema wird; ohne Kodi-VPKG gibt es
    dafür keinen Ansatzpunkt.
 4. Ein Live-Nachweis braucht Vega-Hardware **und** einen macOS-/Ubuntu-Host mit Vega SDK; beides ist

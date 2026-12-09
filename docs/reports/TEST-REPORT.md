@@ -1,11 +1,11 @@
 # Testbericht – Entwicklungsstand
 
-> **Standhinweis (08.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 08.12.2026 (zehnter Teil) – Versionen 0.3.3 bis 0.3.6“. Die Zeilen
+> **Standhinweis (09.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
+> Ergänzung ist „Messstand 09.12.2026 (siebzehnter Teil) – Version 0.3.8“. Die Zeilen
 > direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
-> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.3.6**
-> (`README.md`, `CHANGELOG.md`, `docs/releases/0.3.6.md`).
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.3.8**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.3.8.md`).
 
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
@@ -584,4 +584,26 @@ Vier Fehlerbehebungen aus dem Betrieb, jeweils in der installierten Vorversion n
 **Messstand:** Release-Build 0 Warnungen/0 Fehler; `dotnet test` 303 Tests (273 Unit, 29 Sicherheit, 1 UI) bestanden; `dotnet format --verify-no-changes` ohne Befund; MSI 0.3.5 mit Erhöhung installiert (`FileVersion 0.3.5.0`). Details je Version: `docs/releases/0.3.3.md` bis `docs/releases/0.3.6.md`.
 
 **Nicht geprüft:** Fire-TV-Hardware (M9, M10-7, M11-10; `adb devices` meldet kein Gerät), akustischer Screenreader-Hörtest (kein Screenreader installiert), Live-Nachweis unter Linux/macOS (ausgeschlossen), Codesignatur und Auto-Update (entschieden: nicht vorhanden). Die Prüfwerkzeuge dieses Abschnitts liegen **versioniert** unter `scripts/live/` (Aufruf und Sicherheitsregeln in `scripts/live/README.md`); die zugehörigen Rohlauf-Protokolle bleiben unter `artifacts/live-check/` und sind nicht versioniert, weil `artifacts/` per `.gitignore` ausgeschlossen ist. Die Nachweise sind damit nachvollziehbar, ohne dass Geräteadressen oder Zugangsdaten im Repository liegen.
+
+
+## Messstand 09.12.2026 (siebzehnter Teil) – Version 0.3.8: Installer repariert, Oberfläche am Paket abgenommen
+
+**Anlass.** Die mit 0.3.7 veröffentlichte MSI ließ sich auf dem Prüfrechner (Windows 11, Build 26300) nicht installieren: `msiexec /i Kodimans.Kodi.Tool-0.3.7-x64.msi /qn /norestart /l*v …` endete mit **1603**, im Protokoll `artifacts/installer/install-0.3.7.log` steht „Kodimans Kodi Tool benoetigt Windows 10 ab Version 1607 (Build 14393) oder Windows 11, 64 Bit.“ mit `LaunchConditions` Rückgabewert 3. Kein Rechteproblem: Dasselbe Protokoll bestätigt „Running product … with elevated privileges“.
+
+**Ursache (gemessen, nicht vermutet).** Windows Installer meldete auf diesem Rechner `VersionNT = 603` und `WindowsBuild = 9600` — die Werte von Windows 8.1 — obwohl die Registry `CurrentMajorVersionNumber = 10` und `CurrentBuildNumber = 26300` führt. Gegenprobe mit einer **fremden** MSI (`Bonjour64.msi`, administrativer Auszug): ebenfalls 603/9600 bei Exit 0. Dieselben Werte stehen in allen älteren Protokollen (0.3.4 bis 0.3.6). Damit war die Bedingung `VersionNT64 >= 603 AND WindowsBuild >= 14393` bei einer Erstinstallation nie erfüllbar.
+
+**Behebung.** `installer/Kodimans.Kodi.Tool.wxs` liest den Build über `RegistrySearch` (Wert `CurrentBuildNumber`, `Type="raw"`, Eigenschaft `OSBUILDNUMBER`) und vergleicht numerisch: `Installed OR (VersionNT64 >= 603 AND OSBUILDNUMBER >= 14393)`. Zwei verworfene Zwischenstände sind mitbelegt: `Type="integer"` existiert in WiX 7 nicht (Fehler `WIX0021`, erlaubt sind `directory`, `file`, `raw`), und `CurrentMajorVersionNumber` landet als `#10` in der Eigenschaft (`WINMAJORVERSION = #10` im Protokoll), was kein Zahlenvergleich ist.
+
+**Installation (neu, 09.12.2026).** `msiexec` Exit **0**; `Property(S): OSBUILDNUMBER = 26300`; „Die Installation wurde erfolgreich abgeschlossen.“ Erhöhung von 0.3.6: `FindRelatedProducts` Rückgabewert 1, `RemoveExistingProducts` nennt `Kodimans.Kodi.Tool-0.3.6-x64.msi`; Deinstallations-Eintrag **0.3.8** (`{43D9A608-47BB-44B7-B241-CE6B092BA0F8}`), der alte 0.3.6-Eintrag `{91A47738-374C-43C9-B085-BCD1DAA28894}` ist fort. `C:\Program Files\Kodimans Kodi Tool`: **258 Dateien**; `Kodimans.App.exe` `FileVersion 0.3.8.0`, `ProductVersion 0.3.8+c43a0f1792b5` (der Zusatz ist der Stand des Quellbaums beim Bau, nicht der Fehlerbehebungs-Commit); Startmenü-Verknüpfung `Kodimans Kodi Tool.lnk` vorhanden. Administrativer Auszug der MSI (`msiexec /a`): **259 Dateien**, davon eine die MSI selbst — die installierte Dateimenge ist damit vollständig.
+
+**Oberflächenabnahme am installierten Paket** — neuer Schritt `scripts/live/uia-check.ps1 -Step vega` (ohne Gerät; Adresse `192.0.2.10` aus dem reservierten TEST-NET-1-Bereich, Port 5555):
+
+- Fenstertitel **„Kodimans Kodi Tool – Alpha“**, zeichengenau geprüft (Gedankenstrich U+2013, Codepoints 8211).
+- Seitenleiste **„ALPHA · 0.3.8“** (ohne feste Version im Skript gelesen).
+- Seite „Vega OS (Diagnose)“ erreichbar; fünf Fähigkeitszeilen: „Diagnose einer Adresse · verfügbar“, „VDA-Verbindung · gesperrt“, „VPKG-Installation · gesperrt“, „Debug-Protokolle · gesperrt“, „Kodi auf Vega OS · gesperrt“ — **jede Sperre mit genanntem Grund**.
+- Live-Region-Feld `VegaDiagnosisStatus` vorhanden („Noch nicht geprüft.“); nach einer Prüfung von `192.0.2.10:5555`: „Keine Antwort innerhalb des Zeitlimits: Adresse falsch, Gerät aus oder Port blockiert. Es wurde genau ein Versuch unternommen.“
+
+**Messstand.** Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` Exit 0 mit **332 `PASS`/0 `FAIL`/1 `SKIP`**; `dotnet format whitespace --verify-no-changes` ohne Befund; MSI 49,18 MB, ZIP 59,41 MB, `wix msi validate` Exit 0 mit bekanntem `ICE61`.
+
+**Nicht geprüft.** Fire-TV-Hardware (M9, M10-7, M11-10), Vega-Hardware und SDK-Host (M12-8), akustischer Screenreader-Hörtest, Installation auf einem echten Windows 10 oder Windows 8.1 (das Gatter soll Windows 8.1 weiterhin abweisen — auf diesem Rechner nicht reproduzierbar, weil der Installer dort falsche Werte liefert), Codesignatur und Auto-Update. Details: `docs/releases/0.3.8.md`.
 

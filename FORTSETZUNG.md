@@ -1,5 +1,53 @@
 # Fortsetzung
 
+## Stand 09.12.2026 (siebzehnter Teil): Die 0.3.7-MSI war nicht installierbar – 0.3.8 repariert das Gatter, Abnahme am installierten Paket
+
+- **Ausgangslage:** Der sechzehnte Teil ließ die Abnahme der 0.3.7 offen. Die Installation scheiterte
+  tatsächlich: `msiexec /i Kodimans.Kodi.Tool-0.3.7-x64.msi /qn /norestart /l*v …` endete mit **1603**;
+  im Protokoll `artifacts/installer/install-0.3.7.log` steht die Meldung „Kodimans Kodi Tool benoetigt
+  Windows 10 ab Version 1607 (Build 14393) oder Windows 11, 64 Bit.“ bei `LaunchConditions`
+  Rückgabewert 3.
+- **Ursache (gemessen):** Windows Installer meldete auf diesem Windows 11 (Build 26300) `VersionNT = 603`
+  und `WindowsBuild = 9600`, also Windows 8.1 — obwohl die Registry `CurrentMajorVersionNumber = 10` und
+  `CurrentBuildNumber = 26300` führt. Gegenprobe: dieselben Werte bei einer **fremden** MSI
+  (`Bonjour64.msi`, administrativer Auszug, Exit 0) und in allen Protokollen 0.3.4–0.3.6; die Elevation
+  war aktiv („Running product … with elevated privileges“). Kein Rechte-, sondern ein
+  Eigenschaftsproblem des Installers auf diesem Rechner.
+- **Behebung:** `installer/Kodimans.Kodi.Tool.wxs` liest den Build über `RegistrySearch` (Wert
+  `CurrentBuildNumber`, `Type="raw"`, Eigenschaft `OSBUILDNUMBER`) und prüft
+  `Installed OR (VersionNT64 >= 603 AND OSBUILDNUMBER >= 14393)`. `VersionNT`/`WindowsBuild` sind keine
+  Wahrheitsquelle mehr. **Verworfen:** `Type="integer"` (existiert in WiX 7 nicht, `WIX0021`) und
+  `CurrentMajorVersionNumber`, weil Windows Installer den Wert als `#10` ablegt (`WINMAJORVERSION = #10`
+  im Protokoll) — kein Zahlenvergleich.
+- **Version und Pakete:** `Directory.Build.props` auf **0.3.8**; MSI
+  `artifacts/installer/Kodimans.Kodi.Tool-0.3.8-x64.msi` (**49,18 MB**, SHA256
+  `F537B4FF4579C6BA1B4AE03BE3DF7F9D3D2D45A0F5EB46484158E250D1060765`), portables ZIP (**59,41 MB**,
+  SHA256 `2EF1A328C12300EA023A59EE551360DE873FADDFF87B9AF3577E0253348DFE08`), `SHA256SUMS.txt` im
+  Ausgabeverzeichnis aktualisiert; `wix msi validate` Exit 0 mit dem bekannten `ICE61`.
+- **Installation und Abnahme:** `msiexec` Exit **0**, im Protokoll `Property(S): OSBUILDNUMBER = 26300`;
+  Erhöhung 0.3.6 → 0.3.8 (`RemoveExistingProducts` nennt `Kodimans.Kodi.Tool-0.3.6-x64.msi`, alter
+  Eintrag `{91A47738…}` fort, Deinstallations-Eintrag 0.3.8); `C:\Program Files\Kodimans Kodi Tool` mit
+  **258 Dateien** = Nutzdateien des administrativen Auszugs (259 inklusive MSI); `Kodimans.App.exe`
+  `FileVersion 0.3.8.0`; Startmenü-Verknüpfung vorhanden.
+- **Oberfläche:** neuer Schritt `scripts/live/uia-check.ps1 -Step vega` (ohne Gerät, `192.0.2.10:5555`):
+  Titel „Kodimans Kodi Tool – Alpha“ zeichengenau (U+2013), Seitenleiste „ALPHA · 0.3.8“, Seite „Vega OS
+  (Diagnose)“ erreichbar, fünf Fähigkeitszeilen (Diagnose frei, vier gesperrt, jeder Grund genannt),
+  Live-Region-Feld `VegaDiagnosisStatus` und nach der Prüfung der feste Satz „Keine Antwort innerhalb
+  des Zeitlimits … Es wurde genau ein Versuch unternommen.“
+- **Messstand:** Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` Exit 0 mit **332 `PASS`/0
+  `FAIL`/1 `SKIP`**; MSI ohne Verify-Fehler.
+- **Doku nachgezogen:** neu `docs/releases/0.3.8.md`; `CHANGELOG.md` (Abschnitt 0.3.8), `README.md`
+  (Status), `ROADMAP.md` (Stand + Ergänzung + offene Punkte), `docs/reports/TEST-REPORT.md`
+  (Standhinweis + siebzehnter Teil), `docs/meilensteine/M12-Vega-OS-Vorstudie.md` (Status, Nachtrag,
+  „Nicht umgesetzt“, nächster Schritt), `docs/meilensteine/README.md`, `scripts/live/README.md`.
+- **Bewusst nicht gemacht:** kein VDA, kein VPKG, keine Geräteprotokolle, keine Kodi-Aktionen; keine
+  Live-Behauptung ohne Gerät; keine Installation auf einem echten Windows 10/8.1 geprüft.
+- **Nächster Schritt:** GitHub-Release `v0.3.8` veröffentlichen und im Release `v0.3.7` einen Hinweis auf
+  die nicht installierbare MSI anbringen; unabhängig davon bleiben M9/M10/M11 ohne Live-Nachweis gegen
+  Fire-TV-Hardware, M12-8 ohne Vega-Gerät und SDK-Host, der Screenreader-Hörtest ohne Screenreader und
+  E3 offen.
+
+
 ## Stand 09.12.2026 (sechzehnter Teil): M12 – Oberfläche angebunden, Version 0.3.7 und MSI gebaut
 
 - **Fortsetzung der Empfehlung aus dem fünfzehnten Teil.** Der Kern der Vega-Diagnose ist jetzt
