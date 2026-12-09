@@ -1,5 +1,38 @@
 # Fortsetzung
 
+## Stand 09.12.2026 (achtzehnter Teil): Release-Kette als geprüftes Skript (`scripts/build-release.ps1`)
+
+- **Ausgangslage:** Schritt 3 der Arbeitsweise (Version, Paket, Prüfsummen, Tag, Release) hatte eine
+  Lücke aus Handarbeit: `artifacts/installer/SHA256SUMS.txt` zur 0.3.8 wurde am 09.12.2026 von Hand
+  aus `Get-FileHash`-Ausgaben zusammengesetzt. Ein Tippfehler hätte weder Build noch Release gestoppt.
+- **Neu:** `scripts/build-release.ps1` (PowerShell 7, gleiche Bauweise wie die übrigen Skripte) ruft
+  `scripts/build-installer.ps1` auf, berechnet SHA256 für MSI und portables ZIP und schreibt
+  `SHA256SUMS.txt`. Modi: ohne Schalter **bauen + schreiben**, `-SkipBuild` **nur Prüfsummen aus
+  vorhandenen Paketen**, `-Verify` **nur vergleichen** (Exitcode 1 bei Abweichung, fehlendem Paket
+  oder unlesbarem Eintrag). `-AdbDirectory` und `-Configuration` werden durchgereicht. Fehlt
+  `docs/releases/<Version>.md`, warnt das Skript; Tags, Releases und Push macht es ausdrücklich nicht.
+- **Format, festgeschrieben:** `<64 Hexziffern groß>  <Dateiname>`, zwei Leerzeichen, CRLF, kein
+  Kopf, keine Leerzeile, Reihenfolge **MSI, dann ZIP**. Die Reihenfolge wird nicht sortiert: ein
+  Ordinalvergleich stellt `…-x64-portable.zip` vor `…-x64.msi` (Bindestrich `-` vor Punkt `.`),
+  `Sort-Object` hängt an der Systemsprache — beides wurde bei der Umsetzung gemessen und verworfen.
+- **Zwei Fehler beim ersten Wurf, beide behoben:** (a) `Write-Output` innerhalb einer Zuweisung
+  (`$ergebnis = foreach …`) mischte Textobjekte in die Ergebnisliste, wodurch `.Name`/`.Hash` leer
+  blieben und `ContainsKey($null)` eine Ausnahme auslöste — Ergebnis und Ausgabe sind jetzt getrennt;
+  (b) die sortierte Reihenfolge kehrte MSI und ZIP um — jetzt feste Reihenfolge.
+- **Belegt (alle Läufe gegen die vorhandenen 0.3.8-Pakete):** `-SkipBuild -Verify` → zweimal `OK`,
+  Exit **0**; `-SkipBuild` schreibt eine **bytegleiche** Datei (209 Bytes, also exakt das
+  veröffentlichte Format; `F537B4FF…` MSI, `2EF1A328…` ZIP = Serverwerte); absichtlich verfälschte
+  Prüfsumme → Exit **1** mit „Datei“/„Protokoll“-Werten; umbenanntes ZIP → Exit **1** mit
+  „Paket fehlt“; `Parser::ParseFile` → 0 Syntaxfehler. PSScriptAnalyzer ist auf diesem Rechner nicht
+  installiert, deshalb kein Lint-Lauf.
+- **Doku:** `CONTRIBUTING.md` Schritt 3b/3c nutzt jetzt das Skript (statt `Get-FileHash`-Handarbeit);
+  `CHANGELOG.md` hat einen Abschnitt „Nicht veröffentlicht (Branch `alpha`)“.
+- **Bewusst nicht gemacht:** keine Versionserhöhung, kein neues Release, kein Tag, keine Änderung an
+  C#-Code oder Tests — deshalb auch kein erneuter `scripts/test.ps1`-Lauf in diesem Schritt.
+- **Weiter offen (unverändert):** Fire-TV-Hardware (M9, M10-7, M11-10), Vega-Hardware und SDK-Host
+  (M12-8), akustischer Screenreader-Hörtest, Verschlüsselung der Backup-Archive als
+  Produktentscheidung, E3 (Kodi-VPKG), Installation auf echtem Windows 10/8.1.
+
 ## Stand 09.12.2026 (siebzehnter Teil): Die 0.3.7-MSI war nicht installierbar – 0.3.8 repariert das Gatter, Abnahme am installierten Paket
 
 - **Ausgangslage:** Der sechzehnte Teil ließ die Abnahme der 0.3.7 offen. Die Installation scheiterte

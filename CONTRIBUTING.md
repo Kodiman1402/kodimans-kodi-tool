@@ -60,14 +60,15 @@ git switch master
 git commit -am "Version 0.3.9"
 git push origin master
 
-# 3b) Pakete bauen
-pwsh -File scripts/build-installer.ps1
+# 3b) Pakete bauen, Pruefsummen schreiben (ein Schritt)
+pwsh -File scripts/build-release.ps1
 # Ergebnis: artifacts/installer/Kodimans.Kodi.Tool-0.3.9-x64.msi
 #           artifacts/installer/Kodimans.Kodi.Tool-0.3.9-x64-portable.zip
+#           artifacts/installer/SHA256SUMS.txt   (MSI zuerst, dann ZIP; CRLF)
 
-# 3c) Pruefsummen erzeugen und in artifacts/installer/SHA256SUMS.txt eintragen
-Get-FileHash -Algorithm SHA256 artifacts/installer/Kodimans.Kodi.Tool-0.3.9-x64.msi
-Get-FileHash -Algorithm SHA256 artifacts/installer/Kodimans.Kodi.Tool-0.3.9-x64-portable.zip
+# 3c) Pruefsummen gegen die vorhandenen Pakete pruefen (schreibt nichts):
+pwsh -File scripts/build-release.ps1 -SkipBuild -Verify
+# Exitcode 0 = alles passt, 1 = Abweichung, fehlendes Paket oder unlesbarer Eintrag
 
 # 3d) Release-Notiz docs/releases/0.3.9.md anlegen (Aufbau wie 0.3.8.md) und committen
 
