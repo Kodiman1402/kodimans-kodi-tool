@@ -6,7 +6,7 @@ für Zugangsdaten auf noch sendet sie Tastatureingaben an fremde Fenster.
 
 | Datei | Zweck |
 | --- | --- |
-| `uia-check.ps1` | Bedient die installierte Anwendung über UI Automation und liest Gegenproben direkt am Gerät (`playback`, `liveall`, `multiprofile`, `loadcheck`, `rpctest`, …) |
+| `uia-check.ps1` | Bedient die installierte Anwendung über UI Automation und liest Gegenproben direkt am Gerät (`playback`, `liveall`, `multiprofile`, `loadcheck`, `rpctest`, …); `vega` prüft die Vega-Seite **ohne** Gerät |
 | `kodi-rpc.ps1` | Ein einzelner JSON-RPC-Aufruf an Port 9090, für Gegenproben von Hand |
 | `rotate-webserver-password.ps1` | Ersetzt `services.webserverpassword` und prüft anonyme/authentifizierte Antwort auf Port 8080 |
 
@@ -35,6 +35,9 @@ für Zugangsdaten auf noch sendet sie Tastatureingaben an fremde Fenster.
 
 # Alle 15 Live-Knöpfe mit exaktem Status
 .\uia-check.ps1 -Step liveall -Address http://192.0.2.10:8080 -VolumeTarget 40
+
+# Vega-Diagnose am installierten Paket – ohne Gerät, Adresse aus dem reservierten TEST-NET-1-Bereich
+.\uia-check.ps1 -Step vega
 
 # Webserver-Passwort rotieren (neues Passwort landet in der Zwischenablage)
 .\rotate-webserver-password.ps1 -HostName 192.0.2.10

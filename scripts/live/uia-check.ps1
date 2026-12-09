@@ -5,7 +5,7 @@
 # Parameter -Password übergeben und nie gespeichert oder protokolliert — die Ausgabe nennt nur
 # die Länge. Adressen haben bewusst keinen Vorgabewert: -Address muss beim Aufruf angegeben werden.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('open', 'dump', 'fill', 'test', 'session', 'live', 'close', 'texts', 'pwd', 'remember', 'profile', 'use', 'load', 'loadcheck', 'liveall', 'multiprofile', 'playback', 'rpctest')][string]$Step,
+    [Parameter(Mandatory = $true)][ValidateSet('open', 'dump', 'fill', 'test', 'session', 'live', 'close', 'texts', 'vega', 'pwd', 'remember', 'profile', 'use', 'load', 'loadcheck', 'liveall', 'multiprofile', 'playback', 'rpctest')][string]$Step,
     [string]$ProfileName = 'Wohnzimmer',
     [string]$Address = '',
     [string]$User = 'kodi',
@@ -15,7 +15,11 @@ param(
     [string]$VolumeTarget = '40',
     [string]$SecondName = 'Abnahme-Testprofil',
     [string]$SecondAddress = '',
-    [string]$ExePath = 'C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe'
+    [string]$ExePath = 'C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe',
+    # Adresse für die Vega-Diagnose: 192.0.2.10 liegt im reservierten TEST-NET-1-Bereich (RFC 2606),
+    # ist also kein Gerät im Netz. Port ohne Vorgabewert in der Anwendung, hier 5555 zum Prüfen.
+    [string]$VegaHost = '192.0.2.10',
+    [string]$VegaPort = '5555'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -127,6 +131,15 @@ function Read-Live($root) {
     }
     if ($found.Count -eq 0) { return '(Status nicht automatisch lesbar - texts verwenden)' }
     return ($found -join ' || ')
+}
+
+# Liest die Versionsangabe aus der Seitenleiste (Form "ALPHA · 0.3.8"). Die Version steht bewusst
+# nicht im Skript: geprüft wird, dass die installierte Anwendung eine Angabe macht.
+function Read-VersionLabel($root) {
+    $c = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+    $hit = @($root.FindAll($TS::Descendants, $c)) | Where-Object { $_.Current.Name -like 'ALPHA*' } | Select-Object -First 1
+    if (-not $hit) { return '(keine Versionsangabe gefunden)' }
+    return $hit.Current.Name
 }
 
 # Sammelt alle LiveRegion-Texte; Aufrufer vergleichen vor/nach einer Aktion und melden nur die neue Zeile.
@@ -465,6 +478,53 @@ switch ($Step) {
             "- $n"
         }
     }
+    # Abnahme der Vega-Diagnose am installierten Paket: Version aus der Seitenleiste, Fähigkeitsliste
+    # mit Grund, Live-Region-Feld und eine echte Prüfung gegen eine reservierte Adresse (kein Gerät).
+    'vega' {
+        if (-not (Get-Process -Name 'Kodimans.App' -ErrorAction SilentlyContinue)) {
+            Start-Process -FilePath $exe | Out-Null
+        }
+        $w = Get-AppWindow; if (-not $w) { 'Fenster nicht gefunden'; exit 1 }
+        "Fenstertitel: $($w.Current.Name)"
+        "Seitenleiste: $(Read-VersionLabel $w)"
+        Invoke-Named $w 'Vega OS (Diagnose)' | Out-Null
+        Start-Sleep -Milliseconds 800
+        $btn = Find-Name $w 'Eingegebene Adresse genau einmal prüfen'
+        if (-not $btn) { 'Abbruch: die Seite Vega OS (Diagnose) ist nicht erreichbar.'; exit 1 }
+        "Knopf Adresse-pruefen: enabled=$($btn.Current.IsEnabled), Button-Typ=$($btn.Current.ControlType.ProgrammaticName)"
+        $live = Read-ById $w 'VegaDiagnosisStatus'
+        if ($null -eq $live) { 'Abbruch: das Live-Region-Feld VegaDiagnosisStatus fehlt.'; exit 1 }
+        "Live-Region-Feld VegaDiagnosisStatus: vorhanden (Text: '$live')"
+        $caps = Find-Name $w 'Fähigkeiten und Sperren für Vega OS'
+        if (-not $caps) { 'Abbruch: die Fähigkeitsliste fehlt.'; exit 1 }
+        $tc = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
+        $texts = @($caps.FindAll($TS::Descendants, $tc) | ForEach-Object { $_.Current.Name } | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+        $rows = 0; $withReason = 0
+        for ($i = 0; $i -lt $texts.Count; $i++) {
+            if ($texts[$i] -like '*· verfügbar' -or $texts[$i] -like '*· gesperrt') {
+                $rows++
+                $reason = if ($i + 1 -lt $texts.Count) { $texts[$i + 1] } else { '' }
+                if (-not [string]::IsNullOrWhiteSpace($reason)) { $withReason++ }
+                "  - $($texts[$i])"
+            }
+        }
+        "Fähigkeitszeilen: $rows, davon mit genanntem Grund: $withReason"
+        if ($rows -eq 0 -or $withReason -ne $rows) { 'Abbruch: Zeilen ohne Grund oder Liste leer.'; exit 1 }
+        Set-Text $w 'Adresse des Geräts als IPv4 oder Name' $VegaHost | Out-Null
+        Set-Text $w 'Port des Geräts' $VegaPort | Out-Null
+        "Eingetragen: $VegaHost Port $VegaPort (reservierter TEST-NET-1-Bereich, kein Gerät im Netz)"
+        $before = $live
+        Invoke-Named $w 'Eingegebene Adresse genau einmal prüfen' | Out-Null
+        $after = $before
+        for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $after = Read-ById $w 'VegaDiagnosisStatus'
+            if ($after -and $after -ne $before) { break }
+        }
+        "Status nach der Prüfung: $after"
+        if (-not $after -or $after -eq $before) { 'Abbruch: der Status hat sich nicht geändert.'; exit 1 }
+    }
+
     'close' {
         $p = Get-Process -Name 'Kodimans.App' -ErrorAction SilentlyContinue
         if ($p) { $p.CloseMainWindow() | Out-Null; Start-Sleep -Seconds 2; 'geschlossen' } else { 'lief nicht' }
