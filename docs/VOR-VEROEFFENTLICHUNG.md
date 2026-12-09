@@ -64,10 +64,12 @@ Release-Notes bleiben inhaltlich unverändert — ersetzt wurden nur Adressen, N
 
 ## Grenzen und Restrisiko
 
-- **GitHub-Caches:** Ein Force-Push entfernt alte Commits aus den Referenzen, nicht zwingend aus
-  allen serverseitigen Zwischenspeichern. Sie sind nicht über die Oberfläche erreichbar, können
-  aber über eine bekannte SHA abrufbar bleiben. Vollständig beseitigen lässt sich das nur über eine
-  Löschanfrage beim GitHub-Support oder ein neu angelegtes Repository.
+- **GitHub liefert alte Commits weiter aus:** Beim Umschreiben am 09.12.2026 belegt — nach einem
+  Force-Push antwortete die API auf den alten Commit weiterhin mit `200` und nannte die private
+  Mailadresse in den Metadaten. Ein Force-Push entfernt Referenzen, aber keine Objekte. Deshalb
+  wurde die alte Historie in ein **privates** Archiv-Repository verschoben und das öffentliche
+  Repository **neu angelegt**; dort existieren die alten Objekte nicht. Ein reiner Force-Push ist
+  für eine Veröffentlichung also **nicht** ausreichend.
 - Ein Force-Push bricht bestehende Klone und offene Pull-Requests.
 - Das Gate ist musterbasiert. Es findet private Adressbereiche, typische Routernamen und
   Benutzerpfade — **keine** beliebigen personenbezogenen Angaben. Vor jeder Veröffentlichung
@@ -94,5 +96,8 @@ Release-Notes bleiben inhaltlich unverändert — ersetzt wurden nur Adressen, N
 - **09.12.2026:** Repository veröffentlicht. Vorher bereinigt: 122 private IPv4-Vorkommen,
   15 Rechnernamen-Vorkommen mit Domain und 14 Nennungen des Kurznamens, zwei Benutzerpfade,
   164 Commit-Metadaten mit privater Mailadresse. Historie mit `git filter-repo` umgeschrieben,
-  Force-Push, Gate mit `-IncludeHistory` → Exitcode 0, Build und Tests grün. Protokoll der
+  Gate mit `-IncludeHistory` → Exitcode 0, Build und Tests grün. Weil GitHub alte Commits trotz
+  Force-Push weiter über ihre SHA auslieferte, wurde die alte Historie als **privates** Archiv
+  (`kodimans-kodi-tool-archiv`) gesichert und das öffentliche Repository neu angelegt; dort ist der
+  alte Stand über keine SHA mehr erreichbar (geprüft: `422 No commit found`). Protokoll der
   Messwerte in `FORTSETZUNG.md`.
