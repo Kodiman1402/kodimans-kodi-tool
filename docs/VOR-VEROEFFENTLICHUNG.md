@@ -34,8 +34,8 @@ Geprüft werden die Referenzen, die tatsächlich veröffentlicht werden: Zweige,
 Lokale Werkzeug-Refs (etwa Editor-Checkpoints unter `refs/cline/…`) werden nicht gepusht und bleiben
 außen vor; ihr Inhalt liegt ausschließlich in der lokalen Kopie.
 
-Die Vorgabemuster des Skripts erkennen die privaten IPv4-Bereiche nach RFC 1918, `invalid` und
-Windows-Benutzerpfade. Sie nennen bewusst **keine** Werte dieses Projekts und sind damit selbst
+Die Vorgabemuster des Skripts erkennen die privaten IPv4-Bereiche nach RFC 1918, typische
+Router-Standarddomains und Windows-Benutzerpfade. Sie nennen bewusst **keine** Werte dieses Projekts und sind damit selbst
 veröffentlichbar. Eigene Angaben (etwa der eigene Rechnername) übergibt man lokal per `-Muster`;
 sie werden nicht in das Skript geschrieben.
 
