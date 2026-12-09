@@ -63,10 +63,13 @@ try {
     }
 
     if ($IncludeHistory) {
+        # Geprüft werden nur die veröffentlichten Referenzen (Zweige, Tags, Remote-Zweige). Lokale
+        # Werkzeug-Refs (etwa Editor-Checkpoints unter refs/cline/…) werden nicht gepusht und sind
+        # deshalb kein Bestandteil der Veröffentlichung; sie würden das Gate sonst dauerhaft füllen.
         # Kein --perl-regexp: die Muster sind engine-neutral ([0-9] statt \d). Ein Fehler des
         # git-Aufrufs darf nicht als "0 Commits" durchgehen, deshalb die Rückgabe prüfen.
         $regex = $Muster -join '|'
-        $commits = @(git log --all --pretty=format:'%h %s' -G $regex 2>$null)
+        $commits = @(git log --branches --tags --remotes --pretty=format:'%h %s' -G $regex 2>$null)
         if ($LASTEXITCODE -ne 0) {
             "WARNUNG: git log ist fehlgeschlagen (Exitcode $LASTEXITCODE) — die Historie wurde NICHT geprüft."
             $commitTreffer = -1

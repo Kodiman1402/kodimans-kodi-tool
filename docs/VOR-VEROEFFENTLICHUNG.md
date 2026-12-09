@@ -24,10 +24,14 @@ Historie entfernt. Dieses Dokument ist die Regel dafür, nicht nur eine einmalig
 pwsh -File scripts/check-publication.ps1 -IncludeHistory
 ```
 
-- **Exitcode 0** = keine Treffer im Arbeitsstand **und** in der Historie → veröffentlichungsreif.
+- **Exitcode 0** = keine Treffer im Arbeitsstand **und** in der veröffentlichten Historie → veröffentlichungsreif.
 - **Exitcode 1** = Treffer; die Ausgabe nennt Datei, Anzahl und Zeilen.
 - **Exitcode 2** = kein Git-Repository gefunden.
 - `-WarnOnly` liefert nur einen Bericht mit Exitcode 0 (für Zwischenstände).
+
+Geprüft werden die Referenzen, die tatsächlich veröffentlicht werden: Zweige, Tags und Remote-Zweige.
+Lokale Werkzeug-Refs (etwa Editor-Checkpoints unter `refs/cline/…`) werden nicht gepusht und bleiben
+außen vor; ihr Inhalt liegt ausschließlich in der lokalen Kopie.
 
 Die Vorgabemuster des Skripts erkennen die privaten IPv4-Bereiche nach RFC 1918, `invalid` und
 Windows-Benutzerpfade. Sie nennen bewusst **keine** Werte dieses Projekts und sind damit selbst
