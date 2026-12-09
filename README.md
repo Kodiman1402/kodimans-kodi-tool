@@ -1,8 +1,20 @@
 # Kodimans Kodi Tool
 
+> ## ☕ Unterstützt meine Arbeit
+>
+> [![Ein Kaffee für Kodiman](https://img.shields.io/badge/Ko--fi-Ein%20Kaffee%20f%C3%BCr%20Kodiman-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/kodimanhimself)
+>
+> **Ein Kaffee für Kodiman:** **[ko-fi.com/kodimanhimself](https://ko-fi.com/kodimanhimself)**
+>
+> **Telegram-Kanal:** [t.me/Kodiman](https://t.me/Kodiman) · **Webseite:** [website.kodiman.uk](https://website.kodiman.uk)
+
+**Alpha-Version:** Dieses Programm ist eine frühe Entwicklungsfassung. Es funktioniert, ist aber
+weder vollständig abgenommen noch für den täglichen Einsatz gedacht; die Alpha-Kennzeichnung gilt
+für Programm, Release und Doku.
+
 Unabhängiges Windows-Werkzeug für Kodi. Dieses Projekt ist kein offizielles Produkt des Kodi-Projekts.
 
-**Status: Version 0.3.7 (Entwicklungsstand 09.12.2026).** Das Repository ist seit 09.12.2026 öffentlich; Messprotokolle und Tests nennen nur reservierte Beispielwerte (`192.0.2.0/24`, `kodi-beispiel.invalid`), siehe [docs/VOR-VEROEFFENTLICHUNG.md](docs/VOR-VEROEFFENTLICHUNG.md). Die Meilensteine M1–M7 und das Release-Paket M8 wurden am 07.12.2026 durch `Kodiman_Himself` abgenommen (Nachweise in `docs/meilensteine/M*-ABNAHME.md`). **M9 (Fire TV/ADB)**, **M10 (kabelloses ADB über WLAN)** und **M11 (Fire-TV-Fernbedienung)** sind umgesetzt, aber **nicht abgenommen**: Es war kein Fire-TV-Gerät angeschlossen, der Live-Nachweis fehlt (`docs/meilensteine/M9-FireTV-ADB.md`, `M10-WLAN-ADB.md`, `M11-FireTV-Fernbedienung.md`). **M12 (Vega OS)** ist seit 0.3.7 als reine Diagnose einer eingegebenen Adresse in der Oberfläche bedienbar (Entscheidung E1 = a); VDA, VPKG, Geräteprotokolle und Kodi-Aktionen bleiben gesperrt, ein Live-Nachweis fehlt. Es gibt einen **unsignierten MSI-Installer** (Erstellungsweg im Abschnitt Installation), aber **keine Codesignatur und kein automatisches Update** (Entscheidung siehe unten). Für produktive Kodi-Daten gilt weiterhin: keine Änderung ohne ausdrückliche Bestätigung. Informationen zu Build und Projektstand stehen in [START.md](START.md) und [FORTSETZUNG.md](FORTSETZUNG.md).
+**Status: Alpha, Version 0.3.7 (Entwicklungsstand 09.12.2026).** Das Repository ist seit 09.12.2026 öffentlich; Messprotokolle und Tests nennen nur reservierte Beispielwerte (`192.0.2.0/24`, `kodi-beispiel.invalid`), siehe [docs/VOR-VEROEFFENTLICHUNG.md](docs/VOR-VEROEFFENTLICHUNG.md). Die Meilensteine M1–M7 und das Release-Paket M8 wurden am 07.12.2026 durch `Kodiman_Himself` abgenommen (Nachweise in `docs/meilensteine/M*-ABNAHME.md`). **M9 (Fire TV/ADB)**, **M10 (kabelloses ADB über WLAN)** und **M11 (Fire-TV-Fernbedienung)** sind umgesetzt, aber **nicht abgenommen**: Es war kein Fire-TV-Gerät angeschlossen, der Live-Nachweis fehlt (`docs/meilensteine/M9-FireTV-ADB.md`, `M10-WLAN-ADB.md`, `M11-FireTV-Fernbedienung.md`). **M12 (Vega OS)** ist seit 0.3.7 als reine Diagnose einer eingegebenen Adresse in der Oberfläche bedienbar (Entscheidung E1 = a); VDA, VPKG, Geräteprotokolle und Kodi-Aktionen bleiben gesperrt, ein Live-Nachweis fehlt. Es gibt einen **unsignierten MSI-Installer** (Erstellungsweg im Abschnitt Installation), aber **keine Codesignatur und kein automatisches Update** (Entscheidung siehe unten). Für produktive Kodi-Daten gilt weiterhin: keine Änderung ohne ausdrückliche Bestätigung. Informationen zu Build und Projektstand stehen in [START.md](START.md) und [FORTSETZUNG.md](FORTSETZUNG.md).
 
 ## Was das Tool können soll
 

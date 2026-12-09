@@ -88,6 +88,7 @@ Release-Notes bleiben inhaltlich unverändert — ersetzt wurden nur Adressen, N
 - [ ] `pwsh -File scripts/check-publication.ps1 -IncludeHistory` → **Exitcode 0**
 - [ ] `dotnet build` und `dotnet test` grün
 - [ ] Release-Artefakte (MSI, ZIP) **aus dem bereinigten Stand** neu gebaut und Packungsinhalt geprüft (`msiexec /a`, keine alten Werte)
+- [ ] Alpha-Kennzeichnung stimmt überein: Repo-Beschreibung nennt Spendenlink zuerst, Release ist **Pre-Release**, Fenstertitel endet auf „– Alpha“, Seitenleiste zeigt „ALPHA · <Version>“
 - [ ] GitHub: Secret Scanning und Push Protection aktiviert
 - [ ] Entscheidung dokumentiert (wer, wann) — diese Datei fortschreiben, nicht löschen
 
