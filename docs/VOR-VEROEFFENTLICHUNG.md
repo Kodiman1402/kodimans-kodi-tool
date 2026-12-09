@@ -87,6 +87,7 @@ Release-Notes bleiben inhaltlich unverändert — ersetzt wurden nur Adressen, N
 - [ ] Historie bereinigt (Force-Push) und lokale Klone als veraltet gekennzeichnet
 - [ ] `pwsh -File scripts/check-publication.ps1 -IncludeHistory` → **Exitcode 0**
 - [ ] `dotnet build` und `dotnet test` grün
+- [ ] Release-Artefakte (MSI, ZIP) **aus dem bereinigten Stand** neu gebaut und Packungsinhalt geprüft (`msiexec /a`, keine alten Werte)
 - [ ] GitHub: Secret Scanning und Push Protection aktiviert
 - [ ] Entscheidung dokumentiert (wer, wann) — diese Datei fortschreiben, nicht löschen
 

@@ -212,7 +212,10 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
         _session = null;
         Changed(nameof(HasSession));
         var configured = AdbPath.Trim();
-        var location = AdbToolLocator.Locate(configured.Length == 0 ? null : configured);
+        // Das Programmverzeichnis wird mitgegeben, damit ein vom Installer mitgeliefertes
+        // platform-tools-Verzeichnis ohne PATH-Eintrag gefunden wird.
+        var location = AdbToolLocator.Locate(configured.Length == 0 ? null : configured,
+            applicationDirectory: AppContext.BaseDirectory);
         if (location.State != AdbToolState.Found || location.ExecutablePath is null)
         {
             ToolStatus = location.State switch

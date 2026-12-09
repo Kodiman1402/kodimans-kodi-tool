@@ -87,6 +87,19 @@ await Test("Werkzeugsuche akzeptiert nur vollständige adb.exe-Pfade und nutzt f
             "Nicht gefunden nicht gemeldet.");
         var pathOnly = AdbToolLocator.Locate(null, Path.Combine(root, "leer"), sdk);
         Check(pathOnly.State == AdbToolState.Found && pathOnly.ExecutablePath == executable, "PATH-Eintrag wurde nicht genutzt.");
+
+        // Vom Installer mitgelieferte Platform-Tools liegen neben dem Programm und werden ohne
+        // PATH-Eintrag gefunden; sie haben Vorrang vor einem Android-SDK im Benutzerprofil.
+        var programDir = Path.Combine(root, "Programm");
+        var bundled = Path.Combine(programDir, AdbToolLocator.BundledDirectoryName);
+        Directory.CreateDirectory(bundled);
+        var bundledAdb = Path.Combine(bundled, AdbToolLocator.ExecutableName);
+        File.WriteAllText(bundledAdb, string.Empty);
+        var fromProgram = AdbToolLocator.Locate(null, root, string.Empty, applicationDirectory: programDir);
+        Check(fromProgram.State == AdbToolState.Found && fromProgram.ExecutablePath == bundledAdb,
+            "Mitgelieferte Platform-Tools neben dem Programm wurden nicht gefunden.");
+        Check(AdbToolLocator.Locate(null, root, string.Empty, applicationDirectory: Path.Combine(root, "ohne"))
+            .State == AdbToolState.Found, "Ohne eigenen Ordner muss das SDK weiterhin gefunden werden.");
     }
     finally { Directory.Delete(root, recursive: true); }
     return Task.CompletedTask;

@@ -18,6 +18,14 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Eine neuere Version von Kodimans Kodi Tool ist bereits installiert." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- Mindestvoraussetzung. Die MSI enthaelt die .NET-10-Laufzeit (self-contained), die
+         Windows 10 ab Build 14393 (Version 1607) verlangt. VersionNT64 allein genuegt nicht,
+         weil Windows 8.1 ebenfalls 6.3 und damit 603 meldet; WindowsBuild gibt es erst ab
+         Windows 10. Aeltere Systeme erhalten eine klare Meldung statt einer installierten,
+         nicht startfaehigen Anwendung. -->
+    <Launch Condition="Installed OR (VersionNT64 &gt;= 603 AND WindowsBuild &gt;= 14393)"
+            Message="Kodimans Kodi Tool benoetigt Windows 10 ab Version 1607 (Build 14393) oder Windows 11, jeweils 64 Bit." />
+
     <!-- Per-machine-Installation nach "Program Files". -->
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Kodimans Kodi Tool" />

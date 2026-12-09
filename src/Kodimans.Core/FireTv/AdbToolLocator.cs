@@ -7,16 +7,20 @@ public sealed record AdbToolLocation(AdbToolState State, string? ExecutablePath)
 
 /// <summary>
 /// Locates <c>adb.exe</c> by fixed rules: an explicitly configured path wins and is validated
-/// strictly, otherwise known Android SDK locations and the PATH variable are probed. Only real
-/// executables are accepted; batch files and relative paths are rejected so that no shell is
-/// involved. Nothing is executed, downloaded or installed here.
+/// strictly, otherwise a copy shipped next to the program (<c>platform-tools</c> beside the
+/// executable, if the installer was built with one), known Android SDK locations and the PATH
+/// variable are probed. Only real executables are accepted; batch files and relative paths are
+/// rejected so that no shell is involved. Nothing is executed, downloaded or installed here.
 /// </summary>
 public static class AdbToolLocator
 {
     public const string ExecutableName = "adb.exe";
 
+    /// <summary>Folder beside the program that an installer may fill with platform-tools.</summary>
+    public const string BundledDirectoryName = "platform-tools";
+
     public static AdbToolLocation Locate(string? configuredPath = null, string? localApplicationData = null,
-        string? pathVariable = null, Func<string, bool>? fileExists = null)
+        string? pathVariable = null, Func<string, bool>? fileExists = null, string? applicationDirectory = null)
     {
         var exists = fileExists ?? File.Exists;
         if (configuredPath is not null)
@@ -26,7 +30,7 @@ public static class AdbToolLocator
             return new(AdbToolState.Found, Path.GetFullPath(candidate));
         }
 
-        foreach (var directory in CandidateDirectories(localApplicationData))
+        foreach (var directory in CandidateDirectories(localApplicationData, applicationDirectory))
         {
             var candidate = Path.Combine(directory, ExecutableName);
             if (IsAcceptableExecutable(candidate) && exists(candidate)) return new(AdbToolState.Found, Path.GetFullPath(candidate));
@@ -42,14 +46,17 @@ public static class AdbToolLocator
     }
 
     /// <summary>Fixed search order without directory walking: bounded and predictable.</summary>
-    public static IReadOnlyList<string> CandidateDirectories(string? localApplicationData = null)
+    public static IReadOnlyList<string> CandidateDirectories(string? localApplicationData = null,
+        string? applicationDirectory = null)
     {
         var local = string.IsNullOrWhiteSpace(localApplicationData)
             ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
             : localApplicationData;
         var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var directories = new List<string>(5);
+        var directories = new List<string>(6);
+        if (!string.IsNullOrWhiteSpace(applicationDirectory))
+            directories.Add(Path.Combine(applicationDirectory, BundledDirectoryName));
         if (!string.IsNullOrWhiteSpace(local)) directories.Add(Path.Combine(local, "Android", "Sdk", "platform-tools"));
         if (!string.IsNullOrWhiteSpace(programFiles)) directories.Add(Path.Combine(programFiles, "Android", "platform-tools"));
         if (!string.IsNullOrWhiteSpace(programFilesX86)) directories.Add(Path.Combine(programFilesX86, "Android", "platform-tools"));

@@ -1,0 +1,60 @@
+name: Release bauen
+
+# Baut MSI und portables ZIP aus dem Tag und hängt sie an das GitHub-Release.
+# Manuell: Actions -> "Release bauen" -> Run workflow mit vorhandenem Tag.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release-Tag (z. B. v0.3.7)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  pakete:
+    runs-on: windows-latest
+    steps:
+      - name: Quellcode auschecken
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: .NET SDK einrichten
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: WiX Toolset installieren
+        run: dotnet tool install --global wix
+
+      # Bricht ab, wenn der Publish nicht self-contained ist (die MSI muss die .NET-Laufzeit
+      # enthalten) oder wenn die MSI die ICE-Pruefung nicht besteht.
+      - name: Installer und portables ZIP bauen
+        run: pwsh -NoProfile -File scripts/build-installer.ps1
+
+      - name: Pruefsummen erzeugen
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem 'artifacts/installer/*.msi', 'artifacts/installer/*-portable.zip'
+          $lines = foreach ($file in $files) {
+            '{0}  {1}' -f (Get-FileHash -Algorithm SHA256 -LiteralPath $file.FullName).Hash, $file.Name
+          }
+          $lines | Set-Content -Encoding ascii 'artifacts/installer/SHA256SUMS.txt'
+          Get-Content 'artifacts/installer/SHA256SUMS.txt'
+
+      - name: Release veroeffentlichen
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if (-not $tag) { throw 'Kein Tag angegeben.' }
+          gh release view $tag --repo ${{ github.repository }} *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag --repo ${{ github.repository }} --title "Kodimans Kodi Tool $tag" --notes "Pakete automatisch aus dem Tag gebaut; Laufzeit ist enthalten, ADB bleibt optional (siehe README)."
+          }
+          gh release upload $tag 'artifacts/installer/*.msi' 'artifacts/installer/*-portable.zip' 'artifacts/installer/SHA256SUMS.txt' --repo ${{ github.repository }} --clobber
