@@ -87,4 +87,7 @@ Gleitchreibung mit Live-Region: Das UIA-Ereignis `LiveRegionChanged` und der Tex
   auf `master`“. Beides ist vertretbar. Solange das Programm selbst als Alpha läuft, heißt der Zweig
   hier `alpha`; wird das Projekt stabil, ist `develop` der passendere Name — das wäre eine Umbenennung,
   keine Historienänderung.
+- **Verbindlich:** Der vollständige Ablauf mit den Befehlen (Arbeit auf `alpha`, Prüflauf, Merge nach
+  `master`, Version/Paket/Tag/Release, Rückfluss `master` → `alpha`) steht in
+  [CONTRIBUTING.md](CONTRIBUTING.md).
 

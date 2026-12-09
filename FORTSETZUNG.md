@@ -53,7 +53,10 @@
   veröffentlichten Stand (`adb44a1`, Version 0.3.8, Tag `v0.3.8`). Die weitere Arbeit läuft auf dem
   neuen Branch **`alpha`**, angelegt aus `master` und zunächst inhaltsgleich; lokal ist `alpha`
   ausgecheckt und verfolgt `origin/alpha`. Der Build-Workflow prüft jetzt `master` **und** `alpha`,
-  `release.yml` bleibt taggesteuert. Beschreibung des Ablaufs in `README.md`, Abschnitt „Branches“.
+  `release.yml` bleibt taggesteuert. Beschreibung des Ablaufs in `README.md`, Abschnitt „Branches“,
+  und verbindlich mit Befehlen in **`CONTRIBUTING.md`** (neu, 09.12.2026): Arbeit auf `alpha` →
+  `scripts/test.ps1` grün → Merge nach `master` → Version in `Directory.Build.props`, MSI/ZIP über
+  `scripts/build-installer.ps1`, Tag und `gh release create` → Rückfluss `master` nach `alpha`.
   Offen (nicht eingerichtet, weil eine Entscheidung des Repository-Inhabers): Branch-Schutz für
   `master`, damit dort nur noch geprüfte Stände landen.
 
