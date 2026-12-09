@@ -12,7 +12,8 @@ Historie entfernt. Dieses Dokument ist die Regel dafür, nicht nur eine einmalig
   garantieren, dass nichts davon auf echte Geräte zeigt.
 - Benutzerpfade erscheinen als `C:\Users\<Benutzer>` beziehungsweise `/Users/<Benutzer>`.
 - Commit-Metadaten (Autor und Committer) nutzen die GitHub-noreply-Adresse; eine private
-  Mailadresse gehört weder in Commits noch in die Konfiguration dieses Repositories.
+  Mailadresse gehört weder in Commits noch in die Konfiguration dieses Repositories. Das gilt auch
+  für `git config user.email` — sonst trägt der nächste Commit sie wieder hinein.
 - Live-Werkzeuge unter `scripts/live/` nehmen Ziel, Port und Zugangsdaten ausschließlich als
   Pflichtparameter an; es gibt keine Vorgabewerte und keine Klartext-Geheimnisse im Repository.
 - Echte Werte gehören in lokale, nicht versionierte Dateien oder in die Zwischenablage — nie in
@@ -99,5 +100,8 @@ Release-Notes bleiben inhaltlich unverändert — ersetzt wurden nur Adressen, N
   Gate mit `-IncludeHistory` → Exitcode 0, Build und Tests grün. Weil GitHub alte Commits trotz
   Force-Push weiter über ihre SHA auslieferte, wurde die alte Historie als **privates** Archiv
   (`kodimans-kodi-tool-archiv`) gesichert und das öffentliche Repository neu angelegt; dort ist der
-  alte Stand über keine SHA mehr erreichbar (geprüft: `422 No commit found`). Protokoll der
-  Messwerte in `FORTSETZUNG.md`.
+  alte Stand über keine SHA mehr erreichbar (geprüft: `422 No commit found`). Ein dabei mit der
+  lokalen Git-Konfiguration erzeugter Doku-Commit trug die private Adresse erneut in den Metadaten;
+  deshalb wurde die Konfiguration auf die noreply-Adresse umgestellt, die Historie erneut
+  umgeschrieben und der Zwischenstand als `kodimans-kodi-tool-zwischenstand` **privat** gestellt.
+  Protokoll der Messwerte in `FORTSETZUNG.md`.
