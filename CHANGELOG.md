@@ -18,8 +18,9 @@
   das ZIP — dieselben Werte, die auf dem Server liegen); `-Verify` meldet zweimal `OK` und Exit 0;
   eine absichtlich verfälschte Prüfsumme führt zu Exit 1 mit Datei- und Protokollwert; ein
   umbenanntes ZIP führt zu Exit 1 mit „Paket fehlt“; `Parser::ParseFile` meldet 0 Syntaxfehler.
-  **Keine Programmänderung:** kein C#-Code und keine Version geändert, deshalb kein erneuter
-  Testlauf; das Skript startet nichts von allein (kein Tag, kein Release, kein Push).
+  **Keine Programmänderung:** kein C#-Code und keine Version geändert; `scripts/test.ps1` lief
+  trotzdem (Exit 0, **332 `PASS`/0 `FAIL`/1 `SKIP`**). Das Skript startet nichts von allein (kein Tag,
+  kein Release, kein Push).
 
 ## 0.3.8 (09.12.2026)
 

@@ -27,8 +27,12 @@
   installiert, deshalb kein Lint-Lauf.
 - **Doku:** `CONTRIBUTING.md` Schritt 3b/3c nutzt jetzt das Skript (statt `Get-FileHash`-Handarbeit);
   `CHANGELOG.md` hat einen Abschnitt „Nicht veröffentlicht (Branch `alpha`)“.
+- **Messstand (auch für eine reine Werkzeugänderung erhoben):** `scripts/test.ps1` Exit **0** mit
+  **332 `PASS`/0 `FAIL`/1 `SKIP`** — unverändert zum 0.3.8-Lauf, wie erwartet, weil kein C#-Code
+  angefasst wurde; Prüfsummenprüfung Exit **0**; CI-Lauf `48275443562` für `alpha` grün (Build in
+  Debug und Release, Formatierungsprüfung).
 - **Bewusst nicht gemacht:** keine Versionserhöhung, kein neues Release, kein Tag, keine Änderung an
-  C#-Code oder Tests — deshalb auch kein erneuter `scripts/test.ps1`-Lauf in diesem Schritt.
+  C#-Code oder Tests.
 - **Weiter offen (unverändert):** Fire-TV-Hardware (M9, M10-7, M11-10), Vega-Hardware und SDK-Host
   (M12-8), akustischer Screenreader-Hörtest, Verschlüsselung der Backup-Archive als
   Produktentscheidung, E3 (Kodi-VPKG), Installation auf echtem Windows 10/8.1.

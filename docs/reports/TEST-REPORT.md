@@ -607,3 +607,19 @@ Vier Fehlerbehebungen aus dem Betrieb, jeweils in der installierten Vorversion n
 
 **Nicht geprüft.** Fire-TV-Hardware (M9, M10-7, M11-10), Vega-Hardware und SDK-Host (M12-8), akustischer Screenreader-Hörtest, Installation auf einem echten Windows 10 oder Windows 8.1 (das Gatter soll Windows 8.1 weiterhin abweisen — auf diesem Rechner nicht reproduzierbar, weil der Installer dort falsche Werte liefert), Codesignatur und Auto-Update. Details: `docs/releases/0.3.8.md`.
 
+## Messstand 09.12.2026 (achtzehnter Teil) – Release-Prüfsummen: Skript gegen die 0.3.8-Pakete geprüft
+
+Anlass: `scripts/build-release.ps1` ist neu (Prüfsummendatei statt Handarbeit). Geprüft wurde gegen die **vorhandenen, veröffentlichten** 0.3.8-Pakete; kein Paket wurde neu gebaut, damit die Datei mit den Serverwerten vergleichbar bleibt.
+
+| Prüfung | Aufruf | Ergebnis |
+|---|---|---|
+| Vergleich Pakete ↔ Prüfsummendatei | `build-release.ps1 -SkipBuild -Verify` | Exit **0**, zwei `OK` (`…-x64.msi`, `…-x64-portable.zip`) |
+| Datei neu erzeugen | `build-release.ps1 -SkipBuild` | Exit **0**, Ergebnis **bytegleich** zur veröffentlichten Datei (209 Bytes; `F537B4FF…` MSI, `2EF1A328…` ZIP) |
+| Verfälschte Prüfsumme | Eintrag auf `0000…` gesetzt, dann `-Verify` | Exit **1**, Meldung mit Datei- und Protokollwert |
+| Fehlendes Paket | ZIP vorübergehend umbenannt, dann `-Verify` | Exit **1**, „FEHLER: Paket fehlt: …“ |
+| Syntaxprüfung | `[Parser]::ParseFile` | **0** Fehler |
+
+**Messstand.** `scripts/test.ps1` Exit **0** mit **332 `PASS`/0 `FAIL`/1 `SKIP`** (unverändert; kein C#-Code geändert). CI-Lauf `48275443562` für den Branch `alpha`: grün (Build Debug und Release, `dotnet format whitespace --verify-no-changes`). `PSScriptAnalyzer` ist auf diesem Rechner nicht installiert — **kein** Lint-Lauf, das bleibt offen.
+
+**Nicht geprüft.** Alles Hardwaregebundene bleibt unverändert offen (Fire-TV, Vega/SDK-Host, Screenreader-Hörtest, Windows 10/8.1-Installation, Codesignatur, Auto-Update). Ein Bauweg ohne `-SkipBuild` wurde in diesem Schritt **nicht** ausgeführt (er hätte die Pakete und damit die Prüfsummen verändert).
+
