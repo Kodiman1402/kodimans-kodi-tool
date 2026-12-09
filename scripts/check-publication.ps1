@@ -1,24 +1,31 @@
 # Prüft, ob das Repository Angaben enthält, die vor einer Veröffentlichung entfernt werden müssen.
 #
-# Hintergrund: Solange das Projekt privat bleibt, sind die echten Geräteangaben (private IP,
-# Rechnername) bewusst in Messprotokollen und Release-Notes dokumentiert — sie belegen die Läufe.
-# Vor einer Veröffentlichung müssen sie verschwinden, und zwar NICHT nur im Arbeitsstand,
-# sondern auch in der Historie (siehe docs/VOR-VEROEFFENTLICHUNG.md).
+# Hintergrund: Messprotokolle, Release-Notes und Tests dürfen in einem öffentlichen Repository keine
+# echten Geräteangaben enthalten — weder private IPv4-Adressen noch Rechnernamen oder Benutzerpfade.
+# Geprüft wird der Arbeitsstand UND die Historie: Dateien zu bereinigen genügt nicht, alte Commits
+# bleiben über ihre SHA abrufbar (siehe docs/VOR-VEROEFFENTLICHUNG.md).
 #
 # Aufruf: check-publication.ps1 [-Muster <regex>,...] [-IncludeHistory] [-WarnOnly]
 #   -IncludeHistory  durchsucht zusätzlich alle Commits (git log --all -G)
 #   -WarnOnly        meldet Treffer, gibt aber Exitcode 0 zurück (für Zwischenstände)
 #
-# Die Dokumentation nennt die Werte absichtlich in [.]-Notation (z. B. 192.0.2.121) und den
-# Rechnernamen verkürzt, damit sie die Ersetzung anleiten kann, ohne selbst als Treffer zu gelten.
-# Der Rechnername steht hier geteilt ("kodi-" + "Beispiel"), damit diese Datei sich nicht selbst findet;
-# das Muster bleibt bewusst breit, weil der Name auch ohne Domain (nur "…beispiel") vorkommt.
+# Die Vorgabemuster erkennen die reservierten privaten Adressbereiche (RFC 1918), typische
+# Router-Namen und Benutzerpfade. Sie nennen bewusst keine Werte dieses Projekts und sind damit
+# selbst veröffentlichbar; eigene Angaben (etwa der eigene Rechnername) übergibt man lokal per
+# -Muster und schreibt sie nicht in dieses Skript.
+#
 # Adressmuster mit [0-9] statt \d: git versteht in seinen Suchmustern kein \d (am 08.12.2026 belegt:
 # \d fand 0 Commits, [0-9] fand 14) — das Muster muss in .NET und in git dasselbe finden.
 #
 # Rückgabe: 0 = keine Treffer (veröffentlichungsreif), 1 = Treffer, 2 = kein Git-Repository.
 param(
-    [string[]]$Muster = @('192\.168\.178\.[0-9]{1,3}', ('kodi-' + 'Beispiel'), 'fritz\.box'),
+    [string[]]$Muster = @(
+        '192\.168\.[0-9]{1,3}\.[0-9]{1,3}',
+        '10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}',
+        '172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}',
+        'fritz\.box',
+        'Users[\\/][A-Za-z0-9._-]+'
+    ),
     [switch]$IncludeHistory,
     [switch]$WarnOnly
 )

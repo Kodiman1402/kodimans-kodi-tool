@@ -1,9 +1,22 @@
-# Vor der Veröffentlichung: Geräteangaben entfernen
+# Vor der Veröffentlichung: keine echten Geräteangaben
 
-**Entscheidung (Kodiman_Himself, 08.12.2026):** Die echten Geräteangaben bleiben im Repository,
-**solange es privat ist**. Sie belegen die Messungen in Release-Notes und Testbericht. Vor einer
-Veröffentlichung (öffentliches GitHub-Repository, ZIP-Weitergabe, Vorlage bei Dritten) müssen sie
-entfernt werden. Diese Datei ist die Checkliste dafür.
+**Entscheidung (Kodiman_Himself, 08.12.2026; ausgeführt am 09.12.2026):** Solange das Repository
+privat war, durften echte Geräteangaben in Messprotokollen und Release-Notes stehen — sie belegten
+die Läufe. Mit der Veröffentlichung am 09.12.2026 wurden sie aus dem Arbeitsstand **und** aus der
+Historie entfernt. Dieses Dokument ist die Regel dafür, nicht nur eine einmalige Notiz.
+
+## Regeln (gelten dauerhaft)
+
+- Dokumentation und Tests nennen ausschließlich reservierte Werte: `192.0.2.0/24` (RFC 5737,
+  TEST-NET-1) und `kodi-beispiel.invalid` (RFC 2606). Beide sind für Beispiele reserviert und
+  garantieren, dass nichts davon auf echte Geräte zeigt.
+- Benutzerpfade erscheinen als `C:\Users\<Benutzer>` beziehungsweise `/Users/<Benutzer>`.
+- Commit-Metadaten (Autor und Committer) nutzen die GitHub-noreply-Adresse; eine private
+  Mailadresse gehört weder in Commits noch in die Konfiguration dieses Repositories.
+- Live-Werkzeuge unter `scripts/live/` nehmen Ziel, Port und Zugangsdaten ausschließlich als
+  Pflichtparameter an; es gibt keine Vorgabewerte und keine Klartext-Geheimnisse im Repository.
+- Echte Werte gehören in lokale, nicht versionierte Dateien oder in die Zwischenablage — nie in
+  versionierte Dateien, Protokolle oder Commit-Nachrichten.
 
 ## Gate: ein Befehl entscheidet
 
@@ -16,78 +29,66 @@ pwsh -File scripts/check-publication.ps1 -IncludeHistory
 - **Exitcode 2** = kein Git-Repository gefunden.
 - `-WarnOnly` liefert nur einen Bericht mit Exitcode 0 (für Zwischenstände).
 
-## Stand 08.12.2026: 80 Vorkommen in 15 Dateien
+Die Vorgabemuster des Skripts erkennen die privaten IPv4-Bereiche nach RFC 1918, `invalid` und
+Windows-Benutzerpfade. Sie nennen bewusst **keine** Werte dieses Projekts und sind damit selbst
+veröffentlichbar. Eigene Angaben (etwa der eigene Rechnername) übergibt man lokal per `-Muster`;
+sie werden nicht in das Skript geschrieben.
 
-| Datei | Vorkommen | Datei | Vorkommen |
-| --- | --- | --- | --- |
-| `FORTSETZUNG.md` | 19 | `docs/releases/0.3.4.md` | 1 |
-| `docs/releases/0.3.3-abnahme.md` | 9 | `docs/releases/0.3.5.md` | 8 |
-| `docs/releases/0.3.6.md` | 9 | `docs/reports/TEST-REPORT.md` | 8 |
-| `CHANGELOG.md` | 7 | `docs/releases/0.3.2.md` | 3 |
-| `docs/releases/0.3.3.md` | 1 | `docs/meilensteine/M7-ABNAHME.md` | 1 |
-| `ROADMAP.md` | 2 | `tests/Kodimans.UnitTests/DeviceStoreTests.cs` | 2 |
-| `tests/Kodimans.UnitTests/KodiDeviceTests.cs` | 5 | `tests/Kodimans.UnitTests/KodiMdnsDiscoveryTests.cs` | 2 |
-| `tests/Kodimans.UnitTests/MdnsMessageReaderTests.cs` | 3 | | |
+## Stand 09.12.2026: was entfernt wurde
 
-Betroffen sind drei Angaben: die private Geräteadresse `192.0.2.121`, die Adresse des
-Testprofils `192.0.2.99` und der Rechnername des Testrechners (Kurzname `kodi-beispiel`,
-Domain `invalid`). Die Unit-Tests nutzen `192.0.2.20` — fiktiv, aber aus demselben
-Subnetz und damit derselben Zuordnung fähig. Adressen stehen hier in `[.]`-Notation, der Rechnername
-verkürzt; den vollständigen Namen nennt die Trefferausgabe des Prüfskripts. So zählt diese Datei
-nicht selbst als Treffer und bleibt als Anleitung brauchbar.
-
-## Ersetzungsplan (reservierte Platzhalter)
-
-| bisher | künftig | Begründung |
+| Kategorie | Umfang | Ersetzt durch |
 | --- | --- | --- |
-| `192.0.2.121` | `192.0.2.10` | RFC 5737 (TEST-NET-1), für Dokumentation reserviert |
-| `192.0.2.99` | `192.0.2.11` | dito |
-| `192.0.2.20` (Tests) | `192.0.2.20` | dito |
-| Rechnername `kodi-beispiel`, Domain `invalid` | `kodi-beispiel.invalid` | RFC 2606, garantiert nicht auflösbar |
-| Benutzername `kodi` | bleibt | Kodi-Standardname, kein Personenbezug |
+| private IPv4-Adressen (RFC 1918) | 122 Vorkommen in Doku, Release-Notes und Tests | `192.0.2.<letztes Oktett>` |
+| Rechnername und lokale Domain | 15 Vorkommen mit Domain, 14 Nennungen des Kurznamens | `kodi-beispiel.invalid` |
+| private E-Mail-Adresse | 164 Commit-Metadaten (Autor und Committer) | `29462188+Kodiman1402@users.noreply.github.com` |
+| Benutzerpfade | 2 Stellen in `FORTSETZUNG.md` | `<Benutzer>` |
 
-## Der Punkt, den man leicht übersieht: die Historie
+Bewusst **nicht** ersetzt: `kodi` als Kodi-Standardbenutzername, fiktive Gerätekennungen
+(`R51TESTDEVICE`), die reservierten Beispieladressen selbst. Die Messergebnisse in den
+Release-Notes bleiben inhaltlich unverändert — ersetzt wurden nur Adressen, Namen und Pfade.
 
-**Dateien zu bereinigen genügt nicht.** Jeder alte Commit bleibt über seine SHA abrufbar
-(`https://github.com/<owner>/<repo>/commit/<sha>`), solange er im Repository existiert. Nach dem
-Bereinigen im Arbeitsstand meldet `check-publication.ps1 -IncludeHistory` deshalb weiterhin Treffer:
-am 08.12.2026 mehr als ein Dutzend Commits (die Ausgabe nennt die aktuelle Zahl). Die Zahl wächst mit
-jedem Commit, der die Muster selbst enthält — auch mit Änderungen am Prüfskript, das die Muster
-zwangsläufig nennt. Maßgeblich ist deshalb nicht eine Zahl, sondern der Exitcode der Ausgabe.
+## Vorgehen bei einer solchen Bereinigung (nachvollziehbar)
 
-Vorgehen, Variante A (Historie umschreiben, Historie bleibt erhalten):
+1. Sicherung des vollständigen Repositorys als Bundle (nicht versioniert, unter `artifacts/`).
+2. Arbeitsstand bereinigen und committen; das Gate im Arbeitsstand muss sauber sein.
+3. Historie mit `git filter-repo` umschreiben: `--replace-text` (Dateiinhalte),
+   `--replace-message` (Commit-Nachrichten) und `--mailmap` (Autor-/Committer-Adressen).
+4. Force-Push aller Zweige und Tags. Jeder andere Klon ist danach veraltet und muss neu geklont
+   werden; fremde Forken bleiben auf dem alten Stand.
+5. Nachweis: `check-publication.ps1 -IncludeHistory` → Exitcode 0, `dotnet build` und
+   `dotnet test` grün, Sichtprüfung der Release-Notes und Messprotokolle.
 
-1. Arbeitsstand bereinigen (Ersetzungen oben) und committen.
-2. `git filter-repo --replace-text replacements.txt` mit den Paaren `alt==>neu`; Werkzeug:
-   <https://github.com/newren/git-filter-repo>.
-3. `git remote add origin <url>` und `git push --force --all` sowie `--force --tags`.
-4. Alle Klone/Forken anderer Personen sind danach unbrauchbar und müssen neu geklont werden.
+## Grenzen und Restrisiko
 
-Vorgehen, Variante B (neues Repository, einfachster Weg bei Erstveröffentlichung):
+- **GitHub-Caches:** Ein Force-Push entfernt alte Commits aus den Referenzen, nicht zwingend aus
+  allen serverseitigen Zwischenspeichern. Sie sind nicht über die Oberfläche erreichbar, können
+  aber über eine bekannte SHA abrufbar bleiben. Vollständig beseitigen lässt sich das nur über eine
+  Löschanfrage beim GitHub-Support oder ein neu angelegtes Repository.
+- Ein Force-Push bricht bestehende Klone und offene Pull-Requests.
+- Das Gate ist musterbasiert. Es findet private Adressbereiche, typische Routernamen und
+  Benutzerpfade — **keine** beliebigen personenbezogenen Angaben. Vor jeder Veröffentlichung
+  bleibt eine Sichtprüfung nötig, besonders bei neuen Messprotokollen.
+- Ohne Zugriff auf echte Hardware lässt sich nicht belegen, dass eine veröffentlichte Adresse
+  tatsächlich harmlos ist; deshalb gilt die Regel „nur reservierte Werte“ und nicht „prüfen, ob
+  die Adresse noch vergeben ist“.
 
-1. Bereinigten Arbeitsstand als **neues** Repository initialisieren (`git init`, ein Commit).
-2. Neues, leeres GitHub-Repository anlegen und pushen. Die alte Historie bleibt ausschließlich lokal.
-
-**Wichtig, falls das Repository zu irgendeinem Zeitpunkt schon öffentlich war:** Ein Force-Push
-entfernt alte Commits nicht aus den Caches von GitHub; die alten SHAs können weiter abrufbar sein.
-Dann zusätzlich den GitHub-Support um Löschung bitten und den Vorfall wie einen Datenabfluss
-behandeln (die Adresse ist privat, aber nicht geheim — ein Passwort war nie betroffen, siehe unten).
-
-## Nachweis: es ist kein Passwort betroffen
-
-Stand 08.12.2026 geprüft und belegt: kein Passwortliteral in versionierten Dateien, keine
-`Basic`-Authentifizierungs-Header, keine Zugangsdaten in der Historie. Die Prüfwerkzeuge unter
-`scripts/live/` enthalten weder Adressen noch Passwörter (Ziele sind Pflichtparameter, siehe
-`scripts/live/README.md`). Das zu Entfernende sind **Adressen und Rechnernamen**, keine Geheimnisse —
-die Rotation des Webserver-Passworts ist davon unabhängig (siehe `SECURITY.md`).
-
-## Ablauf vor der Freigabe
+## Ablauf vor jeder weiteren Freigabe
 
 - [ ] `pwsh -File scripts/check-publication.ps1 -IncludeHistory` → Trefferliste gesichtet
-- [ ] Ersetzungen nach der Tabelle oben im Arbeitsstand durchgeführt
-- [ ] Messprotokolle inhaltlich unverändert gültig (nur Adressen ersetzt, Ergebnisse gleich)
-- [ ] Historie nach Variante A oder B bereinigt
+- [ ] Ersetzungen nach der Tabelle oben durchgeführt
+- [ ] Messprotokolle inhaltlich unverändert gültig (nur Adressen, Namen und Pfade ersetzt)
+- [ ] Historie bereinigt (Force-Push) und lokale Klone als veraltet gekennzeichnet
 - [ ] `pwsh -File scripts/check-publication.ps1 -IncludeHistory` → **Exitcode 0**
-- [ ] `dotnet build` und `dotnet test` grün (Ersetzungen in Tests dürfen nichts brechen)
-- [ ] GitHub: Secret Scanning und „Push protection" aktiviert
+- [ ] `dotnet build` und `dotnet test` grün
+- [ ] GitHub: Secret Scanning und Push Protection aktiviert
 - [ ] Entscheidung dokumentiert (wer, wann) — diese Datei fortschreiben, nicht löschen
+
+## Protokoll
+
+- **08.12.2026:** Entscheidung, die echten Angaben bis zur Veröffentlichung zu behalten; Gate und
+  erste Fassung dieser Checkliste angelegt (Prüfung: 80 Vorkommen in 15 Dateien, 16 Commits).
+- **09.12.2026:** Repository veröffentlicht. Vorher bereinigt: 122 private IPv4-Vorkommen,
+  15 Rechnernamen-Vorkommen mit Domain und 14 Nennungen des Kurznamens, zwei Benutzerpfade,
+  164 Commit-Metadaten mit privater Mailadresse. Historie mit `git filter-repo` umgeschrieben,
+  Force-Push, Gate mit `-IncludeHistory` → Exitcode 0, Build und Tests grün. Protokoll der
+  Messwerte in `FORTSETZUNG.md`.
