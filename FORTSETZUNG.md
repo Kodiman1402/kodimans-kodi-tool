@@ -1,5 +1,35 @@
 # Fortsetzung
 
+## Stand 09.12.2026 (vierzehnter Teil): „Vega Device Manager“ als Vorstudie vorgemerkt – keine Umsetzung
+
+- **Auftrag:** „Ich würde langfristig ein zusätzliches Modul namens Vega Device Manager einplanen“ mit
+  acht Wünschen: Vega-Geräte im Netzwerk erkennen, Fire OS und Vega OS unterscheiden, VDA-Verbindungen
+  verwalten, VPKG-Dateien installieren, Kodi starten und beenden, Debug-Protokolle auslesen,
+  Kodi-Versionen aktualisieren, Verbindungsprobleme diagnostizieren.
+- **Primärquellen am 09.12.2026 gelesen:** `developer.amazon.com/docs/vega/0.21/install-vega-sdk.html`
+  (Systemanforderungen: **macOS 10.15+ oder Ubuntu 20.4+**; kein Windows), `…/0.24/vda-over-tcpip`
+  (VDA = Vega Device Adapter, Standard USB, TCP/IP auf Port 5555 oder eigenem Port, Umstellen auch am
+  Gerät über `Developer Options > Connection Mode`, Befehle `vega exec vda devices|connect|…`),
+  `…/0.24/developer-mode` (Developer Mode verlangt Amazon-Developer-Konto und Neustart; Werkzeuge
+  Developer Shell, VDA, Paketverwaltung, `loggingctl log`, `vlcm list`), `…/0.24/vega-overview`
+  (VDA Utility, Package and Lifecycle Manager) und `…/0.24/install-vega-sdk` (`vega run-app <vpkg> <app-id>`).
+- **Vier harte Grenzen:** (1) Vega-Werkzeugkette nicht für Windows; (2) VDA ist SDK-Teil, kein offener
+  Dienst – das Protokoll wird nicht nachgebaut; (3) Port 5555 ist auch der ADB-Port aus M10, ein
+  offener Port ist daher nur ein **Verdacht** auf Vega OS; (4) **Kodi gibt es auf Vega OS nicht** (keine
+  APKs, kein Sideload, nicht im Appstore) – „Kodi starten/beenden/aktualisieren“ setzt einen eigenen
+  Kodi-VPKG-Port voraus, den es nicht gibt.
+- **Neu angelegt:** `docs/meilensteine/M12-Vega-OS-Vorstudie.md` – Prüfstand der Quellen,
+  Wunsch-gegen-Machbarkeit-Tabelle (acht Zeilen, je „möglich/teilweise/nicht möglich“),
+  Architekturentwurf (`Kodimans.Core/Vega/`, `VegaViewModel`, Seite „Vega OS (VDA)“, Journalcodes
+  `Vega*`), Kriterienentwurf **M12-1 … M12-8** (kein Kriterium erfüllt), Sicherheitsplan und fünf
+  offene Entscheidungen **E1–E5** (Strategie ohne Windows-Werkzeug, Erkennung ohne Netz-Scan,
+  Kodi-VPKG, Prozessläufer, kein Protokoll-Nachbau).
+- **Geändert:** `ROADMAP.md` (Absatz zur Planung), `docs/meilensteine/README.md` (Zeile M12, Titel).
+- **Ausdrücklich nicht gemacht:** kein Produktionscode, keine Tests, keine Versionserhöhung, kein MSI,
+  keine Abnahme. `src/`, `tests/`, `installer/` und `Directory.Build.props` sind unverändert.
+- **Nächster Schritt:** Entscheidung E1–E3 durch `Kodiman_Himself`. Ohne E3 (Kodi-VPKG) ist der
+  Kodi-Teil nicht planbar; ohne E1 bleibt es bei einer reinen Diagnose- und Abgrenzungsseite.
+
 ## Stand 08.12.2026 (dreizehnter Teil): 0.3.4 installiert und abgenommen, 0.3.5 behebt den vorgelesenen Datensatz
 
 - **Auftrag:** „weiter" — der offene Punkt aus dem zwölften Teil war die Installation der 0.3.4.
