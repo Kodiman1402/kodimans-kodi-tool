@@ -45,4 +45,4 @@ Offen (nächste Arbeitspakete):
 
 ## Nicht Teil dieses Meilensteins
 
-Cloud-/Netzwerkziele, automatische oder zeitgesteuerte Backups, inkrementelle Sicherungen, Verschlüsselung des Archivs (offene Entscheidung für die Release-Planung), Wiederherstellung in eine laufende Kodi-Instanz, Migration zwischen Kodi-Versionen.
+Cloud-/Netzwerkziele, automatische oder zeitgesteuerte Backups, inkrementelle Sicherungen, Verschlüsselung des Archivs (entschieden 09.12.2026: **nicht** umgesetzt — siehe `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 5), Wiederherstellung in eine laufende Kodi-Instanz, Migration zwischen Kodi-Versionen.

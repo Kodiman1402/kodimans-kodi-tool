@@ -1,6 +1,49 @@
 # Fortsetzung
 
-## Stand 09.12.2026 (achtzehnter Teil): Release-Kette als geprüftes Skript (`scripts/build-release.ps1`)
+## Stand 09.12.2026 (dreiundzwanzigster Teil): Kein Screenreader, keine Backup-Verschlüsselung
+
+- **Entscheidungen des Nutzers:** „Wir brauchen keinen Screenreader. Auch keine M6-Verschlüsselung.“
+  Beides waren bisher als **offene Punkte** geführt (README „Design-Grenzen“, `ROADMAP.md`, Abschnitt 3
+  und die M6-Dateien). Sie sind jetzt **entschieden** — und zwar als **Verzicht**, nicht als Nachweis.
+  Der Unterschied steht überall ausdrücklich dabei: Ein nicht gefordertes Merkmal ist kein bestandener Test.
+- **Screenreader (Nachtrag zu `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3):** Der akustische Hörtest ist
+  **keine Anforderung** mehr und wird weder als offener Punkt noch als Release-Einschränkung geführt.
+  **Nicht** zurückgebaut werden die Barrierefreiheits-Merkmale: technischer Nachweis
+  (`LiveRegionChanged`, Text als Automationsname), Live-Region-Felder, benannte Knöpfe,
+  Tastaturbedienbarkeit — die zugehörigen Tests laufen unverändert mit. Nachtrag auch in
+  `M8-ABNAHME.md` (Punkt 4 und Sign-off), damit der Sign-off vom 07.12.2026 nicht stillschweigend
+  anders gelesen wird, als er damals gemeint war.
+- **Backup-Verschlüsselung (neuer Abschnitt 5 in `OFFENE-ENTSCHEIDUNGEN.md`):** entschieden **gegen**
+  ein verschlüsseltes Archiv. Begründung: Der Zielordner ist vom Benutzer gewählt; wer dort lesen kann,
+  hat in aller Regel auch Zugriff auf den Kodi-Datenordner — die Verschlüsselung der Kopie schützt in
+  diesem Bedrohungsmodell fast nichts, während eine Passphrase ein neues Verlustrisiko erzeugt
+  (vergessene Passphrase = unbrauchbares Backup, genau dann, wenn es gebraucht wird). Eine
+  DPAPI-Bindung an den Windows-Benutzer wurde ebenfalls verworfen, weil sie Sicherungen auf einem
+  anderen Rechner unlesbar macht. **Neue Grenze im README:** Die Backup-ZIPs liegen im Klartext im
+  Zielordner; wer auf fremden Datenträgern, in Cloud-Ordnern oder auf Wechselmedien sichert, muss den
+  Zielort selbst schützen.
+- **Unberührt:** Die DPAPI-Verschlüsselung der Geräte-Zugangsdaten (`DpapiCredentialStore`,
+  `devices.json`) bleibt, wie sie ist — sie ist keine Backup-Verschlüsselung. Es wurde **kein
+  Programmcode geändert**, weil beide Punkte reine Anforderungen betrafen: Im Code gibt es keinen
+  Schalter, keinen Platzhalter und keinen Text zur Archivverschlüsselung (geprüft per Suche nach
+  `Verschl|Encrypt|Protect` in `src/` — Treffer nur bei Zugangsdaten und `protected override`).
+- **Doku-Synchronisierung (der eigentliche Aufwand):** `README.md` (Barrierefreiheit + zwei neue
+  Design-Grenzen), `ROADMAP.md` (offene Punkte bereinigt, neue Ergänzung), `docs/meilensteine/README.md`
+  (M1- und M6-Zeile, Schlussabsatz), `M6-ABNAHME.md`, `M6-Backup-Recovery.md`, `M8-ABNAHME.md`,
+  `CHANGELOG.md`. **Dabei zwei Altlasten korrigiert:** (1) `FORTSETZUNG.md` hatte zwei Abschnitte mit
+  der Nummer „achtzehnter Teil“ (09.12. und 08.12.); der neue Abschnitt zum Release-Skript heißt jetzt
+  **zweiundzwanzigster Teil**, dieser hier **dreiundzwanzigster** (höchste vorhandene Nummer war 21).
+  (2) `ROADMAP.md` behauptete noch, die Live-Prüfwerkzeuge unter `artifacts/live-check/` seien nicht
+  versioniert — sie liegen seit dem 09.12.2026 versioniert unter `scripts/live/` (`uia-check.ps1`,
+  `kodi-rpc.ps1`, `rotate-webserver-password.ps1`).
+- **Messstand:** unverändert, weil kein Code angefasst wurde — `scripts/test.ps1` Exit **0** mit
+  332 `PASS`/0 `FAIL`/1 `SKIP`, CI auf `alpha` grün.
+- **Unverändert offen:** Live-Nachweis gegen Fire-TV-Hardware (M9, M10-7, M11-10), Live-Nachweis gegen
+  Vega-Hardware samt SDK-Host (M12-8), Entscheidung E3 (Kodi-VPKG), Windows 10/8.1-Installation,
+  Codesignatur/Auto-Update (bewusst nicht), `PSScriptAnalyzer`-Lint (nicht installiert).
+
+
+## Stand 09.12.2026 (zweiundzwanzigster Teil): Release-Kette als geprüftes Skript (`scripts/build-release.ps1`)
 
 - **Ausgangslage:** Schritt 3 der Arbeitsweise (Version, Paket, Prüfsummen, Tag, Release) hatte eine
   Lücke aus Handarbeit: `artifacts/installer/SHA256SUMS.txt` zur 0.3.8 wurde am 09.12.2026 von Hand

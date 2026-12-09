@@ -2,7 +2,9 @@
 
 Zwei Punkte aus dem A15-Abschluss sind keine Testlücken, sondern Entscheidungen beziehungsweise Umgebungsgrenzen. Sie stehen hier, damit sie nicht als „offen“ verschwinden:
 
-**Stand 07.12.2026: Alle vier Punkte entschieden.** Die Entscheidung ist jeweils am Ende des Abschnitts mit Datum und Begründung festgehalten; die Alternativen bleiben zur Nachvollziehbarkeit stehen. Einzige, ausschließlich durch einen Menschen abschließbare Restgrenze ist der akustische Screenreader-Hörtest (Abschnitt 3) — er bleibt als benannte Release-Einschränkung geführt.
+**Stand 07.12.2026: Alle vier Punkte entschieden.** Die Entscheidung ist jeweils am Ende des Abschnitts mit Datum und Begründung festgehalten; die Alternativen bleiben zur Nachvollziehbarkeit stehen.
+
+**Nachtrag 09.12.2026: Zwei weitere Produktentscheidungen schließen die beiden letzten Restgrenzen.** `Kodiman_Himself` hat entschieden, dass dieses Werkzeug **keinen Screenreader** braucht (Nachtrag am Ende von Abschnitt 3) und dass die Backup-Archive **nicht verschlüsselt** werden (neuer Abschnitt 5). Der akustische Hörtest ist damit keine Anforderung mehr und wird nicht mehr als Release-Einschränkung geführt.
 
 ## 1. Plattform-Live-Nachweis (Linux/macOS) — entschieden 07.12.2026
 
@@ -39,6 +41,10 @@ Stand 07.12.2026: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automati
 
 **Entscheidung (07.12.2026): Variante (b) umgesetzt.** Der technische Nachweis (`LiveRegionChanged` und Text als Automationsname) gilt als erbracht; die akustische Wirkung durch eine reale Sprachausgabe bleibt dauerhaft als **nicht geprüft** benannt (README, Barrierefreiheit). Ein Hörtest (Variante a) kann jederzeit ergänzend protokolliert werden, ist aber ausschließlich durch einen Menschen möglich und daher keine automatisierbare Testlücke.
 
+**Nachtrag 09.12.2026: Die Anforderung entfällt.** `Kodiman_Himself` hat entschieden, dass dieses Werkzeug **keinen Screenreader** braucht. Damit ist der akustische Hörtest **keine Anforderung** mehr: Er wurde nicht durchgeführt und wird auch nicht nachgeholt; er wird ab jetzt weder als offener Punkt noch als Release-Einschränkung geführt. Das ist eine bewusste Produktentscheidung, **kein** bestandener Test — der Unterschied bleibt wichtig.
+
+Was dadurch **nicht** entfällt: Der technische Nachweis (`LiveRegionChanged`, Text als Automationsname, Live-Region-Felder in der Oberfläche, Tastaturbedienbarkeit, benannte Knöpfe) bleibt gültig und wird nicht zurückgebaut; die zugehörigen Tests bleiben im Lauf. Wer später doch einen Screenreader einsetzt, findet eine technisch belegte, aber akustisch ungeprüfte Grundlage vor — das wäre dann eine neue Entscheidung und keine stille Zusage.
+
 ## 4. Auslieferung: Signatur, Installer, Update und Rollback (M8-8, entschieden 07.12.2026, überarbeitet 07.12.2026: Installer ergänzt)
 
 **Entscheidung (überarbeitet 07.12.2026):** Version 0.1.0 wird **ohne Codesignatur und ohne automatisches Update** ausgeliefert. Zusätzlich zum portablen ZIP des Publish-Ordners steht jetzt ein **unsignierter MSI-Installer** bereit (WiX Toolset v4+, self-contained win-x64, per-machine nach `Program Files`, Startmenü-Verknüpfung für den installierenden Benutzer, `MajorUpgrade`). Der Installer wird reproduzierbar aus dem Publish-Ordner gebaut (`scripts/build-installer.ps1`); Signatur- und Update-Entscheidung bleiben unverändert.
@@ -57,3 +63,21 @@ Begründung:
 **Status (07.12.2026): entschieden, kein offener Punkt.** Eine erneute Bewertung erfolgt nur, wenn Mehrplatzbetrieb, Store-Verteilung oder automatische Sicherheitsupdates gefordert werden.
 
 **Später neu zu bewerten, wenn:** ein zentraler Mehrplatz-Betrieb, eine Store-Verteilung oder automatische Sicherheitsupdates gefordert werden. Dann sind Signatur und Update-Kanal mit derselben Sorgfalt zu entscheiden.
+## 5. Verschlüsselung der Backup-Archive (M6) — entschieden 09.12.2026: keine Verschlüsselung
+
+Stand: Die Sicherung schreibt ein ZIP der Kodi-Benutzerdaten (`UserDataBackupWriter`), geprüft durch `UserDataBackupVerifier` (SHA-256 je Eintrag, Pfadgrenzen, Zip-Slip-Schutz) und geprüft vor dem Schreiben durch `KodiBackupPreflight`. Eine Verschlüsselung des Archivs war in `M6-Backup-Recovery.md` und `M6-ABNAHME.md` ausdrücklich als „offene Entscheidung für die Release-Planung“ geführt.
+
+**Entscheidung nötig:** (a) keine Verschlüsselung, Grenze im README ausweisen, (b) passphrasebasiertes verschlüsseltes Archiv (Schlüsselableitung, Passphrasen-Eingabe, Fehlbedienung, vergessene Passphrase = unbrauchbares Backup), (c) Verschlüsselung nur optional über Windows-Bordmittel (DPAPI an den Windows-Benutzer gebunden — auf anderen Rechnern nicht lesbar, also für Umzüge untauglich).
+
+**Entscheidung (09.12.2026): Variante (a) — keine Verschlüsselung.** `Kodiman_Himself` hat entschieden, dass die Backup-Archive **nicht** verschlüsselt werden. Begründung:
+
+- Das Werkzeug sichert in einen Ordner, den der Benutzer selbst wählt (lokal oder selbst eingebundenes Netzlaufwerk). Wer dort lesen kann, hat in aller Regel auch Zugriff auf den Kodi-Datenordner selbst — die Verschlüsselung der Kopie schützt in diesem Bedrohungsmodell fast nichts.
+- Eine Passphrase erzeugt ein neues Verlustrisiko: vergessene Passphrase heißt unbrauchbares Backup — genau in der Situation, in der die Sicherung gebraucht wird.
+- Eine DPAPI-Bindung an den Windows-Benutzer würde Sicherungen auf einen anderen Rechner unlesbar machen und den Wiederherstellungsweg verschlechtern.
+
+Zugangsdaten sind davon **nicht** betroffen: Benutzername und Passwort der Geräteprofile liegen weiterhin DPAPI-verschlüsselt in `devices.json` (`DpapiCredentialStore`), unabhängig von der Frage, ob eine Sicherung sie enthält.
+
+**Bewusst benannte Grenze (steht im README):** Die erzeugten Backup-ZIPs sind **unverschlüsselt**; jeder mit Lese- oder Kopierzugriff auf den Zielordner kann Kodi-Benutzerdaten im Klartext lesen. Wer Sicherungen auf fremden Datenträgern, in Cloud-Ordnern oder auf Wechselmedien ablegt, muss selbst für Verschlüsselung oder Zugriffsschutz des Zielorts sorgen.
+
+**Später neu zu bewerten, wenn:** Cloud- oder Netzwerkziele als eigenes Feature dazukommen, Sicherungen automatisch an einen Ort außerhalb des Rechners geschrieben werden oder ein Mehrbenutzerbetrieb mit getrennten Rechten eingeführt wird.
+

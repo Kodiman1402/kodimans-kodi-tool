@@ -56,15 +56,16 @@ Zwei Wege stehen bereit. **Fertige Pakete:** die [Release-Seite](https://github.
 
 Entscheidung (seit Version 0.1.0 unverändert, gilt auch für 0.3.8): **MSI-Installer vorhanden, aber keine Codesignatur und kein automatisches Update.** Der Installer wird reproduzierbar aus dem Publish-Ordner gebaut (`scripts/build-installer.ps1`, self-contained `win-x64`); alternativ bleibt die Verteilung als ZIP des Publish-Ordners möglich. Begründung und Rollback-Weg stehen in [docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md](docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md), Abschnitt 4. Kurzfassung: Das Werkzeug ist für einzelne Arbeitsplätze gedacht (kein Store); ein Auto-Update birgt ohne Signatur ein Vertrauens- und Rollback-Risiko, und ein Zertifikat müsste beschafft und gepflegt werden. Der **Rollback** ist das Zurückkopieren der vorherigen Programm-ZIP bzw. das Neuinstallieren der vorherigen MSI; der Datenordner bleibt kompatibel (Geräteformat unverändert), notfalls durch Umbenennen des Datenordners als leerer Neustart.
 
-## Barrierefreiheit: benannte Einschränkung
+## Barrierefreiheit: technisch belegt, Screenreader nicht erforderlich (Entscheidung 09.12.2026)
 
-Gleitchreibung mit Live-Region: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automationsname sind real belegt (siehe `Kodimans.LiveRegion.Tests` und `docs/meilensteine/M8-ABNAHME.md`, M8-6). Ein **Hörtest mit einer realen Sprachausgabe (NVDA/Windows-Sprachausgabe) wurde nicht durchgeführt** und ist daher eine ausdrückliche Release-Einschränkung.
+Gleitchreibung mit Live-Region: Das UIA-Ereignis `LiveRegionChanged` und der Text als Automationsname sind real belegt (siehe `Kodimans.LiveRegion.Tests` und `docs/meilensteine/M8-ABNAHME.md`, M8-6). Ein **Hörtest mit einer realen Sprachausgabe wurde nicht durchgeführt**; **seit 09.12.2026 ist er auch nicht mehr gefordert**: `Kodiman_Himself` hat entschieden, dass dieses Werkzeug keinen Screenreader braucht (`OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3, Nachtrag). Das ist eine **aufgehobene Anforderung**, kein bestandener Test — der technische Nachweis und die Barrierefreiheits-Merkmale bleiben unverändert im Programm.
 
 ## Bewusste Design-Grenzen
 
 - **Eine Netzwerksitzung je Fenster:** Parallele Sitzungen zu mehreren Geräten in einem Fenster sind bewusst nicht vorgesehen; ein zweites Gerät wird über ein zweites Fenster bedient (Entscheidung in `docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 2).
 - **Nur Windows 11 x64:** Linux/macOS sind ausgeschlossen und werden nicht als unterstützt dargestellt (Abschnitt 1 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 1).
-- **Screenreader-Hörtest offen:** Der technische Live-Region-Nachweis ist erbracht; die akustische Ansage durch eine reale Sprachausgabe ist nicht geprüft (Abschnitt 3 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3).
+- **Keine Screenreader-Prüfung nötig (Entscheidung 09.12.2026):** Ein Screenreader ist für dieses Werkzeug nicht vorgesehen; der akustische Hörtest entfällt als Anforderung. Der technische Live-Region-Nachweis bleibt erbracht, Tastaturbedienung und benannte Knöpfe bleiben im Programm (Abschnitt 3 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3).
+- **Backup-Archive sind unverschlüsselt (Entscheidung 09.12.2026):** Die Sicherung schreibt ein unverschlüsseltes ZIP der Kodi-Benutzerdaten in den gewählten Zielordner; wer dort lesen kann, liest die Daten im Klartext. Wer auf fremden Datenträgern, in Cloud-Ordnern oder auf Wechselmedien sichert, muss den Zielort selbst schützen. Zugangsdaten der Geräteprofile sind davon unabhängig weiterhin DPAPI-verschlüsselt (`OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 5).
 
 
 ## Branches: `master` ist der Auslieferungsstand, `alpha` die Werkbank

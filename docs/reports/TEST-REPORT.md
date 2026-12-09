@@ -623,3 +623,17 @@ Anlass: `scripts/build-release.ps1` ist neu (Prüfsummendatei statt Handarbeit).
 
 **Nicht geprüft.** Alles Hardwaregebundene bleibt unverändert offen (Fire-TV, Vega/SDK-Host, Screenreader-Hörtest, Windows 10/8.1-Installation, Codesignatur, Auto-Update). Ein Bauweg ohne `-SkipBuild` wurde in diesem Schritt **nicht** ausgeführt (er hätte die Pakete und damit die Prüfsummen verändert).
 
+## Messstand 09.12.2026 (neunzehnter Teil) – Produktentscheidungen ohne Codeänderung: kein Screenreader, keine Backup-Verschlüsselung
+
+Anlass: `Kodiman_Himself` hat entschieden, dass dieses Werkzeug **keinen Screenreader** braucht und die Backup-Archive **nicht verschlüsselt** werden. Beides waren bisher als offene Punkte geführt; es handelt sich um **aufgehobene Anforderungen**, nicht um bestandene Prüfungen. Es wurde kein Programmcode geändert.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Suche nach vorhandener Verschlüsselungslogik für Archive (Muster `Verschl`, `Encrypt`, `Protect` in `src/`) | nur DPAPI-Zugangsdaten und `protected override` — **kein** Schalter, **kein** Platzhalter, **kein** UI-Text zur Archivverschlüsselung |
+| `scripts/test.ps1` | Exit **0**, **332 `PASS`/0 `FAIL`/1 `SKIP`** (unverändert) |
+| Dokumentationsabgleich (Screenreader, Backup-Verschlüsselung) | `README.md`, `ROADMAP.md`, `docs/meilensteine/README.md`, `OFFENE-ENTSCHEIDUNGEN.md` (Abschnitt 3 mit Nachtrag, neuer Abschnitt 5), `M6-ABNAHME.md`, `M6-Backup-Recovery.md`, `M8-ABNAHME.md`, `CHANGELOG.md`, `FORTSETZUNG.md` aktualisiert |
+
+**Nebenbefunde (korrigiert):** `FORTSETZUNG.md` führte zwei Abschnitte mit der Nummer „achtzehnter Teil“ (09.12. und 08.12.) — der Abschnitt zum Release-Skript heißt jetzt **zweiundzwanzigster Teil**, der neue **dreiundzwanzigster** (höchste vorhandene Nummer war 21). `ROADMAP.md` behauptete noch, die Live-Prüfwerkzeuge unter `artifacts/live-check/` seien nicht versioniert; sie liegen versioniert unter `scripts/live/`.
+
+**Nicht geprüft (unverändert offen).** Fire-TV-Hardware, Vega-Hardware samt SDK-Host, Windows 10/8.1-Installation, Codesignatur und Auto-Update (bewusst nicht), `PSScriptAnalyzer`-Lint (nicht installiert). Der Screenreader-Hörtest und die Archivverschlüsselung sind **keine** offenen Punkte mehr, weil die Anforderung entfallen ist — sie sind damit auch **nicht** belegt.
+

@@ -32,7 +32,7 @@ Stand: 07.12.2026. **Abnahmestatus: abgenommen 07.12.2026.** Vorbedingung M8-1 i
 1. **M8-1:** M1–M4 und M6 förmlich abgenommen; M1–M3 haben jetzt eigene Kriteriendateien (`M1-ABNAHME.md`, `M2-ABNAHME.md`, `M3-ABNAHME.md`) mit derselben Nachweisschärfe wie M7.
 2. **M8-3/M8-4:** `tests/Kodimans.SecurityTests` mit 29 echten Tests gefüllt (Geheimnis-Scan, Pfadgrenzen/Zip-Slip, DTD-/Entity-Verbot, Rechteprüfung vor Schreibaktion, keine Verbindung ohne Aktion).
 3. **M8-5:** Test `NoOutgoingConnectionTests` ergänzt: ohne Benutzeraktion keine ausgehende Verbindung, danach genau eine Abfrage.
-4. **M8-6:** Screenreader-Hörtest endgültig als **Release-Einschränkung** akzeptiert und im README ausgewiesen.
+4. **M8-6:** Screenreader-Hörtest endgültig als **Release-Einschränkung** akzeptiert und im README ausgewiesen. **Nachtrag 09.12.2026:** Diese Einschränkung ist **aufgehoben** — `Kodiman_Himself` hat entschieden, dass kein Screenreader erforderlich ist; der Hörtest entfällt als Anforderung (aufgehoben, **nicht** bestanden), siehe `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3.
 5. **M8-8:** README um Systemvoraussetzungen, Deinstallation und den MSI-Installer ergänzt; Entscheidung zu Signatur/Update begründet und Rollback beschrieben. Installer am 07.12.2026 ergänzt und ICE-validiert (`wix msi validate` Exit 0).
 6. **M8-9:** Sign-off durch `Kodiman_Himself`.
 
@@ -44,3 +44,4 @@ Automatische Updates, Store-Verteilung, Lizenzierung und Preisgestaltung, Market
 
 - [x] Nutzer `Kodiman_Himself` bestätigt M8-1 bis M8-9 anhand der obigen Nachweise.
 - [x] Datum / Anmerkungen: 07.12.2026 – Release 0.1.0 abgenommen mit den benannten Grenzen (keine Codesignatur/kein Installer/kein Auto-Update, kein Screenreader-Hörtest, nur Windows 11 x64).
+- [x] **Nachtrag 09.12.2026:** Die im Sign-off vom 07.12.2026 genannte Grenze „kein Screenreader-Hörtest“ ist auf Entscheidung von `Kodiman_Himself` **aufgehoben** (kein Screenreader vorgesehen); die übrigen Grenzen gelten unverändert. Der Sign-off-Text vom 07.12.2026 bleibt zur Nachvollziehbarkeit stehen (`OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3).

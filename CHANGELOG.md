@@ -22,6 +22,23 @@
   trotzdem (Exit 0, **332 `PASS`/0 `FAIL`/1 `SKIP`**). Das Skript startet nichts von allein (kein Tag,
   kein Release, kein Push).
 
+- **Zwei Produktentscheidungen: kein Screenreader, keine Backup-Verschlüsselung (09.12.2026):** Zwei
+  bisher als offen geführte Punkte sind entschieden; **kein Programmcode geändert**. (1) **Screenreader:**
+  `Kodiman_Himself` hat entschieden, dass das Werkzeug keinen Screenreader braucht. Der akustische
+  Hörtest ist damit **keine Anforderung** mehr und wird weder als offener Punkt noch als
+  Release-Einschränkung geführt — eine **aufgehobene Anforderung**, kein bestandener Test. Der technische
+  Nachweis (`LiveRegionChanged`, Text als Automationsname, Live-Region-Felder, Tastaturbedienbarkeit)
+  bleibt gültig; die Barrierefreiheits-Merkmale werden nicht zurückgebaut. (2) **Backup-Verschlüsselung
+  (M6):** entschieden **gegen** die Verschlüsselung der Sicherungsarchive. Begründung: Der Zielordner
+  liegt in der Verfügungsgewalt des Benutzers; wer dort lesen kann, hat zumeist auch Zugriff auf den
+  Kodi-Datenordner, während eine Passphrase ein neues Verlustrisiko erzeugt (vergessene Passphrase =
+  unbrauchbares Backup). **Neue, ausdrücklich benannte Grenze im README:** Die Backup-ZIPs liegen im
+  Klartext im Zielordner. Unberührt davon: Benutzername/Passwort der Geräteprofile liegen weiterhin
+  DPAPI-verschlüsselt in `devices.json`. **Dokumentiert:** `OFFENE-ENTSCHEIDUNGEN.md` (Abschnitt 3
+  Nachtrag, neuer Abschnitt 5), README (Barrierefreiheit, Design-Grenzen), `ROADMAP.md`,
+  `docs/meilensteine/README.md`, `M6-ABNAHME.md`, `M6-Backup-Recovery.md`, `M8-ABNAHME.md`.
+  Nachweisstand unverändert: `scripts/test.ps1` Exit 0 mit **332 `PASS`/0 `FAIL`/1 `SKIP`**.
+
 ## 0.3.8 (09.12.2026)
 
 - **Installation der 0.3.7 repariert: das Betriebssystem-Gatter fragt die Registry statt Windows Installer (09.12.2026):** Die mit 0.3.7 veröffentlichte MSI ließ sich auf einem Windows 11 (Build 26300, 26H2) **nicht installieren**: `msiexec /i … /qn` endete mit **1603**; im Protokoll `artifacts/installer/install-0.3.7.log` steht die Meldung „Kodimans Kodi Tool benoetigt Windows 10 ab Version 1607 (Build 14393) oder Windows 11, 64 Bit.“ bei `LaunchConditions` mit Rückgabewert 3. Ursache war **nicht** die Anmeldung — dasselbe Protokoll bestätigt „Running product … with elevated privileges“ — sondern die eigene `Launch Condition`: Windows Installer meldete auf diesem Rechner `VersionNT = 603` und `WindowsBuild = 9600` (Werte von Windows 8.1). **Gegenprobe:** Dieselben Werte erschienen bei einer **fremden** MSI (`Bonjour64.msi`, administrativer Auszug, Exit 0) und in allen älteren Protokollen (0.3.4 bis 0.3.6) — eine Eigenheit des Rechners bzw. des Windows Installers, nicht des Pakets. **Behoben:** `installer/Kodimans.Kodi.Tool.wxs` liest den Betriebssystem-Build jetzt über `RegistrySearch` auf `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion`, Wert `CurrentBuildNumber` (`Type="raw"`, Eigenschaft `OSBUILDNUMBER`), und vergleicht numerisch gegen 14393: `Installed OR (VersionNT64 >= 603 AND OSBUILDNUMBER >= 14393)`. `VersionNT`/`WindowsBuild` sind keine Wahrheitsquelle mehr. Ein DWORD-Wert taugt dafür nicht — der erste Versuch mit `CurrentMajorVersionNumber` scheiterte, weil Windows Installer den Wert als `#10` ablegt (im Protokoll `install-0.3.8.log` als `WINMAJORVERSION = #10` belegt und danach verworfen). **Belegt am installierten Paket:** `msiexec` Exit **0**, im Protokoll `Property(S): OSBUILDNUMBER = 26300` und „Die Installation wurde erfolgreich abgeschlossen.“; Deinstallations-Eintrag **0.3.8** (der alte Eintrag 0.3.6 `{91A47738…}` ist fort, `RemoveExistingProducts` nennt `Kodimans.Kodi.Tool-0.3.6-x64.msi`); `C:\Program Files\Kodimans Kodi Tool` enthält **258 Dateien** — genau die Nutzdateien des administrativen Auszugs (259 Dateien, eine davon ist die MSI selbst); `Kodimans.App.exe` trägt `FileVersion 0.3.8.0`; Startmenü-Verknüpfung „Kodimans Kodi Tool“ vorhanden. **Pakete:** MSI `Kodimans.Kodi.Tool-0.3.8-x64.msi` (**49,18 MB**, SHA256 `F537B4FF…`), portables ZIP `…-0.3.8-x64-portable.zip` (**59,41 MB**), `wix msi validate` Exit 0 mit dem bekannten `ICE61`-Hinweis. Messstand: `scripts/test.ps1` Exit 0 mit **332 `PASS`/0 `FAIL`/1 `SKIP`**. **Veröffentlicht:** als Pre-Release `v0.3.8` samt MSI, portablem ZIP und `SHA256SUMS.txt`; das Release `v0.3.7` trägt einen Warnhinweis auf die nicht installierbare MSI.
