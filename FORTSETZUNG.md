@@ -1,5 +1,58 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (einunddreißigster Teil): Kodi-Sitzung, Ablage-Ansicht und .app-Bündel
+
+- **Ausgangslage:** Phase 4 war belegt, aber die Avalonia-Fassung konnte weder eine Kodi-Verbindung
+  aufbauen noch etwas in der Ablage speichern; ein `.app`-Bündel gab es nicht.
+- **Phase 5 – Kodi-Sitzung und Live-Steuerung:** Neue Seite `src/Kodimans.App.Cross/KodiSessionViewModel.cs`.
+  Die Oberfläche kennt nur `IKodiSessionGateway` (produktiv `KodiSessionGateway`), das unverändert
+  `KodiJsonRpcProbe` für die Verbindung, `KodiPlaybackStatusClient` für den Status und
+  `KodiLiveControlHttpTransport` als Transport nutzt. Ablauf: Adresse prüfen über
+  `KodiHttpEndpoint.TryCreate` (nur http/https, ohne eingebettete Zugangsdaten, Pfadzusatz, Abfrage
+  oder Sprungmarke) → **ein** `JSONRPC.Ping` → Sitzung nur bei `Pong`. Danach gehen alle Aktionen über
+  **eine** `KodiLiveControl`-Instanz mit `isSessionActive: () => IsConnected`; damit greifen die
+  vorhandenen Sperren (eine Aktion zur Zeit, `SessionInactive`, `Busy`, feste Anzeigetexte). Zwölf
+  Knöpfe: acht `Input.*`, `Player.PlayPause`/`Stop`, `Application.SetVolume` als Schritt auf und ab.
+  Der Status wird getrennt und rein lesend gelesen und als **feste Zahlenangabe** angezeigt
+  („1 Player aktiv: Video 42 % 0:01:20/0:45:00") – keine Titel, Pfade oder Servertexte.
+  Adresse und Zugangsdaten stehen nur im Arbeitsspeicher; „Trennen“ verwirft die Sitzung und leert das
+  Passwortfeld. Gespeichert wird nichts.
+- **Phase 4c – Ablage-Ansicht:** Neue Seite `CredentialStoreViewModel` („Ablage auf diesem Rechner“)
+  über `CrossCredentialStoreFactory`. Sie zeigt nur Schlüsselnamen, nie Werte, speichert erst auf Klick,
+  prüft Schlüssel mit `CredentialKey.IsValid`, leert das Eingabefeld nach dem Speichern und erlaubt
+  Löschen genau eines ausgewählten Eintrags. Ohne geschützte Ablage bleibt die Seite **gesperrt** und
+  nennt den Grund; Klartext öffnet sie nur nach ausdrücklicher Checkbox mit sichtbarer Warnung. Auf
+  macOS ist der Schlüsselbund voreingestellt.
+- **Phase 6 – `.app`-Bündel:** `scripts/macos/make-app-bundle.ps1` (PowerShell 7, läuft auch auf macOS)
+  publiziert `Kodimans.App.Cross` und legt `Kodimans Kodi Tool.app` mit `Contents/Info.plist`,
+  `Contents/MacOS/launcher`, `Contents/MacOS/app` und `Contents/Resources` an. `CFBundleExecutable`
+  ist ein Shell-Launcher, der seinen Ort selbst berechnet (Finder startet nicht im Bündelordner) und
+  zuerst ein eigenständiges Programm, sonst `dotnet …/Kodimans.App.Cross.dll` startet; die Datei wird
+  bewusst mit **LF** geschrieben, weil ein Shebang mit CR auf macOS als „bad interpreter“ endet.
+  Optionen: `-Runtime osx-arm64` (self-contained), `-AdHocSign` (`codesign --sign -`), `-SkipPublish`.
+  Das Skript prüft sein Ergebnis selbst (Plist, Launcher, Programmdatei) und bricht sonst ab.
+- **Nachweise:** `Kodimans.Cross.Tests` **20 → 32** Prüfungen (acht für die Sitzung: gesperrte Aktionen
+  ohne Sitzung, ungültige und nicht erreichbare Adresse, Ping setzt die Sitzung und normalisiert die
+  Adresse, genau eine gesendete Aktion samt festem Satz, gegenläufige Volume-Schritte, Status ohne
+  Titel, Trennen sperrt und leert das Passwort; vier für die Ablage: gesperrt ohne geschützte Ablage,
+  Klartext erst nach Erlaubnis samt Datei und ohne Geheimnis im Text, ungültiger Schlüssel ohne Datei,
+  Löschen genau eines Eintrags). `scripts/test.ps1` Exit 0 mit **378 `PASS`/0 `FAIL`/1 `SKIP`**
+  (vorher 366); Release-Build der Lösung **0 Warnungen/0 Fehler**; `dotnet format whitespace
+  --verify-no-changes` Exit 0. Das Bündel-Skript wurde unter Windows vollständig ausgeführt: Bündel
+  angelegt, `Info.plist` mit `launcher` als Programm, Launcher **ohne ein einziges CR**.
+  Rauchprobe der Avalonia-Fassung: Prozess startet, Fenster bleibt über 8 Sekunden offen, keine
+  Fehlerausgabe. Die Windows-Fassung `Kodimans.App` und `Kodimans.Infrastructure` sind unverändert.
+- **Grenzen (nicht behauptet):** Kein Lauf auf einem Mac. Der Schlüsselbund ist weiterhin nur gegen
+  einen Stub belegt, `security` wurde **nie ausgeführt**; die Ablage-Prüfungen liefen gegen die
+  Klartextablage in einem temporären Ordner. Die Kodi-Sitzung wurde **nicht** gegen ein echtes Gerät
+  geprüft – alle Prüfungen nutzen Stubs, es lief kein Kodi-Server in der Nachweisumgebung; die
+  Ping-Sperre des Core (keine Wiederholung, keine Suche) ist damit belegt, die Netzantwort nicht.
+  `osx-arm64` wurde nicht publiziert, das Bündel nicht signiert und nicht gestartet; die
+  Veröffentlichung unter Windows ist framework-dependent und auf macOS so nicht startfähig.
+- **Nächste Schritte:** (1) Umzug auf das MacBook und dort `dotnet publish` samt Bündel starten;
+  (2) Kodi-Sitzung gegen ein echtes Kodi (Ping, Status, eine Aktion) belegen; (3) Sicherung mit
+  macOS-Pfaden; (4) Entscheidung WPF → Avalonia (offen).
+
 ## Stand 10.12.2026 (dreißigster Teil): Ablageorte je System und Schlüsselbund statt DPAPI
 
 - **Ausgangslage:** Phase 3 war belegt, aber zwei Windows-Annahmen standen der macOS-Fassung im Weg:

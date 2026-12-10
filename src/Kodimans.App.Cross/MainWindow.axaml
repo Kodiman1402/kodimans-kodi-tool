@@ -71,6 +71,76 @@
       <TextBlock Text="{Binding Adb.PropertiesText}" TextWrapping="Wrap" />
 
       <Separator />
+      <TextBlock Text="Kodi-Sitzung" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                 Text="Die Verbindung entsteht nur auf Klick und nur zu der hier eingetragenen Adresse. Geprüft wird mit einem JSONRPC.Ping; danach geht jede Aktion einzeln über die freigegebene Kommandoliste, ohne Wiederholung. Adresse und Zugangsdaten werden nicht gespeichert." />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Adresse" VerticalAlignment="Center" />
+        <TextBox Width="280" Text="{Binding Kodi.Address}" PlaceholderText="http://192.168.178.20:8080" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Benutzer (optional)" VerticalAlignment="Center" />
+        <TextBox Width="130" Text="{Binding Kodi.UserName}" />
+        <TextBlock Text="Passwort" VerticalAlignment="Center" />
+        <TextBox Width="130" Text="{Binding Kodi.Password}" PasswordChar="*" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Verbinden" Command="{Binding Kodi.ConnectCommand}" />
+        <Button Content="Trennen" Command="{Binding Kodi.DisconnectCommand}" />
+        <Button Content="Status lesen" Command="{Binding Kodi.RefreshStatusCommand}" />
+        <Button Content="Abbrechen" Command="{Binding Kodi.CancelCommand}" />
+        <TextBlock Text="{Binding Kodi.BusyText}" VerticalAlignment="Center" Opacity="0.8" />
+      </StackPanel>
+      <TextBlock Text="{Binding Kodi.StatusText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Kodi.PlaybackText}" TextWrapping="Wrap" Opacity="0.85" />
+      <TextBlock Text="Steuerung" FontWeight="SemiBold" />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Links" Command="{Binding Kodi.LeftCommand}" />
+        <Button Content="OK" Command="{Binding Kodi.SelectCommand}" />
+        <Button Content="Rechts" Command="{Binding Kodi.RightCommand}" />
+        <Button Content="Hoch" Command="{Binding Kodi.UpCommand}" />
+        <Button Content="Runter" Command="{Binding Kodi.DownCommand}" />
+        <Button Content="Zurück" Command="{Binding Kodi.BackCommand}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Start" Command="{Binding Kodi.HomeCommand}" />
+        <Button Content="Kontextmenü" Command="{Binding Kodi.ContextMenuCommand}" />
+        <Button Content="Wiedergabe/Pause" Command="{Binding Kodi.PlayPauseCommand}" />
+        <Button Content="Stopp" Command="{Binding Kodi.StopCommand}" />
+        <Button Content="Lauter" Command="{Binding Kodi.VolumeUpCommand}" />
+        <Button Content="Leiser" Command="{Binding Kodi.VolumeDownCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Kodi.ActionText}" TextWrapping="Wrap" />
+
+      <Separator />
+      <TextBlock Text="Ablage auf diesem Rechner" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Storage.PlatformText}" TextWrapping="Wrap" Opacity="0.85" />
+      <TextBlock Text="{Binding Storage.LocationText}" TextWrapping="Wrap" Opacity="0.7" />
+      <CheckBox IsChecked="{Binding Storage.AllowPlaintext}" Content="Klartextablage ausdrücklich erlauben" />
+      <TextBlock Text="{Binding Storage.PlaintextWarning}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                 Text="Gespeichert wird nur auf Klick. Gespeicherte Werte werden nie angezeigt und nicht protokolliert; die Liste nennt ausschließlich Schlüsselnamen, und ein Eintrag lässt sich einzeln löschen." />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Schlüssel" VerticalAlignment="Center" />
+        <TextBox Width="200" Text="{Binding Storage.NewKey}" PlaceholderText="z. B. cred-kodi-wohnzimmer" />
+        <TextBlock Text="Wert" VerticalAlignment="Center" />
+        <TextBox Width="160" Text="{Binding Storage.NewSecret}" PasswordChar="*" />
+        <Button Content="Speichern" Command="{Binding Storage.StoreCommand}" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Liste lesen" Command="{Binding Storage.RefreshCommand}" />
+        <Button Content="Eintrag löschen" Command="{Binding Storage.RemoveCommand}" />
+      </StackPanel>
+      <ListBox ItemsSource="{Binding Storage.Keys}" SelectedItem="{Binding Storage.SelectedKey}" Height="90">
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <TextBlock Text="{Binding}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Text="{Binding Storage.StatusText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+
+      <Separator />
       <TextBlock Text="Über das Programm" FontSize="18" FontWeight="SemiBold" />
       <TextBlock Text="{Binding Vega.AboutText}" TextWrapping="Wrap" Opacity="0.85" />
     </StackPanel>

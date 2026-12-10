@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using Kodimans.App.Cross;
 using Kodimans.Core.FireTv;
+using Kodimans.Core.Networking;
+using Kodimans.Core.RemoteControl;
 using Kodimans.Core.Vega;
 using Kodimans.Infrastructure.Cross;
 
@@ -442,6 +444,224 @@ await Test("Die Fabrik verlangt ausdrückliche Erlaubnis für Klartext", async (
     Check(keychain is MacOsKeychainCredentialStore, "Der Schlüsselbund wurde für macOS nicht gewählt.");
 });
 
+await Test("Ohne Sitzung sind alle Kodi-Aktionen gesperrt", async () =>
+{
+    var gateway = new StubSessionGateway();
+    using var model = new KodiSessionViewModel(gateway);
+    Check(!model.IsConnected, "Eine Sitzung entsteht ohne Prüfung.");
+    Check(!model.LeftCommand.CanExecute(null) && !model.VolumeUpCommand.CanExecute(null),
+        "Eine Aktion wäre ohne Sitzung möglich.");
+    Check(!model.DisconnectCommand.CanExecute(null), "Trennen wäre ohne Sitzung möglich.");
+    await Task.CompletedTask;
+});
+
+await Test("Ungültige Adresse erzeugt keine Sitzung", async () =>
+{
+    var gateway = new StubSessionGateway();
+    using var model = new KodiSessionViewModel(gateway) { Address = "ftp://192.0.2.10/" };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => model.StatusText.Contains("ungültig", StringComparison.Ordinal), "Kein Hinweis zur Adresse.");
+    Check(!model.IsConnected, "Trotz ungültiger Adresse entstand eine Sitzung.");
+    Check(gateway.ProbeCalls == 0, "Die ungültige Adresse wurde geprüft.");
+});
+
+await Test("Nicht erreichbare Adresse erzeugt keine Sitzung", async () =>
+{
+    var gateway = new StubSessionGateway { Probe = (_, _, _) => Task.FromResult(KodiProbeState.Timeout) };
+    using var model = new KodiSessionViewModel(gateway) { Address = "http://192.0.2.10:8080" };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => !model.IsBusy && model.StatusText.StartsWith("Zeitüberschreitung", StringComparison.Ordinal),
+        "Kein fester Text zur Zeitüberschreitung: " + model.StatusText);
+    Check(!model.IsConnected, "Trotz Zeitüberschreitung entstand eine Sitzung.");
+    Check(!model.LeftCommand.CanExecute(null), "Eine Aktion wäre ohne Sitzung möglich.");
+});
+
+await Test("Ping bestätigt die Sitzung und zeigt nur die Adresse ohne Pfad", async () =>
+{
+    var gateway = new StubSessionGateway();
+    using var model = new KodiSessionViewModel(gateway) { Address = "http://192.0.2.10:8080/" };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => model.IsConnected, "Die Sitzung entstand nicht: " + model.StatusText);
+    Check(model.Address == "http://192.0.2.10:8080", "Die Adresse wurde nicht auf die geprüfte Form gebracht: " + model.Address);
+    Check(model.StatusText.StartsWith("Verbunden", StringComparison.Ordinal), "Kein Verbindungstext: " + model.StatusText);
+    Check(model.StatusText.Contains("nicht die Echtheit", StringComparison.Ordinal),
+        "Der Hinweis auf die fehlende Echtheitsprüfung fehlt.");
+    Check(model.LeftCommand.CanExecute(null) && model.PlayPauseCommand.CanExecute(null),
+        "Die Aktionen sind trotz Sitzung gesperrt.");
+    Check(gateway.ProbeCalls == 1, "Die Prüfung lief " + gateway.ProbeCalls + " Mal statt einmal.");
+});
+
+await Test("Eine Aktion geht einzeln und meldet einen festen Satz", async () =>
+{
+    var gateway = new StubSessionGateway();
+    using var model = new KodiSessionViewModel(gateway) { Address = "http://192.0.2.10:8080" };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => model.IsConnected, "Die Sitzung entstand nicht: " + model.StatusText);
+    model.PlayPauseCommand.Execute(null);
+    await WaitFor(() => model.ActionText.Contains("Aktion bestätigt.", StringComparison.Ordinal),
+        "Kein fester Satz zur Aktion: " + model.ActionText);
+    Check(gateway.Sent.Count == 1, "Es wurden " + gateway.Sent.Count + " Aktionen gesendet.");
+    Check(gateway.Sent[0].Command == KodiLiveControlCommand.PlayerPlayPause, "Das falsche Kommando wurde gesendet.");
+    Check(gateway.Sent[0].Volume is null, "Eine Wiedergabeaktion trug eine Volume-Angabe.");
+    Check(model.ActionText.StartsWith("Wiedergabe/Pause: ", StringComparison.Ordinal),
+        "Die Aktion nennt nicht ihre Beschriftung: " + model.ActionText);
+});
+
+await Test("Lauter und Leiser senden gegenläufige Volume-Schritte", async () =>
+{
+    var gateway = new StubSessionGateway();
+    using var model = new KodiSessionViewModel(gateway) { Address = "http://192.0.2.10:8080" };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => model.IsConnected, "Die Sitzung entstand nicht: " + model.StatusText);
+    model.VolumeUpCommand.Execute(null);
+    await WaitFor(() => gateway.Sent.Count == 1, "Lauter wurde nicht gesendet.");
+    model.VolumeDownCommand.Execute(null);
+    await WaitFor(() => gateway.Sent.Count == 2, "Leiser wurde nicht gesendet.");
+    Check(gateway.Sent[0].Command == KodiLiveControlCommand.ApplicationSetVolume, "Lauter sendete ein anderes Kommando.");
+    Check(gateway.Sent[0].Volume?.Step == 1, "Lauter sendete keinen Schritt nach oben.");
+    Check(gateway.Sent[1].Volume?.Step == -1, "Leiser sendete keinen Schritt nach unten.");
+});
+
+await Test("Der Status nennt nur Zahlen, niemals Titel", async () =>
+{
+    var player = new KodiPlaybackPlayer(1, KodiPlaybackKind.Video, 1, 42.4,
+        TimeSpan.FromSeconds(80), TimeSpan.FromSeconds(2700));
+    var gateway = new StubSessionGateway
+    {
+        Status = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.Available, [player])),
+    };
+    using var model = new KodiSessionViewModel(gateway) { Address = "http://192.0.2.10:8080" };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => model.IsConnected, "Die Sitzung entstand nicht: " + model.StatusText);
+    model.RefreshStatusCommand.Execute(null);
+    await WaitFor(() => model.PlaybackText.StartsWith("1 Player aktiv", StringComparison.Ordinal),
+        "Kein Status gelesen: " + model.PlaybackText);
+    Check(model.PlaybackText.Contains("Video 42 %", StringComparison.Ordinal),
+        "Video oder Prozent fehlen: " + model.PlaybackText);
+    Check(model.PlaybackText.Contains("0:01:20/0:45:00", StringComparison.Ordinal),
+        "Zeiten fehlen: " + model.PlaybackText);
+});
+
+await Test("Trennen sperrt die Aktionen und leert das Passwort", async () =>
+{
+    var gateway = new StubSessionGateway();
+    using var model = new KodiSessionViewModel(gateway)
+    {
+        Address = "http://192.0.2.10:8080",
+        UserName = "kodi",
+        Password = "geheim-test",
+    };
+    model.ConnectCommand.Execute(null);
+    await WaitFor(() => model.IsConnected, "Die Sitzung entstand nicht: " + model.StatusText);
+    Check(gateway.LastCredentials is not null, "Die Zugangsdaten erreichten die Prüfung nicht.");
+    Check(!model.StatusText.Contains("geheim-test", StringComparison.Ordinal), "Das Passwort steht im Statustext.");
+    model.DisconnectCommand.Execute(null);
+    Check(!model.IsConnected, "Die Sitzung besteht nach dem Trennen weiter.");
+    Check(model.Password.Length == 0, "Das Passwort blieb im Arbeitsspeicher.");
+    Check(model.UserName == "kodi", "Der Benutzername wurde unerwartet entfernt.");
+    Check(!model.PlayPauseCommand.CanExecute(null), "Eine Aktion wäre nach dem Trennen möglich.");
+    Check(model.StatusText.StartsWith("Getrennt", StringComparison.Ordinal), "Kein Trenn-Text: " + model.StatusText);
+    Check(gateway.Sent.Count == 0, "Beim Trennen wurde eine Aktion gesendet.");
+});
+
+await Test("Ohne geschützte Ablage bleibt die Ablage geschlossen", async () =>
+{
+    var model = new CredentialStoreViewModel(_ => throw new NotSupportedException("keine Ablage"),
+        @"C:\Users\test\AppData\Local\Kodimans Kodi Tool\credentials", "Fester Satz");
+    Check(!model.IsAvailable, "Die Ablage gilt ohne geschützte Umsetzung als verfügbar.");
+    Check(!model.StoreCommand.CanExecute(null), "Speichern wäre ohne Ablage möglich.");
+    Check(!model.RemoveCommand.CanExecute(null), "Löschen wäre ohne Ablage möglich.");
+    Check(model.StatusText.Contains("keine geschützte Ablage", StringComparison.Ordinal),
+        "Kein Hinweis zur fehlenden Ablage: " + model.StatusText);
+    model.NewKey = "cred-x";
+    model.NewSecret = "geheim-x";
+    model.StoreCommand.Execute(null);
+    await WaitFor(() => model.StatusText.Contains("keine geschützte Ablage", StringComparison.Ordinal),
+        "Der Status änderte sich ohne Ablage: " + model.StatusText);
+    Check(model.Keys.Count == 0, "Ohne Ablage erscheinen Schlüssel.");
+});
+
+await Test("Klartext-Erlaubnis öffnet die Ablage und speichert erst auf Klick", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var model = new CredentialStoreViewModel(
+            allow => allow ? new PlainFileCredentialStore(directory) : throw new NotSupportedException("keine"),
+            directory, "Fester Satz");
+        Check(!model.IsAvailable, "Die Klartextablage öffnete sich ohne Erlaubnis.");
+        Check(model.PlaintextWarning.Length == 0, "Die Warnung erscheint ohne Erlaubnis.");
+        model.AllowPlaintext = true;
+        await WaitFor(() => !model.IsBusy, "Die Ablage wurde nicht geöffnet.");
+        Check(model.IsAvailable, "Die erlaubte Klartextablage ist nicht verfügbar.");
+        Check(model.PlaintextWarning.Contains("Klartext", StringComparison.Ordinal), "Die Klartextwarnung fehlt.");
+        model.NewKey = "cred-test";
+        model.NewSecret = "geheim-1";
+        model.StoreCommand.Execute(null);
+        await WaitFor(() => model.Keys.Contains("cred-test"), "Der Eintrag erscheint nicht in der Liste.");
+        Check(File.Exists(Path.Combine(directory, "cred-test" + PlainFileCredentialStore.FileExtension)),
+            "Die Datei des Eintrags fehlt.");
+        Check(model.NewSecret.Length == 0, "Das Geheimnis blieb im Eingabefeld.");
+        Check(model.StatusText.Contains("gespeichert", StringComparison.Ordinal), "Kein Speichertext: " + model.StatusText);
+        Check(!model.StatusText.Contains("geheim-1", StringComparison.Ordinal), "Das Geheimnis steht im Statustext.");
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
+await Test("Ein ungültiger Schlüssel wird ohne Datei abgewiesen", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var model = new CredentialStoreViewModel(allow => new PlainFileCredentialStore(directory),
+            directory, "Fester Satz")
+        { AllowPlaintext = true };
+        await WaitFor(() => !model.IsBusy, "Die Ablage wurde nicht geöffnet.");
+        model.NewKey = "bad key!";
+        model.NewSecret = "geheim-2";
+        model.StoreCommand.Execute(null);
+        await WaitFor(() => model.StatusText.Contains("ungültig", StringComparison.Ordinal),
+            "Kein Hinweis zum Schlüssel: " + model.StatusText);
+        Check(model.Keys.Count == 0, "Ein ungültiger Schlüssel erscheint in der Liste.");
+        Check(!Directory.Exists(directory) || Directory.GetFiles(directory).Length == 0,
+            "Trotz ungültigem Schlüssel entstand eine Datei.");
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
+await Test("Löschen entfernt genau den gewählten Eintrag", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var store = new PlainFileCredentialStore(directory);
+        await store.StoreAsync("cred-a", "geheim-a");
+        await store.StoreAsync("cred-b", "geheim-b");
+        var model = new CredentialStoreViewModel(_ => store, directory, "Fester Satz");
+        await model.RefreshAsync();
+        Check(model.Keys.SequenceEqual(["cred-a", "cred-b"]), "Die Liste weicht ab: " + string.Join(",", model.Keys));
+        Check(model.SelectedKey == "cred-a", "Der erste Eintrag wurde nicht ausgewählt: " + model.SelectedKey);
+        model.RemoveCommand.Execute(null);
+        await WaitFor(() => !model.Keys.Contains("cred-a"), "Der Eintrag blieb in der Liste.");
+        Check(model.Keys.SequenceEqual(["cred-b"]), "Es wurde der falsche Eintrag entfernt: " + string.Join(",", model.Keys));
+        Check(model.StatusText.Contains("entfernt", StringComparison.Ordinal), "Kein Löschtext: " + model.StatusText);
+        Check(!File.Exists(Path.Combine(directory, "cred-a" + PlainFileCredentialStore.FileExtension)),
+            "Die Datei des gelöschten Eintrags liegt noch auf der Platte.");
+        Check(File.Exists(Path.Combine(directory, "cred-b" + PlainFileCredentialStore.FileExtension)),
+            "Die Datei des anderen Eintrags wurde entfernt.");
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
 Console.WriteLine($"{executed - failures} von {executed} Prüfungen bestanden.");
 return failures == 0 ? 0 : 1;
 
@@ -466,5 +686,48 @@ sealed class StubSecurity(Func<IReadOnlyList<string>, string?, Task<ProcessRunRe
     {
         Calls.Add((arguments.ToArray(), standardInput));
         return run(arguments, standardInput);
+    }
+}
+
+sealed class StubSessionGateway : IKodiSessionGateway
+{
+    public Func<KodiHttpEndpoint, KodiBasicCredentials?, CancellationToken, Task<KodiProbeState>> Probe { get; init; } =
+        (_, _, _) => Task.FromResult(KodiProbeState.Pong);
+
+    public Func<KodiHttpEndpoint, KodiBasicCredentials?, CancellationToken, Task<KodiPlaybackStatus>> Status
+    { get; init; } = (_, _, _) => Task.FromResult(new KodiPlaybackStatus(KodiPlaybackState.NoActivePlayers, []));
+
+    public KodiLiveControlTransportResult TransportResult { get; init; } = KodiLiveControlTransportResult.Accepted;
+
+    public List<(KodiLiveControlCommand Command, KodiVolumeArgument? Volume)> Sent { get; } = [];
+
+    public int ProbeCalls { get; private set; }
+
+    public KodiBasicCredentials? LastCredentials { get; private set; }
+
+    public async Task<KodiProbeState> ProbeAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials,
+        CancellationToken cancellationToken)
+    {
+        ProbeCalls++;
+        LastCredentials = credentials;
+        return await Probe(endpoint, credentials, cancellationToken);
+    }
+
+    public Task<KodiPlaybackStatus> ReadStatusAsync(KodiHttpEndpoint endpoint, KodiBasicCredentials? credentials,
+        CancellationToken cancellationToken) => Status(endpoint, credentials, cancellationToken);
+
+    public IKodiLiveControlTransport CreateTransport(string deviceId, KodiHttpEndpoint endpoint,
+        KodiBasicCredentials? credentials) => new StubControlTransport(this);
+}
+
+sealed class StubControlTransport(StubSessionGateway owner) : IKodiLiveControlTransport
+{
+    public string DeviceId => "stub";
+
+    public Task<KodiLiveControlTransportResult> SendAsync(KodiLiveControlCommand command,
+        KodiVolumeArgument? volume, CancellationToken cancellationToken)
+    {
+        owner.Sent.Add((command, volume));
+        return Task.FromResult(owner.TransportResult);
     }
 }

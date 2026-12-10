@@ -2,6 +2,24 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **macOS-Fassung: Kodi-Sitzung, Ablage-Ansicht und `.app`-Bündel (10.12.2026):** Drei offene Punkte
+  der plattformübergreifenden Fassung sind geschlossen. (1) **Kodi-Sitzung** in
+  `Kodimans.App.Cross`: Adresse prüfen (`KodiHttpEndpoint.TryCreate`), **ein** `JSONRPC.Ping`, Sitzung
+  nur bei `Pong`; danach zwölf feste Aktionen (acht `Input.*`, `Player.PlayPause`/`Stop`,
+  `Application.SetVolume` als Schritt auf/ab) über genau eine `KodiLiveControl`-Instanz, also mit den
+  vorhandenen Sperren und festen Anzeigetexten; Status rein lesend als Zahlenangabe ohne Titel, Pfade
+  oder Servertexte; Adresse und Passwort nur im Arbeitsspeicher, „Trennen“ leert das Passwort. (2)
+  **Ablage auf diesem Rechner** (`CredentialStoreViewModel`) über `CrossCredentialStoreFactory`: zeigt
+  nur Schlüsselnamen, speichert erst auf Klick, prüft Schlüssel, löscht einzelne Einträge; ohne
+  geschützte Ablage bleibt die Seite gesperrt, Klartext erst nach ausdrücklicher Checkbox mit Warnung,
+  macOS nimmt den Schlüsselbund. (3) **`.app`-Bündel** über `scripts/macos/make-app-bundle.ps1`: Publish
+  plus `Contents/Info.plist`, LF-Launcher (`CFBundleExecutable`), `Contents/MacOS/app`, Optionen
+  `-Runtime osx-arm64`, `-AdHocSign`, `-SkipPublish` samt Selbstprüfung. **Belegt:** `Kodimans.Cross.Tests`
+  **20 → 32** Prüfungen, `scripts/test.ps1` Exit 0 mit **378 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
+  0 Warnungen/0 Fehler, `dotnet format` Exit 0, Bündel unter Windows gebaut und geprüft (Launcher ohne
+  CR), Rauchprobe der Avalonia-Fassung (Fenster bleibt offen, keine Fehlerausgabe). **Offen:** kein
+  macOS-Lauf, `security` weiterhin nur gegen Stub, Kodi-Sitzung nicht gegen echte Hardware geprüft,
+  kein `osx-arm64`-Publish, keine Signatur.
 - **macOS-Fassung: ADB-Werkzeugsuche und ADB-Ansicht (10.12.2026):** `AdbToolLocator` ist
   plattformfähig (`AdbHostPlatform` mit `Windows`/`MacOs`/`Linux`, `adb.exe` beziehungsweise `adb`,
   macOS: Homebrew, `/usr/local/bin` und Android Studio, Linux: Distributionsordner) — der

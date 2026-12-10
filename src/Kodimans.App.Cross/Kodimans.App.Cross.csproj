@@ -23,6 +23,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Kodimans.Core\Kodimans.Core.csproj" />
+    <!-- Ablageorte und Zugangsdaten-Ablage; ohne Paketabhängigkeit, damit macOS und Windows
+         denselben Quelltext nutzen. -->
+    <ProjectReference Include="..\Kodimans.Infrastructure.Cross\Kodimans.Infrastructure.Cross.csproj" />
   </ItemGroup>
 
 </Project>

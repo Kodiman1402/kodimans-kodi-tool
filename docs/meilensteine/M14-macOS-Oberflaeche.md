@@ -108,21 +108,90 @@ Für Geheimnisse gibt es `src/Kodimans.Infrastructure.Cross` (`net10.0`, ohne Pa
 | `scripts/test.ps1` | Exit 0, **366 `PASS`**/0 `FAIL`/1 `SKIP` (vorher 356) |
 | Grenze | `security` wurde **nie ausgeführt**; kein macOS-Lauf, keine Unix-Dateirechte prüfbar. Die Geräteablage ist an keine Oberfläche angeschlossen – es wird weiterhin nichts gespeichert. |
 
+## Phase 5 – umgesetzt und plattformneutral belegt (10.12.2026): Kodi-Sitzung und Live-Steuerung
+
+Die Avalonia-Fassung kann eine Kodi-Verbindung aufbauen und steuern, ohne die Kernbibliothek zu
+ändern. `src/Kodimans.App.Cross/KodiSessionViewModel.cs` kennt nur `IKodiSessionGateway`; die
+produktive Umsetzung `KodiSessionGateway` verwendet unverändert `KodiJsonRpcProbe`,
+`KodiPlaybackStatusClient` und `KodiLiveControlHttpTransport`.
+
+- **Verbindung:** Adresse über `KodiHttpEndpoint.TryCreate` (nur http/https, Host, Port; keine
+  eingebetteten Zugangsdaten, kein Pfadzusatz, keine Abfrage, keine Sprungmarke) → **genau ein**
+  `JSONRPC.Ping` → Sitzung nur bei `Pong`. Jeder andere Zustand hat einen festen Satz
+  („Zeitüberschreitung. Es wird nicht wiederholt.“, „Kodi verlangt Zugangsdaten …“). Nach Erfolg zeigt
+  das Feld die geprüfte Form (Schema, Host, Port) ohne Pfad.
+- **Steuerung:** eine `KodiLiveControl`-Instanz mit `isSessionActive: () => IsConnected`; damit gelten
+  die vorhandenen Sperren (eine Aktion zur Zeit, `Busy` statt Warten, `SessionInactive`, feste
+  Anzeigetexte, kein Freitext-Methodenname). Zwölf Knöpfe: die acht `Input.*`,
+  `Player.PlayPause`, `Player.Stop`, `Application.SetVolume` als Schritt auf und ab
+  (`KodiVolumeArgument.Increment()`/`Decrement()`).
+- **Status:** getrennt und rein lesend; angezeigt werden nur Zahlen („1 Player aktiv: Video 42 %
+  0:01:20/0:45:00“), keine Titel, Pfade, Adressen oder Servertexte.
+- **Geheimnisse:** Adresse, Benutzername und Passwort stehen ausschließlich im Arbeitsspeicher der
+  Sitzung; „Trennen“ verwirft die Sitzung und leert das Passwortfeld. Es wird nichts gespeichert und
+  nichts protokolliert.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `Kodimans.Cross.Tests` | **32** Prüfungen (vorher 20): Aktionen ohne Sitzung gesperrt, ungültige und nicht erreichbare Adresse ohne Sitzung, Ping setzt Sitzung und normalisiert die Adresse, genau eine gesendete Aktion samt festem Satz, gegenläufige Volume-Schritte, Status ohne Titel, Trennen sperrt und leert das Passwort, Ablage gesperrt/erlaubt/speichert/validiert/löscht |
+| `scripts/test.ps1` | Exit 0, **378 `PASS`**/0 `FAIL`/1 `SKIP` (vorher 366) |
+| Rauchprobe | Avalonia-Fassung gestartet: Fenster bleibt über 8 Sekunden offen, keine Fehlerausgabe |
+| Grenze | Kein Kodi in der Nachweisumgebung: alle Prüfungen nutzen Stubs. Die Ping-Sperre des Core ist belegt, die Netzantwort gegen echte Hardware nicht. |
+
+## Phase 6 – umgesetzt und unter Windows belegt (10.12.2026): `.app`-Bündel
+
+`scripts/macos/make-app-bundle.ps1` (PowerShell 7, läuft unter Windows und macOS) publiziert
+`Kodimans.App.Cross` und baut daraus ein Bündel:
+
+```
+Kodimans Kodi Tool.app/
+  Contents/Info.plist          Name, Kennung, Version aus Directory.Build.props, LSMinimumSystemVersion
+  Contents/MacOS/launcher      CFBundleExecutable, Shell-Start (LF, ausführbar)
+  Contents/MacOS/app/          der veröffentlichte Programmordner
+  Contents/Resources/          frei für Symbole
+```
+
+- **Warum ein Launcher:** Ein Start aus dem Finder hat nicht den Bündelordner als Arbeitsverzeichnis.
+  Der Launcher berechnet seinen Ort aus `$0` und startet zuerst ein eigenständiges Programm
+  (`app/Kodimans.App.Cross`), sonst `dotnet app/Kodimans.App.Cross.dll`.
+- **Zeilenenden:** Der Launcher wird bewusst mit LF geschrieben; ein Shebang mit CR scheitert auf macOS
+  als „bad interpreter“. Geprüft: die erzeugte Datei enthält **kein einziges CR**.
+- **Optionen:** `-Runtime osx-arm64` (self-contained), `-AdHocSign` (`codesign --force --deep --sign -`),
+  `-SkipPublish`, `-OutputDirectory`, `-BundleName`, `-BundleIdentifier`, `-MinimumSystemVersion`.
+- **Selbstprüfung:** Das Skript bricht ab, wenn `Info.plist`, Launcher oder
+  `Kodimans.App.Cross.dll` fehlen oder die Plist den Launcher nicht nennt.
+
+| Prüfung | Ergebnis |
+|---|---|
+| Lauf unter Windows | Bündel unter `artifacts/macos/Kodimans Kodi Tool.app` angelegt, Version 0.4.1, alle vier Teile vorhanden |
+| Launcher | LF geprüft (0 CR); Startlogik für apphost und `dotnet`-Fallback |
+| Grenze | **Nicht** auf macOS gestartet, **nicht** signiert, **kein** `osx-arm64`-Publish. Der Windows-Publish ist framework-dependent (`win-x64`-apphost) und auf macOS so nicht startfähig; dort ist ein frischer Publish nötig. |
+
+## Phase 4c – Ablage in der Oberfläche (10.12.2026)
+
+Der Abschnitt „Ablage auf diesem Rechner“ (`CredentialStoreViewModel`) ist die erste Stelle, an der
+die neue Fassung überhaupt etwas speichern kann. Er arbeitet über `CrossCredentialStoreFactory`, zeigt
+ausschließlich Schlüsselnamen, prüft Schlüssel mit `CredentialKey.IsValid`, speichert erst auf Klick,
+leert das Eingabefeld danach und löscht genau einen ausgewählten Eintrag. Ohne geschützte Ablage bleibt
+die Seite gesperrt und nennt den Grund; die Klartextvariante öffnet sie nur nach ausdrücklicher
+Checkbox mit sichtbarer Warnung. Auf macOS ist der Schlüsselbund voreingestellt.
+
 ## Nächste Phasen (geplant, nicht umgesetzt)
 
-1. **Geräteablage in der Oberfläche**: Abschnitt „Ablage auf diesem Rechner" mit Auswahl des
-   Speicherorts, Löschen je Eintrag und klarem Hinweis vor der Klartextvariante.
-2. **Sicherung** mit macOS-Pfaden (die Pfadgrundlage steht seit Phase 4).
-3. **Kodi-Sitzung und Live-Steuerung** unverändert aus `Kodimans.Core`/`KodiClient`.
-4. **macOS-Paketierung**: `.app`-Bundle, Start über Doppelklick, Hinweis auf benötigte .NET-10-Runtime;
-   Codesignierung und Notarisierung bleiben offen (wie bei Windows die Signatur).
-5. **Barrierefreiheit neu belegen**: Avalonia meldet Text über UI Automation, ein eigener
+1. **Lauf auf dem MacBook**: `dotnet publish` (optional `-Runtime osx-arm64`), Bündel mit
+   `make-app-bundle.ps1` erzeugen, über den Finder starten; dabei `security` erstmals wirklich ausführen.
+2. **Kodi-Sitzung gegen echte Hardware belegen**: Ping, Status und je eine Aktion gegen ein laufendes
+   Kodi, samt Verhalten bei aktivierter HTTP-Anmeldung.
+3. **Sicherung** mit macOS-Pfaden (die Pfadgrundlage steht seit Phase 4).
+4. **Barrierefreiheit neu belegen**: Avalonia meldet Text über UI Automation, ein eigener
    `LiveRegion`-Nachweis wie in `LiveRegionTextBlock` (WPF) steht aus.
+5. **Signatur und Notarisierung** des Bündels (wie bei Windows die Signatur offen).
 
 ## Grenzen dieser Fassung (Stand 10.12.2026)
 
 - **Kein macOS-Lauf nachgewiesen.** In der Nachweisumgebung gibt es kein macOS; belegt sind
-  Kompilierung, Windows-Lauf und plattformneutrale Tests. Der Lauf auf dem MacBook ist offen.
+  Kompilierung, Windows-Lauf und plattformneutrale Tests. Weder Schlüsselbund noch `.app`-Start sind
+  auf einem Mac ausgeführt; die Kodi-Sitzung ist nur gegen Stubs belegt.
 - **Kein `osx-arm64`-Publish.** Im lokalen Paketcache liegen nur `win-x64`-Runtimes. Ausgeliefert
   wird deshalb ein RID-loser Build (`net10.0`). Seine Ausgabe enthält aber bereits die
   macOS-Bibliotheken unter `runtimes/osx/native` (`libAvaloniaNative`, `libSkiaSharp`,
@@ -130,9 +199,10 @@ Für Geheimnisse gibt es `src/Kodimans.Infrastructure.Cross` (`net10.0`, ohne Pa
   sind also **Universal-Binaries für x64 und arm64**. Auf dem MacBook genügt damit eine installierte
   .NET-10-Runtime; Aufruf: Ordner kopieren und `dotnet Kodimans.App.Cross.dll` starten. **Nicht
   geprüft** ist genau dieser Lauf.
-- **Kein Feature-Verlust behauptet.** Phasen 1–4 sind ein Ausschnitt: Netzwerk, Sicherung, Add-ons,
-  Installation und Kodi-Steuerung fehlen in der neuen Fassung noch vollständig; ADB kann bisher nur
-  suchen, auflisten und Eigenschaften lesen, und Geheimnisse werden noch an keiner Stelle gespeichert.
+- **Kein Feature-Verlust behauptet.** Phasen 1–6 sind ein Ausschnitt: Netzwerk, Sicherung, Add-ons und
+  Installation fehlen in der neuen Fassung weiterhin; ADB kann suchen, auflisten und Eigenschaften
+  lesen; Kodi lässt sich verbinden und steuern, aber nur gegen Stubs belegt. Gespeichert wird nur,
+  was auf der Ablage-Seite ausdrücklich gespeichert wird.
 - **Zwei Oberflächen.** Solange beide bestehen, müssen Änderungen an der Kernbibliothek in beiden
   Oberflächen geprüft werden; die Testskripte decken weiterhin die WPF-Fassung ab.
 
