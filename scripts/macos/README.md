@@ -40,6 +40,11 @@ pwsh -File scripts/macos/make-app-bundle.ps1 -Runtime osx-arm64 -AdHocSign
 pwsh -File scripts/macos/make-app-bundle.ps1 -SkipPublish
 ```
 
+Die Bündel liegen unter `artifacts/macos/` und sind bewusst **nicht** im Repository (`artifacts/` ist
+ignoriert). Auf dem MacBook wird deshalb neu gebaut. Ein bereits unter Windows mit `-Runtime osx-arm64`
+erzeugtes Bündel ist eigenständig (224 Dateien, apphost ARM64) und startbar, wurde aber noch nicht
+gestartet.
+
 ## Starten
 
 ```sh

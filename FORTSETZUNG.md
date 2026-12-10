@@ -47,8 +47,12 @@
   Klartextablage in einem temporären Ordner. Die Kodi-Sitzung wurde **nicht** gegen ein echtes Gerät
   geprüft – alle Prüfungen nutzen Stubs, es lief kein Kodi-Server in der Nachweisumgebung; die
   Ping-Sperre des Core (keine Wiederholung, keine Suche) ist damit belegt, die Netzantwort nicht.
-  `osx-arm64` wurde nicht publiziert, das Bündel nicht signiert und nicht gestartet; die
-  Veröffentlichung unter Windows ist framework-dependent und auf macOS so nicht startfähig.
+  Das Bündel wurde zweimal gebaut: framework-dependent und eigenständig für `osx-arm64` (224
+  Dateien, apphost mit Mach-O-Kopf `cffaedfe` = ARM64) – **gestartet und signiert wurde keines**.
+  Der framework-dependent Publish unter Windows enthält einen `win-x64`-apphost und ist auf macOS
+  so nicht startfähig; für den Mac gilt die `osx-arm64`-Variante. Ein Skriptfehler wurde dabei
+  behoben: Bei relativem Zielordner entstand ein verschachteltes `app/app`; Pfade werden jetzt absolut
+  gemacht und das Kopierergebnis geprüft.
 - **Nächste Schritte:** (1) Umzug auf das MacBook und dort `dotnet publish` samt Bündel starten;
   (2) Kodi-Sitzung gegen ein echtes Kodi (Ping, Status, eine Aktion) belegen; (3) Sicherung mit
   macOS-Pfaden; (4) Entscheidung WPF → Avalonia (offen).

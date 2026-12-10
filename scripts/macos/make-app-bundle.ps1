@@ -72,6 +72,8 @@ if (-not (Test-Path -LiteralPath $project)) {
 }
 
 $output = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $root 'artifacts/macos' }
+# Absolute Pfade: Copy-Item legt bei relativen Zielen sonst einen gleichnamigen Unterordner an.
+$output = [System.IO.Path]::GetFullPath($output)
 $publish = Join-Path $output 'publish'
 $app = Join-Path $output "$BundleName.app"
 
@@ -107,8 +109,11 @@ $contents = Join-Path $app 'Contents'
 $macOsDirectory = Join-Path $contents 'MacOS'
 $resources = Join-Path $contents 'Resources'
 $program = Join-Path $macOsDirectory 'app'
-New-Item -ItemType Directory -Path $macOsDirectory, $resources -Force | Out-Null
-Copy-Item -Path (Join-Path $publish '*') -Destination $program -Recurse -Force
+New-Item -ItemType Directory -Path $macOsDirectory, $resources, $program -Force | Out-Null
+Get-ChildItem -LiteralPath $publish -Force | Copy-Item -Destination $program -Recurse -Force
+if ((Get-ChildItem -LiteralPath $program -Force | Measure-Object).Count -eq 0) {
+    throw "Der Programmordner blieb leer: $program"
+}
 
 $plistPath = Join-Path $contents 'Info.plist'
 $plist = @"
@@ -186,9 +191,18 @@ if ($AdHocSign) {
 Write-Host "Bündel:   $app"
 Write-Host "Version:  $version"
 Write-Host "Programm: $dll"
+if ($Runtime) {
+    Write-Host "Art:      eigenständig für $Runtime (keine .NET-Installation nötig)"
+}
+else {
+    Write-Host 'Art:      framework-dependent (auf dem Zielrechner muss die .NET-10-Laufzeit installiert sein)'
+}
+
 if ($IsWindows) {
-    Write-Host 'Hinweis: Dieses Bündel wurde unter Windows gebaut. Starten lässt es sich nur auf macOS;'
-    Write-Host '         dort neu bauen (ohne -SkipPublish) oder mit -Runtime osx-arm64 veröffentlichen.'
+    Write-Host 'Hinweis: Gebaut wurde unter Windows; gestartet werden kann das Bündel nur auf macOS.'
+    if (-not $Runtime) {
+        Write-Host '         Für einen Start ohne .NET-Installation mit -Runtime osx-arm64 neu bauen.'
+    }
 }
 else {
     Write-Host "Start:    open `"$app`""

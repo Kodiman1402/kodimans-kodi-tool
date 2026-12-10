@@ -19,7 +19,7 @@
   0 Warnungen/0 Fehler, `dotnet format` Exit 0, Bündel unter Windows gebaut und geprüft (Launcher ohne
   CR), Rauchprobe der Avalonia-Fassung (Fenster bleibt offen, keine Fehlerausgabe). **Offen:** kein
   macOS-Lauf, `security` weiterhin nur gegen Stub, Kodi-Sitzung nicht gegen echte Hardware geprüft,
-  kein `osx-arm64`-Publish, keine Signatur.
+  `osx-arm64`-Bündel gebaut (224 Dateien, apphost ARM64), aber nicht gestartet, keine Signatur.
 - **macOS-Fassung: ADB-Werkzeugsuche und ADB-Ansicht (10.12.2026):** `AdbToolLocator` ist
   plattformfähig (`AdbHostPlatform` mit `Windows`/`MacOs`/`Linux`, `adb.exe` beziehungsweise `adb`,
   macOS: Homebrew, `/usr/local/bin` und Android Studio, Linux: Distributionsordner) — der

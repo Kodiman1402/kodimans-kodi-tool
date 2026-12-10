@@ -168,7 +168,8 @@ Kodimans Kodi Tool.app/
 |---|---|
 | Lauf unter Windows | Bündel unter `artifacts/macos/Kodimans Kodi Tool.app` angelegt, Version 0.4.1, alle vier Teile vorhanden |
 | Launcher | LF geprüft (0 CR); Startlogik für apphost und `dotnet`-Fallback |
-| Grenze | **Nicht** auf macOS gestartet, **nicht** signiert, **kein** `osx-arm64`-Publish. Der Windows-Publish ist framework-dependent (`win-x64`-apphost) und auf macOS so nicht startfähig; dort ist ein frischer Publish nötig. |
+| Eigenständig | `-Runtime osx-arm64` ergibt ein Bündel mit 224 Dateien; apphost-Kopf `cffaedfe` = ARM64, also ohne .NET-Installation startbar |
+| Grenze | **Nicht** auf macOS gestartet, **nicht** signiert. Der framework-dependent Lauf unter Windows enthält einen `win-x64`-apphost und ist auf macOS nicht startfähig; dort ist ein frischer Publish nötig. |
 
 ## Phase 4c – Ablage in der Oberfläche (10.12.2026)
 
@@ -195,13 +196,14 @@ Checkbox mit sichtbarer Warnung. Auf macOS ist der Schlüsselbund voreingestellt
 - **Kein macOS-Lauf nachgewiesen.** In der Nachweisumgebung gibt es kein macOS; belegt sind
   Kompilierung, Windows-Lauf und plattformneutrale Tests. Weder Schlüsselbund noch `.app`-Start sind
   auf einem Mac ausgeführt; die Kodi-Sitzung ist nur gegen Stubs belegt.
-- **Kein `osx-arm64`-Publish.** Im lokalen Paketcache liegen nur `win-x64`-Runtimes. Ausgeliefert
-  wird deshalb ein RID-loser Build (`net10.0`). Seine Ausgabe enthält aber bereits die
-  macOS-Bibliotheken unter `runtimes/osx/native` (`libAvaloniaNative`, `libSkiaSharp`,
-  `libHarfBuzzSharp`) — geprüft am 10.12.2026 über den Mach-O-Kopf: alle drei melden `CAFEBABE`,
-  sind also **Universal-Binaries für x64 und arm64**. Auf dem MacBook genügt damit eine installierte
-  .NET-10-Runtime; Aufruf: Ordner kopieren und `dotnet Kodimans.App.Cross.dll` starten. **Nicht
-  geprüft** ist genau dieser Lauf.
+- **`osx-arm64` gebaut, aber nicht gestartet.** Am 10.12.2026 gelang ein echter Publish für macOS:
+  `dotnet publish -r osx-arm64 --self-contained true` erzeugt 224 Dateien, der apphost
+  `Kodimans.App.Cross` meldet im Mach-O-Kopf `cffaedfe`/ARM64. Daraus wurde
+  `artifacts/macos/osx-arm64/Kodimans Kodi Tool.app` gebaut – startbar ohne installierte
+  .NET-Laufzeit, aber **nicht auf einem Mac gestartet**. Der RID-lose, framework-dependent Build
+  bleibt der Windows-Weg; seine Ausgabe enthält die macOS-Bibliotheken unter `runtimes/osx/native`
+  (`libAvaloniaNative`, `libSkiaSharp`, `libHarfBuzzSharp`) als Universal-Binaries (`CAFEBABE`).
+  Signatur und Notarisierung fehlen weiterhin.
 - **Kein Feature-Verlust behauptet.** Phasen 1–6 sind ein Ausschnitt: Netzwerk, Sicherung, Add-ons und
   Installation fehlen in der neuen Fassung weiterhin; ADB kann suchen, auflisten und Eigenschaften
   lesen; Kodi lässt sich verbinden und steuern, aber nur gegen Stubs belegt. Gespeichert wird nur,
