@@ -42,6 +42,14 @@
   `D464002E…54DB18`).
 - **Doku:** `CHANGELOG.md`, `docs/releases/0.4.1.md`, `docs/reports/TEST-REPORT.md` (zwanzigster
   Teil), `CONTRIBUTING.md` (Testzahl nachgezogen).
+- **Veröffentlicht (10.12.2026):** Commit `452d1aa` auf `alpha` gepusht, `master` per
+  Fast-Forward nachgezogen (`--ff-only`, Exit 0), Prüfsummen mit `build-release.ps1 -SkipBuild
+  -Verify` bestätigt (Exit 0). Tag **`v0.4.1`** zeigt auf `452d1aa`; Release
+  <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.1> als Vorabversion mit MSI
+  (51 687 424 Byte), portables ZIP (62 338 136 Byte) und `SHA256SUMS.txt` — `gh release view`
+  meldet alle drei Assets im Zustand `uploaded`. Die hier genannten Größen sind **MiB** (so rechnet
+  `build-release.ps1`); die früher notierten „51,57/62,31 MB“ waren der Bau **vor** dem Symbol in
+  Dezimal-MB und damit eine andere Datei, kein Rechenfehler.
 - **Offen:** Das Symbol wurde nach einer echten Installation **nicht** erneut gesichtet — belegt
   sind nur Tabellen und Bytes; Windows 10/8.1 und Codesignatur bleiben ungeprüft.
 
