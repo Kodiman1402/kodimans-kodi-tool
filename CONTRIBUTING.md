@@ -45,7 +45,7 @@ git push origin master
 ```
 
 **„Grün“ heißt:** `pwsh -File scripts/test.ps1` endet mit Exit 0 und meldet **0 `FAIL`** (aktueller
-Stand: 332 `PASS` / 0 `FAIL` / 1 `SKIP`). Zusätzlich grün sein muss der Build-Workflow
+Stand: 341 `PASS` / 0 `FAIL` / 1 `SKIP`). Zusätzlich grün sein muss der Build-Workflow
 `.github/workflows/dotnet-desktop.yml` für den Branch. Ein `SKIP` ist nur zulässig, wenn im
 `FORTSETZUNG.md` steht, warum er übersprungen wurde. Der Merge nach `master` erfolgt erst, wenn die
 Doku (`CHANGELOG.md`, `FORTSETZUNG.md`, betroffene Meilenstein-/Report-Dateien) den neuen Stand

@@ -2,6 +2,31 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Eigenes Anwendungssymbol, aus dem Skript erzeugt (10.12.2026):** Die Anwendung hatte bisher kein
+  eigenes Symbol. `scripts/make-icon.ps1` zeichnet es jetzt selbst mit GDI+ (abgerundetes Quadrat,
+  blauer Verlauf, weißes Wiedergabe-Dreieck) und schreibt
+  `assets/Icons/Kodimans.Kodi.Tool.ico` in zehn Größen (16–256 px; 16–96 px als DIB, 128 und 256 px
+  als PNG). Die Datei ist reproduzierbar: keine Zeitstempel, gleiche Eingabe → gleiche Bytes. In der
+  Anwendung setzt `<ApplicationIcon>` in `src/Kodimans.App/Kodimans.App.csproj` das Symbol in die
+  EXE. In der MSI führt `installer/Kodimans.Kodi.Tool.wxs` es als `<Icon Id="AppIcon">` und verknüpft
+  es über `<Property Id="ARPPRODUCTICON" Value="AppIcon">` mit der Liste der installierten Programme
+  sowie über `Icon="AppIcon"` mit **beiden** Verknüpfungen (Startmenü, Desktop). Der Pfad kommt als
+  Variable `IconPath` aus `scripts/build-installer.ps1`, weil WiX `SourceFile` relativ zum
+  Arbeitsverzeichnis auflöst und nicht relativ zur `.wxs` (Befund WIX0103); fehlt die Datei, bricht
+  der Bau mit klarer Meldung ab. **Belegt am Paket:** das vollständige ICO (89 980 Byte) steckt
+  bytegleich in der MSI, das 256-px-PNG bytegleich in `Kodimans.App.exe`, beide Verknüpfungen tragen
+  `Icon_ = AppIcon`, `ARPPRODUCTICON = AppIcon`, `wix msi validate` Exit 0 (nur der bekannte Hinweis
+  ICE61). **Grenze:** Das Bild ist ein eigener Platzhalter im Projektstil, kein Logo von Kodi oder
+  Amazon; die Darstellung nach echter Installation und auf Windows 10/8.1 ist nicht geprüft.
+- **Testhärtung nach Befund (10.12.2026):** Ein Wiederholungslauf von `scripts/test.ps1` meldete
+  „Genau eine Sitzung je Fenster: weiterer Aufbau ist währenddessen gesperrt: Erste Sitzung wurde
+  nicht geschlossen.“ Die Ursache lag im **Test**: `NetworkViewModel.RunSessionLoopAsync` setzt
+  `IsSessionActive` bewusst **vor** `DisposeSessionAsync` (die Oberfläche meldet zuerst „inaktiv“,
+  das Schließen folgt), die Prüfung fragte `Closed` aber unmittelbar nach dem Flag ab und verlor so
+  das Rennen. Sie wartet jetzt auf das Schließen — weiterhin mit 5-Sekunden-Grenze — und prüft danach
+  wie bisher; Produktcode blieb unverändert. Drei zusätzliche Läufe des App-Harness und der
+  Gesamtlauf waren grün (341 `PASS`/0 `FAIL`/1 `SKIP`).
+
 - **Vega-OS-Erkennung berichtigt, Version 0.4.1 (10.12.2026):** `Kodiman_Himself` meldete, dass ein
   gefundener Fire-TV-Stick mit **Vega OS** als „Fire OS vermutet“ angezeigt wurde. Ursache: Die
   Regel `AFT…` → Fire OS war falsch, denn Amazon vergibt `AFT…`-Codes auch für Vega-OS-Geräte —

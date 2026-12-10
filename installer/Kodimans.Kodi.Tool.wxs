@@ -18,6 +18,17 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Eine neuere Version von Kodimans Kodi Tool ist bereits installiert." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- Eigenes Symbol (seit 0.4.1): dasselbe .ico wie in der EXE (ApplicationIcon), erzeugt von
+         scripts/make-icon.ps1. Der Pfad kommt als Variable IconPath aus
+         scripts/build-installer.ps1 - WiX loest SourceFile naemlich relativ zum ARBEITSVERZEICHNIS
+         auf, nicht relativ zu dieser Datei (belegt am 10.12.2026: WIX0103 bei "..\assets\...").
+         - AppIcon haengt an beiden Verknuepfungen (Startmenue, Desktop).
+         - ARPPRODUCTICON ist die Eigenschaft, mit der Windows Installer das Symbol in der Liste
+           der installierten Programme anzeigt; sie nennt den Namen des Eintrags in der
+           Icon-Tabelle, hier dieselbe Kennung. -->
+    <Icon Id="AppIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+
     <!-- Mindestvoraussetzung: Windows 10 ab Build 14393 (Version 1607) oder Windows 11, x64.
 
          Befund 09.12.2026 (belegt, deswegen NICHT VersionNT/WindowsBuild): Windows Installer
@@ -89,11 +100,13 @@
                     Directory="AppMenuFolder"
                     Name="Kodimans Kodi Tool"
                     Description="Windows-Werkzeug fuer Kodi"
+                    Icon="AppIcon"
                     WorkingDirectory="INSTALLFOLDER" />
           <Shortcut Id="ShortcutKodimansKodiToolDesktop"
                     Directory="DesktopFolder"
                     Name="Kodimans Kodi Tool"
                     Description="Windows-Werkzeug fuer Kodi"
+                    Icon="AppIcon"
                     WorkingDirectory="INSTALLFOLDER" />
         </File>
         <!-- Beim Deinstallieren wird der Ordner entfernt, sofern er leer ist. -->

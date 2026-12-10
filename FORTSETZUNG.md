@@ -1,5 +1,50 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (siebenundzwanzigster Teil): Eigenes Anwendungssymbol – 0.4.1 paketiert
+
+- **Wunsch von `Kodiman_Himself`:** Die Anwendung soll ein eigenes Symbol bekommen, **per Skript
+  erzeugt** (keine Fremddatei), und es soll in der EXE **und** in der MSI erscheinen — an den
+  Verknüpfungen und in der Liste der installierten Programme.
+- **Erzeugung:** `scripts/make-icon.ps1` zeichnet das Bild mit GDI+ (abgerundetes Quadrat, blauer
+  Verlauf, weißes Wiedergabe-Dreieck) und schreibt `assets/Icons/Kodimans.Kodi.Tool.ico` mit zehn
+  Größen (16/20/24/32/40/48/64/96 px als DIB, 128/256 px als PNG; 89 980 Byte). Keine Zeitstempel,
+  gleiche Eingabe → gleiche Bytes; `-PreviewPath` legt zusätzlich ein PNG zur Sichtprüfung ab.
+- **Fehler im ersten Lauf (behoben):** Ein über einen `if`-Ausdruck zurückgegebenes `[byte[]]` wurde
+  zu `System.Object[]` verflacht; `BinaryWriter.Write` schrieb dadurch je Bild ein Byte, die Datei war
+  176 Byte groß. Jetzt ausdrückliche `[byte[]]`-Umwandlung, Prüfung `-isnot [byte[]]` und
+  Längenkontrolle je Eintrag.
+- **EXE:** `<ApplicationIcon>..\..\assets\Icons\Kodimans.Kodi.Tool.ico</ApplicationIcon>` in
+  `src/Kodimans.App/Kodimans.App.csproj`.
+- **MSI (`installer/Kodimans.Kodi.Tool.wxs`):** `<Icon Id="AppIcon">`,
+  `<Property Id="ARPPRODUCTICON" Value="AppIcon">` und `Icon="AppIcon"` an Startmenü- und
+  Desktop-Verknüpfung. **Befund:** WiX löst `SourceFile` relativ zum **Arbeitsverzeichnis** auf,
+  nicht relativ zur `.wxs` — der erste Bau brach mit **WIX0103** ab. Der Pfad kommt jetzt als
+  `-d IconPath=…` aus `scripts/build-installer.ps1`, das bei fehlender Datei mit klarer Meldung
+  abbricht.
+- **Belegt am gebauten Paket (10.12.2026):** ICO (89 980 Byte) **bytegleich** in der MSI (Offset
+  20 480), 256-px-PNG **bytegleich** in `Kodimans.App.exe`; MSI-Tabellen: genau ein `Icon`-Eintrag
+  `AppIcon`, `ARPPRODUCTICON = AppIcon`, beide Verknüpfungen `Icon_ = AppIcon` mit
+  `Target = [#KodimansAppExe]`; `wix msi validate` Exit 0 (nur ICE61). Dateiversion `0.4.1.0`.
+- **Nebenbefund (im Test, nicht im Produkt):** Ein Wiederholungslauf meldete „Genau eine Sitzung je
+  Fenster …: Erste Sitzung wurde nicht geschlossen.“ `NetworkViewModel.RunSessionLoopAsync` setzt
+  `IsSessionActive` vor `DisposeSessionAsync`; die Prüfung fragte `Closed` sofort danach ab. Sie
+  wartet jetzt auf das Schließen (weiterhin 5-s-Grenze); Produktcode blieb unverändert. Drei
+  zusätzliche App-Harness-Läufe waren grün.
+- **Pakete neu gebaut:** MSI **49,29 MB** (`F745E996…B52E53`), portables ZIP **59,45 MB**
+  (`2CD558F3…E5D02`), `SHA256SUMS.txt` neu geschrieben. Die alten Größen 51,57/62,31 MB stammten aus
+  einem Testbau **mit** eingebetteten Platform-Tools; ausgeliefert wird weiterhin **ohne** (Lizenz
+  der Android-SDK-Tools).
+- **Prüfstand:** Release-Build 0 Warnungen/0 Fehler,
+  `dotnet format KodimansAllInOne.sln whitespace --verify-no-changes` Exit 0 (die Lösungsdatei muss
+  genannt werden — im Wurzelverzeichnis liegen `.sln` und `.slnx`, sonst bricht `dotnet format` mit
+  „mehrere MSBuild-Projektmappendateien“ ab), `scripts/test.ps1` Exit **0** mit **341 `PASS`/0
+  `FAIL`/1 `SKIP`**; das ICO ist reproduzierbar (zweiter Lauf in `%TEMP%` ergab denselben SHA-256
+  `D464002E…54DB18`).
+- **Doku:** `CHANGELOG.md`, `docs/releases/0.4.1.md`, `docs/reports/TEST-REPORT.md` (zwanzigster
+  Teil), `CONTRIBUTING.md` (Testzahl nachgezogen).
+- **Offen:** Das Symbol wurde nach einer echten Installation **nicht** erneut gesichtet — belegt
+  sind nur Tabellen und Bytes; Windows 10/8.1 und Codesignatur bleiben ungeprüft.
+
 ## Stand 10.12.2026 (sechsundzwanzigster Teil): Vega-OS-Erkennung berichtigt – 0.4.1
 
 - **Meldung von `Kodiman_Himself`:** „Gerät Fire Stick Vega OS wurde gefunden es wird aber FireOS

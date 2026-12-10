@@ -7,6 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Eigenes Anwendungssymbol (seit 0.4.1). Erzeugt von scripts/make-icon.ps1; die Datei ist
+         versioniert, damit ein Build ohne PowerShell-Zeichnen reproduzierbar bleibt. -->
+    <ApplicationIcon>..\..\assets\Icons\Kodimans.Kodi.Tool.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

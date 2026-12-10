@@ -637,3 +637,34 @@ Anlass: `Kodiman_Himself` hat entschieden, dass dieses Werkzeug **keinen Screenr
 
 **Nicht geprüft (unverändert offen).** Fire-TV-Hardware, Vega-Hardware samt SDK-Host, Windows 10/8.1-Installation, Codesignatur und Auto-Update (bewusst nicht), `PSScriptAnalyzer`-Lint (nicht installiert). Der Screenreader-Hörtest und die Archivverschlüsselung sind **keine** offenen Punkte mehr, weil die Anforderung entfallen ist — sie sind damit auch **nicht** belegt.
 
+---
+
+## Messstand 10.12.2026 (zwanzigster Teil) – Version 0.4.1: eigenes Anwendungssymbol
+
+Anlass: Die Anwendung hatte kein eigenes Symbol. Neu sind `scripts/make-icon.ps1` (zeichnet das ICO
+mit GDI+), `assets/Icons/Kodimans.Kodi.Tool.ico`, `<ApplicationIcon>` in der Projektdatei,
+`<Icon>`/`ARPPRODUCTICON`/Verknüpfungssymbole in der `.wxs` und der Schalter `-d IconPath=…` aus
+`scripts/build-installer.ps1` samt Abbruch, wenn die Datei fehlt.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `dotnet build -c Release` | 0 Warnungen, 0 Fehler |
+| `dotnet format KodimansAllInOne.sln whitespace --verify-no-changes` | Exit 0 (Lösungsdatei nötig: `.sln` und `.slnx` liegen beide im Wurzelverzeichnis) |
+| ICO reproduzierbar | zweiter Lauf nach `%TEMP%` ergab denselben SHA-256 `D464002E…54DB18` |
+| `scripts/test.ps1` | Exit **0**, **341 `PASS`/0 `FAIL`/1 `SKIP`** |
+| ICO in der MSI | gesamter Block (89 980 Byte) bei Offset 20 480 **bytegleich** |
+| PNG 256 px in `Kodimans.App.exe` | **bytegleich** gefunden |
+| Tabellen der MSI (`Icon`, `Shortcut`, `Property`) | `AppIcon` vorhanden; beide Verknüpfungen `Icon_ = AppIcon`, `Target = [#KodimansAppExe]`; `ARPPRODUCTICON = AppIcon` |
+| `wix msi validate` | Exit 0, nur ICE61 (bekannt: `AllowSameVersionUpgrades`) |
+| Pakete | MSI 49,29 MB, portables ZIP 59,45 MB, `SHA256SUMS.txt` neu geschrieben |
+
+**Nebenbefund (im Test korrigiert, nicht im Produkt):** Ein Wiederholungslauf meldete „Genau eine
+Sitzung je Fenster: weiterer Aufbau ist währenddessen gesperrt: Erste Sitzung wurde nicht
+geschlossen.“ `NetworkViewModel.RunSessionLoopAsync` setzt `IsSessionActive` vor
+`DisposeSessionAsync`; die Prüfung fragte `Closed` sofort nach dem Flag ab. Sie wartet jetzt auf das
+Schließen (5-Sekunden-Grenze). Drei zusätzliche App-Harness-Läufe und der Gesamtlauf waren grün.
+
+**Nicht geprüft.** Darstellung des Symbols nach echter Installation (Paket für dieses Release nicht
+erneut installiert), Symbol auf Windows 10/8.1, Codesignatur. Unverändert offen: Fire-TV- und
+Vega-Hardware, M12-8, E3 (Kodi-VPKG).
+

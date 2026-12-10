@@ -1820,6 +1820,11 @@ tests.Add(("Genau eine Sitzung je Fenster: weiterer Aufbau ist währenddessen ge
         "Weiterer Aufbau während der Sitzung freigegeben.");
     network.DisconnectSessionCommand.Execute(null);
     await Until(() => !network.IsSessionActive);
+    // Das Schliessen folgt im Produkt NACH dem Setzen von IsSessionActive
+    // (NetworkViewModel.RunSessionLoopAsync setzt zuerst das Flag, ruft dann DisposeSessionAsync).
+    // Die frueher sofortige Pruefung von Closed lief deshalb in einen Wettlauf und schlug
+    // gelegentlich fehl (Befund 10.12.2026); geprueft wird weiterhin, dass geschlossen wird.
+    await Until(() => sessions[0].Closed);
     Check(sessions[0].Closed, "Erste Sitzung wurde nicht geschlossen.");
     network.ConnectSessionCommand.Execute(null);
     await Until(() => network.IsSessionActive && sessions.Count == 2);

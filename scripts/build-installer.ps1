@@ -42,6 +42,11 @@ $outDir = Join-Path $root 'artifacts\installer'
 $msiPath = Join-Path $outDir ('Kodimans.Kodi.Tool-{0}-x64.msi' -f $version)
 $zipPath = Join-Path $outDir ('Kodimans.Kodi.Tool-{0}-x64-portable.zip' -f $version)
 $wxsPath = Join-Path $root 'installer\Kodimans.Kodi.Tool.wxs'
+$iconPath = Join-Path $root 'assets\Icons\Kodimans.Kodi.Tool.ico'
+
+if (-not (Test-Path -LiteralPath $iconPath)) {
+    throw "Anwendungssymbol fehlt: '$iconPath'. Neu erzeugen mit: pwsh -File scripts/make-icon.ps1"
+}
 
 if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
     throw 'WiX Toolset nicht gefunden. Installation: dotnet tool install --global wix'
@@ -98,7 +103,7 @@ if ($AdbDirectory) {
 }
 
 Write-Output "MSI bauen nach $msiPath ..."
-wix build $wxsPath -arch x64 -d "PublishDir=$publishDir" -d "ProductVersion=$version" -o $msiPath --acceptEula wix7
+wix build $wxsPath -arch x64 -d "PublishDir=$publishDir" -d "ProductVersion=$version" -d "IconPath=$iconPath" -o $msiPath --acceptEula wix7
 if ($LASTEXITCODE -ne 0) { throw "wix build fehlgeschlagen (Exitcode $LASTEXITCODE)." }
 
 Write-Output "MSI erstellt: $msiPath"
