@@ -76,7 +76,8 @@ besser hältst“). Gewählt wurde **E2 = (b1)**:
   Inventarisierung.
 - **Vega OS ist nicht bestätigbar.** Windows hat keine Werkzeugkette (`vega`, VDA gibt es laut
   Amazon nur für macOS/Ubuntu); der Verdacht bleibt Verdacht, solange kein SDK-Host daneben steht
-  (E1 = a, E5).
+  (E1 = a, E5). **Nachtrag 10.12.2026:** Über ADB lässt sich immerhin zeigen, dass **kein Android**
+  vorliegt (Nachtrag unten); ein Beleg für „Vega OS“ ist das nicht.
 - **ADB muss am Gerät aktiviert sein.** Gefunden wird auch ein Gerät ohne ADB-Debugging; das
   Verbinden scheitert dann mit dem bekannten festen Fehlertext.
 - **Live-Nachweis erbracht (10.12.2026):** Im Netz des Nutzers meldeten sich vier DIAL-Geräte.
@@ -87,3 +88,34 @@ besser hältst“). Gewählt wurde **E2 = (b1)**:
 - **Die Vega-Liste ist eine Momentaufnahme.** Belegt ist (Stand 10.12.2026) nur `AFTCR…`. Für den
   *Fire TV Stick 4K Select* und den *Fire TV Stick HD (2. Gen)* sind keine Modellcodes öffentlich
   dokumentiert; sie erscheinen deshalb weiter als „Fire OS vermutet“, bis ein Beleg vorliegt.
+
+## Nachtrag 10.12.2026: Ein Vega-Gerät ist per ADB erreichbar
+
+Gemessen im Netz des Nutzers am Gerät `192.168.178.124` (SSDP-Kandidat `AFTCR001`, „Vega OS
+vermutet“), ausschließlich lesende Befehle:
+
+| Prüfung | Ergebnis |
+|---|---|
+| `adb devices -l` | `192.168.178.124:5555   device   transport_id:5` |
+| `adb -s … shell echo ok` | `ok` – die Shell läuft |
+| `adb -s … shell getprop` | `/bin/sh: getprop: command not found` |
+| `command -v getprop / pm / input / am / dumpsys / logcat` | jeweils nicht vorhanden |
+| `ls /system/bin` | `ls: /system/bin: No such file or directory` |
+| `echo $PATH` | `/usr/local/sbin:…:/bin:/vendor/bin` – Linux-Pfad, kein Android |
+| `uname -a` | `Linux firestick-… 6.1.25-mainline+ … armv7l GNU/Linux` |
+
+Folgen für den Stand:
+
+- **ADB ist vorhanden, Android nicht.** Der Satz „ADB gibt es dort nicht“ (bis 0.4.1 in Gerätesuche
+  und Dokumentation) ist **falsch** und wurde ersetzt. APK-Installation, Fernbedienung und
+  Kodi-Steuerung bleiben abgelehnt — nicht wegen fehlendem ADB, sondern weil `pm`, `input` und `am`
+  fehlen.
+- **Die Ursache wird jetzt benannt.** `AdbFailureReason.ShellCommandMissing` (Marker `: command not
+  found` und `inaccessible or not found`) sowie `AdbPropertiesResult.Failure` reichen den Grund bis
+  in den Bereich „Geräteeigenschaften lesen“; vorher stand dort nur „Ohne sie wird nichts
+  installiert oder übertragen“.
+- **Der Verdacht wird dadurch nicht zum Beleg.** Fehlende Android-Werkzeuge passen zu Vega OS,
+  beweisen aber auch jedes andere Nicht-Android-System; M13-7 gilt unverändert.
+- **Nicht geprüft:** ob Vega-Geräte ADB ab Werk anbieten oder ob Developer-Optionen nötig waren (am
+  geprüften Gerät war die Verbindung bereits autorisiert), weitere Vega-Bauformen, und ob die
+  Kopplung über einen Pairing-Code oder ohne läuft.

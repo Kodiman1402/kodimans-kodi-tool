@@ -65,13 +65,17 @@ public static class VegaDiagnosisText
             VegaProbeState.Answered => result.Evidence switch
             {
                 VegaEvidence.AdbGreeting =>
-                    "Antwort mit ADB-Kennung: Das Gerät spricht ADB (Fire OS oder Android). Eine Vega-OS-Aussage ist damit nicht belegt.",
+                    "Antwort mit ADB-Kennung: Das Gerät spricht ADB. Das belegt einen ADB-Dienst, aber kein " +
+                    "Betriebssystem: ein Vega-OS-Gerät ist über ADB erreichbar (geprüft am 10.12.2026) und kennt " +
+                    "trotzdem kein getprop, pm oder input. Ob Android vorliegt, zeigt erst die Abfrage der " +
+                    "Geräteeigenschaften im Fire-TV-Bereich.",
                 VegaEvidence.NotAdb =>
                     "Der Port antwortet, aber ohne ADB-Kennung: möglicherweise Vega OS – nicht bestätigt. " +
                     "Ein offener Port ist kein Beweis, denn VDA und ADB über TCP nutzen denselben Port.",
                 VegaEvidence.NoGreeting =>
                     "Der Port antwortet, sendet aber nichts: keine Aussage möglich. " +
-                    "Ein Dienst, der eine Anmeldung des Werkzeugs erwartet, bleibt stumm.",
+                    "Ein Dienst, der eine Anmeldung des Werkzeugs erwartet, bleibt stumm; so verhielt sich am " +
+                    "10.12.2026 ein Vega-OS-Gerät. Auch das ist kein Beweis.",
                 _ => "Der Versuch wurde abgebrochen; es wurde nichts verändert."
             },
             VegaProbeState.Refused =>

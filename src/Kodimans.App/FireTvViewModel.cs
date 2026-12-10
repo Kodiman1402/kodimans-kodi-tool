@@ -288,7 +288,10 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
         var result = await _session.ReadPropertiesAsync(SelectedDevice.Serial, token);
         if (!result.Succeeded)
         {
-            PropertiesStatus = "Die Geräteeigenschaften konnten nicht gelesen werden. Ohne sie wird nichts installiert oder übertragen.";
+            // Die Ursache wird benannt, weil der allgemeine Satz bei einem Gerät ohne Android
+            // (Vega OS: getprop fehlt) in die Irre führt. Ohne erkannte Ursache bleibt er allein.
+            PropertiesStatus = AdbFailureClassifier.DescribeWithFallback(result.Failure,
+                "Die Geräteeigenschaften konnten nicht gelesen werden. Ohne sie wird nichts installiert oder übertragen.");
             return;
         }
         var kind = result.Kind switch

@@ -1,5 +1,47 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (achtundzwanzigster Teil): Vega OS ist per ADB erreichbar – Aussage berichtigt
+
+- **Auslöser:** `Kodiman_Himself` zeigte im laufenden Programm (0.4.1) einen Abnahmelauf. Ein Gerät
+  stand als „Modell unbekannt · autorisiert · 192…“ in der ADB-Liste, die Geräteeigenschaften ließen
+  sich aber nicht lesen, und die Gerätesuche hatte im selben Adressbereich `AFTCR001` („Vega OS
+  vermutet“) gemeldet. Der Zustand war eine Sackgasse: „Die Geräteeigenschaften konnten nicht gelesen
+  werden. Ohne sie wird nichts installiert oder übertragen.“ – ohne jeden Grund.
+- **Live gemessen (nur lesend, Gerät `192.168.178.124`):** `adb devices -l` → `device`
+  (`transport_id:5`); `adb shell echo ok` → `ok`; `adb shell getprop` → `/bin/sh: getprop: command
+  not found`; `command -v getprop|pm|input|am|dumpsys|logcat` → nichts davon vorhanden;
+  `ls /system/bin` → `No such file or directory`; `echo $PATH` → reiner Linux-Pfad; `uname -a` →
+  `Linux … 6.1.25-mainline … armv7l`. **Ergebnis: Vega OS hat einen ADB-Dienst, aber kein Android.**
+- **Berichtigt:** Der Satz „ADB gibt es dort nicht“ stand bis 0.4.1 in der Gerätesuche sowie in `M9`,
+  `M10` und `M11`. Er ist falsch und in Quelltext und Meilenstein-Dokumenten ersetzt;
+  `docs/releases/0.4.1.md` bleibt als historischer Auslieferungsstand unverändert. Die **Ablehnung**
+  von APK-Installation, Fernbedienung und Kodi-Steuerung bleibt – aber mit richtigem Grund: `pm`,
+  `input` und `am` fehlen. Zwei weitere Stellen standen falsch und sind berichtigt: die
+  „Über das Programm“-Beschreibung („Nur Fire OS und Android unterstützen ADB“) und die Vega-Diagnose,
+  die eine ADB-Kennung als Beleg für „Fire OS oder Android“ deutete. Neu gilt überall: eine
+  ADB-Kennung belegt einen ADB-Dienst, **kein** Betriebssystem; M12 ist entsprechend korrigiert.
+- **Ursache wird jetzt benannt:** neue `AdbFailureReason.ShellCommandMissing` (Marker `: command not
+  found`, `inaccessible or not found`, geprüft **vor** den „not found“-Markern, sonst gälte die
+  Antwort als fehlendes Gerät) mit festem Ursachentext; `AdbPropertiesResult` trägt sie als
+  `Failure`; `FireTvViewModel` hängt sie per `DescribeWithFallback` an den Sammelsatz. Unbekannte
+  Ursachen bleiben beim alten Satz – keine erfundene Diagnose.
+- **Tests:** sechs zusätzliche Prüfungen im FireTv-Harness (zwei Klassifizierungsfälle, Textprüfung
+  „Vega OS“/„getprop“, Erhalt der Ursache, `Kind` bleibt `Unknown`, Ursache erreicht die
+  Oberfläche) und drei im Vega-Harness (ADB-Kennung belegt kein Betriebssystem, Grenze wird genannt,
+  stille Antwort nennt Vega-Beobachtung). `scripts/test.ps1` Exit 0, **341 PASS / 0 FAIL / 1 SKIP**
+  (Testzahl unverändert, die Prüfungen liegen in bestehenden Blöcken).
+- **Live geprüft (Debug-Build, Fenstertext per UI Automation gelesen):** „adb.exe suchen“ →
+  „Geräteliste lesen“ → „Geräteeigenschaften lesen“ zeigt am echten Vega-Gerät „… Ursache: Die Shell
+  des Geräts läuft, kennt den Befehl aber nicht …“; die Vega-Diagnose gegen `192.168.178.124:5555`
+  meldet „Der Port antwortet, sendet aber nichts … so verhielt sich am 10.12.2026 ein Vega-OS-Gerät.
+  Auch das ist kein Beweis.“; „Über das Programm“ und die Vega-Beschreibung tragen die neuen Texte.
+- **Grenze:** Der Befund gilt für **ein** Gerät. Ob Vega ADB ab Werk anbietet oder Developer-Optionen
+  nötig waren, ist **nicht** geprüft (die Verbindung war bereits autorisiert). Fehlende
+  Android-Werkzeuge belegen „kein Android“, nicht „Vega OS“ (M13-7).
+- **Nächster Schritt:** M13-Nachtrag als Grundlage für die Vega-Diagnose nutzen — dort ist die
+  Ursache jetzt sichtbar; offen bleiben die Fragen oben (ADB-Aktivierung, weitere Bauformen,
+  Pairing-Weg).
+
 ## Stand 10.12.2026 (siebenundzwanzigster Teil): Eigenes Anwendungssymbol – 0.4.1 paketiert
 
 - **Wunsch von `Kodiman_Himself`:** Die Anwendung soll ein eigenes Symbol bekommen, **per Skript

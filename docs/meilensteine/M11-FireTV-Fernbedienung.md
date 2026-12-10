@@ -4,7 +4,7 @@ Stand 08.12.2026. **Umgesetzt** (M11-1 … M11-9 erfüllt); offen ist ausschlie�
 gegen echte Hardware (M11-10). Gebaut in `src/Kodimans.Core/FireTv/` (`AdbKey`, `AdbKeys.ToKeyCode`,
 `AdbCommands.KeyEvent`/`TextInput`, `AdbSession.SendKeyAsync`/`SendTextAsync`, `AdbRemoteResult`) und
 `src/Kodimans.App/FireTvViewModel.cs`/`FireTvRemoteKey.cs` mit dem XAML-Abschnitt „Fernbedienung“.
-Nicht Teil: Vega OS (kein ADB).
+Nicht Teil: Vega OS (kein Android; ADB erreicht das Gerät, aber `input` fehlt).
 
 ## Ausgangslage
 
@@ -57,7 +57,7 @@ Anwendung reagiert hat.
 
 ## Nicht Teil dieses Meilensteins
 
-- Vega OS (kein ADB) — bleibt dauerhaft abgelehnt.
+- Vega OS (kein Android, `input` fehlt) — bleibt dauerhaft abgelehnt.
 - Bildschirminhalt, Screenshot, Koordinaten-Tippen oder Wischen.
 - Textbausteine, Verlauf, Favoriten oder Automatisierung von Tastenfolgen.
 - Journalisierung von Tasten oder Text; Anbindung an das Diagnosejournal ist bewusst nicht Teil.

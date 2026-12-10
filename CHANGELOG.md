@@ -2,6 +2,24 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Vega OS ist per ADB erreichbar – Aussage „ADB gibt es dort nicht“ berichtigt (10.12.2026):**
+  Ein Abnahmelauf gegen echte Hardware (`AFTCR001`, Fire TV Stick 4K, 3. Generation) zeigt: das
+  Gerät nimmt **kabelloses ADB** an (`adb devices -l` → `device`, `transport_id:5`), `adb shell echo
+  ok` antwortet mit `ok`, aber `getprop`, `pm`, `input`, `am`, `dumpsys` und `logcat` fehlen,
+  `/system/bin` existiert nicht, `echo $PATH` zeigt einen reinen Linux-Pfad und `uname -a` meldet
+  `Linux … 6.1.25-mainline … armv7l`. Vega OS ist damit **kein Android**, hat aber sehr wohl einen
+  ADB-Dienst. Die bis 0.4.1 verbreitete Begründung „ADB gibt es dort nicht“ war **falsch**; die
+  Ablehnung von APK-Installation und Kodi-Steuerung bleibt richtig, weil die Android-Werkzeuge
+  fehlen. Neu: `AdbFailureReason.ShellCommandMissing` erkennt „: command not found“ und
+  „inaccessible or not found“ — bewusst **vor** den „not found“-Markern geprüft, sonst gälte die
+  Antwort als fehlendes Gerät — mit fester Ursache „Die Shell des Geräts läuft, kennt den Befehl
+  aber nicht …“. `AdbPropertiesResult` führt die Ursache als `Failure` bis in die Oberfläche; der
+  Bereich „Geräteeigenschaften lesen“ zeigt jetzt den Sammelsatz **plus** benannte Ursache statt
+  eines nichtssagenden Satzes, und der Vega-Hinweis der Gerätesuche lautet „ADB erreicht das Gerät
+  zwar, die Android-Werkzeuge fehlen dort aber (getprop, APK-Installation)“. **Grenze:** Der
+  Nachweis gilt für ein Gerät; andere Vega-Bauformen sind ungeprüft, und fehlende Android-Werkzeuge
+  sind ein starkes Indiz, kein Beleg für „Vega OS“ (M13-7).
+
 - **Eigenes Anwendungssymbol, aus dem Skript erzeugt (10.12.2026):** Die Anwendung hatte bisher kein
   eigenes Symbol. `scripts/make-icon.ps1` zeichnet es jetzt selbst mit GDI+ (abgerundetes Quadrat,
   blauer Verlauf, weißes Wiedergabe-Dreieck) und schreibt
@@ -18,6 +36,17 @@
   `Icon_ = AppIcon`, `ARPPRODUCTICON = AppIcon`, `wix msi validate` Exit 0 (nur der bekannte Hinweis
   ICE61). **Grenze:** Das Bild ist ein eigener Platzhalter im Projektstil, kein Logo von Kodi oder
   Amazon; die Darstellung nach echter Installation und auf Windows 10/8.1 ist nicht geprüft.
+- **Weitere falsche Aussagen berichtigt (10.12.2026):** Derselbe Befund traf zwei weitere Stellen.
+  „Über das Programm“ behauptete „Nur Fire OS und Android unterstützen ADB … bieten kein ADB“, und
+  die Vega-Diagnose deutete eine ADB-Kennung als Beleg für „Fire OS oder Android“ — bei einem Gerät,
+  das auf ADB antwortet und trotzdem kein Android hat, führt beides in die Irre. Neu: ADB erreicht
+  auch Vega-Geräte, nutzbar ist davon nichts (getprop, pm, input fehlen); eine ADB-Kennung belegt
+  einen ADB-Dienst, **kein** Betriebssystem — welche Seite vorliegt, zeigt erst die Abfrage der
+  Geräteeigenschaften. Die stille Antwort der Vega-Diagnose nennt jetzt die gemachte Beobachtung und
+  ihre Grenze: „so verhielt sich am 10.12.2026 ein Vega-OS-Gerät. Auch das ist kein Beweis.“
+  **Live geprüft** im Debug-Build des Branch (Texte per UI Automation aus dem laufenden Fenster
+  gelesen): Fehlertext „Geräteeigenschaften“ mit Ursache, „Über das Programm“, Vega-Beschreibung und
+  Vega-Diagnoseantwort erscheinen wie beschrieben; der Fehlertext entstand gegen das echte Vega-Gerät.
 - **Testhärtung nach Befund (10.12.2026):** Ein Wiederholungslauf von `scripts/test.ps1` meldete
   „Genau eine Sitzung je Fenster: weiterer Aufbau ist währenddessen gesperrt: Erste Sitzung wurde
   nicht geschlossen.“ Die Ursache lag im **Test**: `NetworkViewModel.RunSessionLoopAsync` setzt

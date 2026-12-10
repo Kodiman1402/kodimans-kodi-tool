@@ -201,6 +201,8 @@ await Test("Fehlerursachen werden aus der adb-Antwort fest zugeordnet", () =>
         ("adb server version (41) doesn't match this client (39); killing...", AdbFailureReason.ServerProblem),
         ("failed to connect to '192.0.2.7:5555': Connection refused", AdbFailureReason.ConnectionFailed),
         ("error: no devices/emulators found", AdbFailureReason.DeviceNotFound),
+        ("/bin/sh: getprop: command not found", AdbFailureReason.ShellCommandMissing),
+        ("/system/bin/sh: pm: inaccessible or not found", AdbFailureReason.ShellCommandMissing),
         ("irgendetwas anderes", AdbFailureReason.Unknown)
     };
     foreach (var (text, expected) in cases)
@@ -208,6 +210,10 @@ await Test("Fehlerursachen werden aus der adb-Antwort fest zugeordnet", () =>
 
     foreach (var reason in Enum.GetValues<AdbFailureReason>())
         Check(AdbFailureClassifier.Describe(reason).Length > 4, $"Keine Beschreibung für {reason}.");
+
+    var shellMissing = AdbFailureClassifier.Describe(AdbFailureReason.ShellCommandMissing);
+    Check(shellMissing.Contains("Vega", StringComparison.Ordinal) && shellMissing.Contains("getprop", StringComparison.Ordinal),
+        "Ursache „Befehl fehlt“ nennt weder Vega OS noch getprop.");
 
     var described = AdbFailureClassifier.DescribeWithFallback(AdbFailureReason.PermissionDenied, "Der Transfer ist fehlgeschlagen.");
     Check(described.StartsWith("Der Transfer ist fehlgeschlagen.", StringComparison.Ordinal) &&
@@ -319,6 +325,19 @@ await Test("Sitzung liest Version, Geräte, Eigenschaften und Benutzerdaten", as
     Check(devices.Succeeded && devices.Devices.Count == 1 && devices.Devices[0].Serial == Serial, "Gerät nicht gelesen.");
     var properties = await live.ReadPropertiesAsync(Serial);
     Check(properties.Succeeded && properties.Kind == FireTvDeviceKind.FireOs, "Eigenschaften nicht gelesen.");
+    // Vega OS am 10.12.2026 belegt: adb erreicht das Gerät, die Shell kennt aber kein getprop.
+    // Die Ursache muss bis zur Oberfläche erhalten bleiben statt in einem Sammelsatz zu enden.
+    var withoutAndroid = await new AdbSession(adb, new FakeRunner
+    {
+        Responder = _ => Fail("/bin/sh: getprop: command not found")
+    }).ReadPropertiesAsync(Serial);
+    Check(!withoutAndroid.Succeeded && withoutAndroid.Kind == FireTvDeviceKind.Unknown,
+        "Gerät ohne getprop fälschlich als Android eingeordnet.");
+    Check(withoutAndroid.Failure == AdbFailureReason.ShellCommandMissing,
+        "Ursache der fehlgeschlagenen Eigenschaften-Abfrage geht verloren.");
+    Check(AdbFailureClassifier.DescribeWithFallback(withoutAndroid.Failure, "allgemein")
+            .Contains("getprop", StringComparison.Ordinal),
+        "Ursache wird für die Oberfläche nicht benannt.");
     var userData = await live.FindKodiUserDataAsync(Serial);
     Check(userData.Found && userData.RemotePath == AdbKodiDataPaths.PrimaryUserData && userData.PackageInstalled,
         "Benutzerdaten nicht gefunden.");

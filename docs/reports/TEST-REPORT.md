@@ -1,11 +1,11 @@
 # Testbericht – Entwicklungsstand
 
-> **Standhinweis (09.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 09.12.2026 (siebzehnter Teil) – Version 0.3.8“. Die Zeilen
+> **Standhinweis (10.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
+> Ergänzung ist „Messstand 10.12.2026 (einundzwanzigster Teil) – Version 0.4.1“. Die Zeilen
 > direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
-> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.3.8**
-> (`README.md`, `CHANGELOG.md`, `docs/releases/0.3.8.md`).
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.1**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.1.md`).
 
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
@@ -667,4 +667,55 @@ Schließen (5-Sekunden-Grenze). Drei zusätzliche App-Harness-Läufe und der Ges
 **Nicht geprüft.** Darstellung des Symbols nach echter Installation (Paket für dieses Release nicht
 erneut installiert), Symbol auf Windows 10/8.1, Codesignatur. Unverändert offen: Fire-TV- und
 Vega-Hardware, M12-8, E3 (Kodi-VPKG).
+
+---
+
+## Messstand 10.12.2026 (einundzwanzigster Teil) – Version 0.4.1, Vega-Befund
+
+**Anlass.** `Kodiman_Himself` führte die ausgelieferte 0.4.1 gegen sein Netz aus: Im Bereich „Fire TV
+(ADB)“ stand ein autorisiertes Gerät ohne Modell, danach nur „Die Geräteeigenschaften konnten nicht
+gelesen werden. Ohne sie wird nichts installiert oder übertragen.“ – ohne Grund.
+
+**Live-Messung (nur lesende Befehle, Gerät `192.168.178.124`, SSDP-Kandidat `AFTCR001`):**
+
+| Prüfung | Ergebnis |
+|---|---|
+| `adb devices -l` | `192.168.178.124:5555   device   transport_id:5` |
+| `adb shell echo ok` | `ok` |
+| `adb shell getprop` | `/bin/sh: getprop: command not found` |
+| `command -v getprop / pm / input / am / dumpsys / logcat` | jeweils nicht vorhanden |
+| `ls /system/bin` | `No such file or directory` |
+| `uname -a` | `Linux firestick-… 6.1.25-mainline+ … armv7l GNU/Linux` |
+
+**Befund.** Vega OS hat einen ADB-Dienst (`device`, Shell antwortet), aber kein Android. Die Sätze
+„ADB gibt es dort nicht“ (Gerätesuche, M9–M11, „Über das Programm“) und „eine ADB-Kennung belegt
+Fire OS oder Android“ (Vega-Diagnose) waren damit falsch; die Ablehnung von APK-Installation,
+Fernbedienung und Kodi-Steuerung bleibt richtig, weil `pm`, `input` und `am` fehlen.
+
+**Änderungen.** `AdbFailureReason.ShellCommandMissing` (Marker `: command not found` und
+`inaccessible or not found`, geprüft vor den „not found“-Markern), `AdbPropertiesResult.Failure`,
+`FireTvViewModel` hängt die Ursache per `DescribeWithFallback` an; Texte in Gerätesuche,
+„Über das Programm“, Vega-Diagnose und Vega-Beschreibung berichtigt; `M9`, `M10`, `M11`, `M12`, `M13`
+und `CHANGELOG` nachgezogen.
+
+**Ergebnis.**
+
+| Prüfung | Ergebnis |
+|---|---|
+| `dotnet build KodimansAllInOne.sln` (Debug) | 0 Warnungen, 0 Fehler |
+| `scripts/test.ps1` (Release, 14 Projekte) | Exit 0, **341 PASS / 0 FAIL / 1 SKIP** |
+| `Kodimans.FireTv.Tests` | 18/18; sechs zusätzliche Prüfungen in bestehenden Blöcken |
+| `Kodimans.Vega.Tests` | 12/12; drei zusätzliche Prüfungen |
+| Fensterprüfung per UI Automation (Debug-Build) | Fehlertext „Geräteeigenschaften“ mit Ursache, „Über das Programm“, Vega-Beschreibung und Vega-Diagnoseantwort erschienen wie erwartet |
+
+**Fensterprüfung im Wortlaut (gekürzt).** „Die Geräteeigenschaften konnten nicht gelesen werden. Ohne
+sie wird nichts installiert oder übertragen. Ursache: Die Shell des Geräts läuft, kennt den Befehl
+aber nicht. Auf Vega OS fehlen die Android-Werkzeuge wie getprop …“ und in der Vega-Diagnose „Der
+Port antwortet, sendet aber nichts: keine Aussage möglich. … so verhielt sich am 10.12.2026 ein
+Vega-OS-Gerät. Auch das ist kein Beweis.“
+
+**Nicht geprüft.** Ob Vega-Geräte ADB ab Werk anbieten oder Developer-Optionen brauchen (die
+Verbindung war bereits autorisiert); weitere Vega-Bauformen; ob die Kopplung über einen Pairing-Code
+läuft; Darstellung auf Windows 10/8.1; Codesignatur. Fehlende Android-Werkzeuge belegen „kein
+Android“, nicht „Vega OS“.
 

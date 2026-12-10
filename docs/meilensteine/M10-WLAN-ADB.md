@@ -3,7 +3,9 @@
 Stand 08.12.2026. Umsetzung: `src/Kodimans.Core/FireTv/` (`AdbCommands.TcpIp`,
 `AdbSession.EnableTcpIpAsync`, `ConnectAsync`, `PairAsync`, `DisconnectAsync`) und
 `src/Kodimans.App/FireTvViewModel.cs` mit dem XAML-Abschnitt „Kabelloses ADB über WLAN“.
-Nicht unterstützt und ausdrücklich abgelehnt: **Vega OS** (kein ADB).
+Nicht unterstützt und ausdrücklich abgelehnt: **Vega OS** (kein Android; ADB über Netz ist möglich,
+aber ohne `pm`, `input` und `getprop` nutzlos – Belege im Nachtrag 10.12.2026 von
+`M13-Netz-Erkundung.md`).
 
 ## Ausgangslage
 
