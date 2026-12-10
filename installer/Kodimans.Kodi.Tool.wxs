@@ -60,6 +60,14 @@
       <Directory Id="AppMenuFolder" Name="Kodimans Kodi Tool" />
     </StandardDirectory>
 
+    <!-- Desktop-Verknuepfung (Wunsch von Kodiman_Himself, 10.12.2026).
+         DesktopFolder loest bei ALLUSERS=1 auf den gemeinsamen Desktop
+         (C:\\Users\\Public\\Desktop) auf; das Paket ist per-machine (Scope="perMachine").
+         Der Shortcut haengt an derselben Datei-Komponente wie die Startmenue-Verknuepfung
+         (KeyPath = Kodimans.App.exe), damit kein Registry-KeyPath noetig ist und die
+         Deinstallation beides wieder entfernt. -->
+    <StandardDirectory Id="DesktopFolder" />
+
     <Feature Id="Main" Title="Kodimans Kodi Tool" Level="1">
       <ComponentGroupRef Id="ProductComponents" />
     </Feature>
@@ -79,6 +87,11 @@
         <File Id="KodimansAppExe" Source="$(var.PublishDir)\Kodimans.App.exe" KeyPath="yes">
           <Shortcut Id="ShortcutKodimansKodiTool"
                     Directory="AppMenuFolder"
+                    Name="Kodimans Kodi Tool"
+                    Description="Windows-Werkzeug fuer Kodi"
+                    WorkingDirectory="INSTALLFOLDER" />
+          <Shortcut Id="ShortcutKodimansKodiToolDesktop"
+                    Directory="DesktopFolder"
                     Name="Kodimans Kodi Tool"
                     Description="Windows-Werkzeug fuer Kodi"
                     WorkingDirectory="INSTALLFOLDER" />

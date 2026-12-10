@@ -1,5 +1,53 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (vierundzwanzigster Teil): Desktop-Verknüpfung im Installer – 0.3.9 installiert
+
+- **Auftrag von `Kodiman_Himself`:** „Wie starte ich das Tool nun? Oder installiere die neueste Version?
+  Es muss ein Icon auf dem Desktop sein.“ **Befund vorher (gemessen):** 0.3.8 war installiert
+  (`C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe`, `FileVersion 0.3.8.0`), es gab **nur** die
+  Startmenü-Verknüpfung (`…\Start Menu\Programs\Kodimans Kodi Tool\Kodimans Kodi Tool.lnk`); auf dem
+  Desktop (`C:\Users\ungat\Desktop`, `C:\Users\Public\Desktop`) lag **keine** Verknüpfung.
+- **Änderung (nur Installer):** `installer/Kodimans.Kodi.Tool.wxs` hat das Standardverzeichnis
+  `DesktopFolder` und einen zweiten `Shortcut` `ShortcutKodimansKodiToolDesktop` an **derselben**
+  Datei-Komponente (`MainExecutable`, KeyPath = `Kodimans.App.exe`) wie die Startmenü-Verknüpfung.
+  Bei `ALLUSERS=1`/`Scope="perMachine"` löst `DesktopFolder` auf den gemeinsamen Desktop
+  `C:\Users\Public\Desktop` auf. **Kein C#-Code, keine Testdatei und keine Oberfläche geändert**
+  (Suche nach `0.3.` in `src/`/`tests/` ohne Treffer — kein Test hängt an der Versionsnummer).
+- **Version 0.3.9:** `Directory.Build.props` (`0.3.9` / `0.3.9.0`), Release-Notiz
+  `docs/releases/0.3.9.md`, `CHANGELOG.md` (Abschnitt „Nicht veröffentlicht (Branch `alpha`)“),
+  `README.md` (Status, Installations- und Deinstallationsabschnitt).
+- **Belegt:** `scripts/build-installer.ps1` Exit **0** → `Kodimans.Kodi.Tool-0.3.9-x64.msi`
+  (**49,16 MB**) und `Kodimans.Kodi.Tool-0.3.9-x64-portable.zip` (**59,41 MB**); `wix msi validate`
+  Exit 0 mit **nur** dem bekannten `ICE61` (`AllowSameVersionUpgrades`), **kein** neuer ICE-Befund
+  durch den Desktop-Shortcut. Publish self-contained (Microsoft.NETCore.App 10.0.16,
+  Microsoft.WindowsDesktop.App 10.0.16).
+- **Installation mit Erhöhung:** `msiexec /i …0.3.9-x64.msi /qn /norestart /l*v
+  artifacts/installer/install-0.3.9.log`, UAC bestätigt; Protokoll endet mit
+  `MainEngineThread is returning 0`, `OSBUILDNUMBER = 26300`, `RemoveExistingProducts`
+  Rückgabewert 1 (0.3.8 entfernt). Danach: Deinstallationsliste **nur** „Kodimans Kodi Tool 0.3.9“
+  (`InstallDate 20261210`), `Kodimans.App.exe` `FileVersion 0.3.9.0`, 246 Dateien im Programmordner
+  (258 Dateien inklusive `de`-Unterordner = Publish-Umfang).
+- **Verknüpfungen geprüft (COM `WScript.Shell`):** `C:\Users\Public\Desktop\Kodimans Kodi Tool.lnk`
+  und `…\Start Menu\Programs\Kodimans Kodi Tool\Kodimans Kodi Tool.lnk` zeigen beide auf
+  `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe`, Arbeitsverzeichnis `C:\Program Files\Kodimans Kodi Tool\`.
+- **Start über die Desktop-Verknüpfung wirklich ausgeführt:** Prozess `Kodimans.App` (PID 38564),
+  Fenstertitel **„Kodimans Kodi Tool – Alpha“**, Pfad `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe`.
+  Danach `scripts/live/uia-check.ps1 -Step vega` am installierten Paket: Seitenleiste
+  **„ALPHA · 0.3.9“**, Live-Region-Feld `VegaDiagnosisStatus` vorhanden, fünf Fähigkeitszeilen mit
+  genanntem Grund, Diagnose gegen `192.0.2.10:5555` endet mit dem festen Zeitlimit-Satz — **Exit 0**.
+  Die Anwendung wurde danach wieder geschlossen.
+- **Messstand:** `scripts/test.ps1` Exit **0** mit **332 `PASS`/0 `FAIL`/1 `SKIP`** (unverändert, weil
+  kein Programmcode geändert wurde); Prüfsummen über `scripts/build-release.ps1 -SkipBuild` Exit 0 →
+  `EEAB57F3…BE8F` (MSI), `3F2A13FF…DE7A5` (ZIP).
+- **Bewusst nicht gemacht:** kein eigener Icon-Asset (`ApplicationIcon` bleibt leer, unter `assets/`
+  liegt keine `.ico`/`.png` — die Verknüpfung zeigt das Standardsymbol der EXE), kein Tag, kein
+  GitHub-Release, kein Push, keine Installation auf Windows 10/8.1 geprüft.
+- **Nicht separat belegt:** dass die **Deinstallation** die Desktop-Verknüpfung entfernt. Sie hängt an
+  derselben Komponente wie die Startmenü-Verknüpfung, deren restlose Entfernung am 08.12.2026 live
+  geprüft wurde; ein Deinstallations-/Neuinstallationslauf wurde in dieser Sitzung nicht ausgeführt.
+- **Unverändert offen:** Fire-TV-Hardware (M9, M10-7, M11-10), Vega-Hardware samt SDK-Host (M12-8),
+  Entscheidung E3 (Kodi-VPKG).
+
 ## Stand 09.12.2026 (dreiundzwanzigster Teil): Kein Screenreader, keine Backup-Verschlüsselung
 
 - **Entscheidungen des Nutzers:** „Wir brauchen keinen Screenreader. Auch keine M6-Verschlüsselung.“

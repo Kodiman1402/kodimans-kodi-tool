@@ -2,6 +2,20 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Desktop-Verknüpfung im Installer, Version 0.3.9 (10.12.2026):** Das MSI legte bis 0.3.8 nur eine
+  Startmenü-Verknüpfung an; auf dem Desktop erschien nichts (Wunsch von `Kodiman_Himself`:
+  „Es muss ein Icon auf dem Desktop sein“). `installer/Kodimans.Kodi.Tool.wxs` hat jetzt zusätzlich
+  das Standardverzeichnis `DesktopFolder` und einen zweiten `Shortcut`
+  (`ShortcutKodimansKodiToolDesktop`) an derselben Datei-Komponente wie die Startmenü-Verknüpfung
+  (KeyPath = `Kodimans.App.exe`) — kein Registry-KeyPath, damit ICE38/43/57 sauber bleiben und die
+  Deinstallation beide Verknüpfungen entfernt. Bei `ALLUSERS=1`/`Scope="perMachine"` löst
+  `DesktopFolder` auf den gemeinsamen Desktop `C:\Users\Public\Desktop` auf; die Verknüpfung gilt
+  damit für alle Benutzer. **Kein C#-Code und keine Tests geändert**; Version in
+  `Directory.Build.props` auf **0.3.9** (Datei-/Assemblyversion 0.3.9.0), Release-Notiz
+  `docs/releases/0.3.9.md`. **Grenze:** Es gibt kein eigenes Anwendungssymbol (`ApplicationIcon`
+  nicht gesetzt, keine `.ico` unter `assets/`); die Verknüpfung zeigt das Standardsymbol der
+  EXE. Installiert und am Desktop/Startmenü geprüft.
+
 - **Release-Kette als geprüftes Skript (09.12.2026):** `scripts/build-release.ps1` baut MSI und
   portables ZIP (`scripts/build-installer.ps1`), berechnet SHA256 für beide Dateien und schreibt
   `artifacts/installer/SHA256SUMS.txt` in genau dem Format, das im Release `v0.3.8` veröffentlicht
