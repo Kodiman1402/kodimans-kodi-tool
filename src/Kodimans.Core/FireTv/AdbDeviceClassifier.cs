@@ -107,8 +107,9 @@ public static class AdbDeviceClassifier
         value is not null && value.Contains("amazon", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Amazon uses <c>AFT…</c> device codes for Fire TV models (for example AFTKA, AFTMM). The prefix
-    /// is only used as an additional hint; the SDK level must still be present.
+    /// Amazon uses <c>AFT…</c> device codes for Fire TV models (for example AFTKA, AFTMM). Since Vega
+    /// OS the prefix alone proves nothing, because Amazon ships Vega models under the same code
+    /// (for example AFTCR001). It is only used as an additional hint next to the SDK level.
     /// </summary>
     private static bool IsAmazonModelCode(string? model) =>
         model is { Length: >= 4 } && model.StartsWith("AFT", StringComparison.OrdinalIgnoreCase);

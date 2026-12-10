@@ -2,6 +2,21 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Vega-OS-Erkennung berichtigt, Version 0.4.1 (10.12.2026):** `Kodiman_Himself` meldete, dass ein
+  gefundener Fire-TV-Stick mit **Vega OS** als „Fire OS vermutet“ angezeigt wurde. Ursache: Die
+  Regel `AFT…` → Fire OS war falsch, denn Amazon vergibt `AFT…`-Codes auch für Vega-OS-Geräte —
+  der Stick meldet `AFTCR001` und ist laut FTVDB, DeviceAtlas und AFTVnews der *Fire TV Stick 4K,
+  3. Generation (2026)* mit **Vega OS 2.0**. Neu in `MediaDeviceClassifier`: eine belegte
+  Vega-Modellcode-Liste (`VegaModelPrefixes`, Stand 10.12.2026: `AFTCR`), die **vor** dem
+  `AFT…`-Muster geprüft wird; `IsKnownVegaModel` verlangt einen vollständigen Code (nicht nur den
+  Präfix). `MediaDeviceCandidate.KindText` unterscheidet jetzt „Vega OS vermutet (Modellcode ist als
+  Vega-Gerät belegt)“ von „möglicherweise Vega OS – nicht bestätigt“, der Hinweis im Detail-Status
+  nennt zusätzlich, dass es dort kein ADB gibt. Ein neuer Test („belegter Vega-Modellcode schlägt
+  das AFT-Muster“) sichert Reihenfolge, Groß-/Kleinschreibung und Texte ab. Version in
+  `Directory.Build.props` auf **0.4.1** (Datei-/Assemblyversion 0.4.1.0), Release-Notiz
+  `docs/releases/0.4.1.md`. **Grenze:** Die Liste ist eine Momentaufnahme; für den *Fire TV Stick 4K
+  Select* und den *Fire TV Stick HD (2. Gen)* sind keine Modellcodes öffentlich belegt, sie bleiben
+  deshalb bei „Fire OS vermutet“. Das Präfix allein ist kein Beweis für ein Betriebssystem.
 - **Gerätesuche im lokalen Netz, Version 0.4.0 (10.12.2026):** Wunsch von `Kodiman_Himself`:
   „Kann man eine automatische Suche für FireSticks einrichten und auch eine Vega OS Erkennung?“
   Bisher galt an drei Stellen „keine Suche im Netz“ (M10, M12, `SECURITY.md`); **E2** verlangte

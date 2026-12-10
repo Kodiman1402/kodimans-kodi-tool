@@ -199,7 +199,7 @@ public sealed class DeviceDiscoveryViewModel : INotifyPropertyChanged
         var manufacturer = updated.Manufacturer ?? "nicht gemeldet";
         // Der Kodi-Hinweis gehört nur zum Vega-Verdacht; bei Fire OS wäre er falsch.
         var hint = updated.Kind == MediaDeviceKind.VegaSuspected
-            ? " Kodi ist auf Vega OS nicht verfügbar."
+            ? " Kodi ist auf Vega OS nicht verfügbar; ADB gibt es dort nicht."
             : "";
         Status = $"{name}: {updated.KindText}. Modell: {model}; Hersteller: {manufacturer}. " +
             "Alle Angaben stammen vom Gerät und sind nicht geprüft." + hint;

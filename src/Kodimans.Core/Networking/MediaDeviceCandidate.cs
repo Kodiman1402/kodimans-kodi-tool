@@ -12,10 +12,16 @@ public enum MediaDeviceKind
     /// <summary>Kein belastbares Merkmal gelesen; das Gerät bleibt ein unbekannter Kandidat.</summary>
     Unknown = 0,
 
-    /// <summary>Modellcode <c>AFT…</c> oder Fire-OS-Hinweis im Absender: Fire OS vermutet.</summary>
+    /// <summary>
+    /// Modellcode <c>AFT…</c> ohne Vega-Beleg oder Fire-OS-Hinweis im Absender: Fire OS vermutet.
+    /// Das Präfix allein ist kein Beweis, weil Amazon es auch bei Vega-OS-Geräten vergibt.
+    /// </summary>
     FireOs = 1,
 
-    /// <summary>Amazon-Gerät ohne Fire-OS-Modellcode: Vega OS möglich, nicht bestätigt.</summary>
+    /// <summary>
+    /// Amazon-Gerät ohne Fire-OS-Modellcode oder belegter Vega-Modellcode (<c>AFTCR…</c>):
+    /// Vega OS möglich, nicht bestätigt.
+    /// </summary>
     VegaSuspected = 2,
 }
 
@@ -55,6 +61,8 @@ public sealed record MediaDeviceCandidate
     public string KindText => Kind switch
     {
         MediaDeviceKind.FireOs => "Fire OS vermutet (Modellcode AFT…)",
+        MediaDeviceKind.VegaSuspected when MediaDeviceClassifier.IsKnownVegaModel(ModelName)
+            => "Vega OS vermutet (Modellcode ist als Vega-Gerät belegt)",
         MediaDeviceKind.VegaSuspected => "möglicherweise Vega OS – nicht bestätigt",
         _ => "Typ unbekannt",
     };

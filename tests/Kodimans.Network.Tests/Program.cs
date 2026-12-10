@@ -153,10 +153,35 @@ await Test("Nur DIAL-Antworten werden übernommen", async () =>
 await Test("Klassifizierer: Modellcode vor Hersteller vor Serverkopf", () =>
 {
     Check(MediaDeviceClassifier.Classify("AFTMM", "Amazon") == MediaDeviceKind.FireOs);
+    Check(MediaDeviceClassifier.Classify("AFTR", "Amazon") == MediaDeviceKind.FireOs);
     Check(MediaDeviceClassifier.Classify("Stick 4K Select", "Amazon") == MediaDeviceKind.VegaSuspected);
     Check(MediaDeviceClassifier.Classify(null, null, "Linux/4.14 UPnP/1.0") == MediaDeviceKind.Unknown);
     Check(MediaDeviceClassifier.Classify(null, null, "FireOS/8") == MediaDeviceKind.FireOs);
     Check(MediaDeviceClassifier.Classify(null, "Sony") == MediaDeviceKind.Unknown);
+    return Task.CompletedTask;
+});
+
+await Test("Klassifizierer: belegter Vega-Modellcode schlägt das AFT-Muster", () =>
+{
+    // Amazon führt Vega OS unter demselben AFT-Präfix: AFTCR001 = Fire TV Stick 4K, 3. Gen (2026).
+    Check(MediaDeviceClassifier.IsKnownVegaModel("AFTCR001"));
+    Check(MediaDeviceClassifier.IsKnownVegaModel(" aftcr001 "));
+    Check(!MediaDeviceClassifier.IsKnownVegaModel("AFTCR"));
+    Check(!MediaDeviceClassifier.IsKnownVegaModel("AFTMM"));
+    Check(!MediaDeviceClassifier.IsKnownVegaModel(null));
+    Check(MediaDeviceClassifier.Classify("AFTCR001", "Amazon") == MediaDeviceKind.VegaSuspected);
+    Check(MediaDeviceClassifier.Classify("AFTCR001", "Amazon", "FireOS/8") == MediaDeviceKind.VegaSuspected);
+    var vega = new MediaDeviceCandidate
+    {
+        Address = IPAddress.Loopback,
+        ModelName = "AFTCR001",
+        Kind = MediaDeviceKind.VegaSuspected,
+    };
+    Check(vega.KindText.Contains("Vega OS vermutet", StringComparison.Ordinal));
+    var suspected = vega with { ModelName = null };
+    Check(suspected.KindText.Contains("nicht bestätigt", StringComparison.Ordinal));
+    var fire = vega with { ModelName = "AFTR", Kind = MediaDeviceKind.FireOs };
+    Check(fire.KindText.Contains("Fire OS vermutet", StringComparison.Ordinal));
     return Task.CompletedTask;
 });
 

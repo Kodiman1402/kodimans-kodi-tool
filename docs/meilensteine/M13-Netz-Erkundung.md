@@ -25,7 +25,7 @@ besser hältst“). Gewählt wurde **E2 = (b1)**:
 | `src/Kodimans.Core/Networking/SsdpResponseParser.cs` | strenges Lesen einer SSDP-Antwort (2048 B, 32 Kopfzeilen, keine Steuerzeichen) |
 | `src/Kodimans.Core/Networking/MediaDeviceDiscovery.cs` | genau eine `M-SEARCH`-Anfrage nach DIAL, 3 s Sammelfenster, höchstens 32 Kandidaten |
 | `src/Kodimans.Core/Networking/MediaDeviceDescriptionReader.cs` | liest **auf Klick** die gemeldete Gerätebeschreibung (nur HTTP/IP/Port, 64 KiB, 4 s) |
-| `src/Kodimans.Core/Networking/MediaDeviceClassifier.cs` | ordnet `AFT…` → Fire OS, Amazon ohne `AFT…` → Vega-Verdacht, sonst unbekannt |
+| `src/Kodimans.Core/Networking/MediaDeviceClassifier.cs` | ordnet belegte Vega-Modellcodes (`AFTCR…`) → Vega-Verdacht, sonst `AFT…` → Fire OS, Amazon ohne `AFT…` → Vega-Verdacht, sonst unbekannt |
 | `src/Kodimans.App/DeviceDiscoveryViewModel.cs` | Suche, Auswahl, „Details laden“, feste Statustexte, Abbrechpunkt |
 | `src/Kodimans.App/MainWindow.xaml` | Abschnitt „Geräte im Netz suchen (SSDP)“ im Fire-TV-Bereich; Übernahme-Knopf im Vega-Bereich |
 | `src/Kodimans.Core/Diagnostics/DiagnosticEventLog.cs` | sechs feste Codes `DeviceDiscovery*`/`DeviceDescription*` mit fester Schweregradzuordnung |
@@ -42,8 +42,11 @@ besser hältst“). Gewählt wurde **E2 = (b1)**:
    `http`, nur IP-Literal, nur mit ausdrücklichem Port, ohne Weiterleitung, ohne Cookies, ohne
    Proxy, höchstens 64 KiB, 4 s. Übernommen werden ausschließlich `friendlyName`, `modelName` und
    `manufacturer`; DTDs sind verboten.
-4. **Einordnung:** Modellcode `AFT…` → „Fire OS vermutet“; Hersteller Amazon ohne `AFT…` →
-   „möglicherweise Vega OS – nicht bestätigt“; alles andere → „Typ unbekannt“.
+4. **Einordnung (seit 0.4.1):** belegter Vega-Modellcode (`AFTCR…`, Fire TV Stick 4K 3. Gen) →
+   „Vega OS vermutet (Modellcode ist als Vega-Gerät belegt)“; sonst Modellcode `AFT…` → „Fire OS
+   vermutet“; Hersteller Amazon ohne `AFT…` → „möglicherweise Vega OS – nicht bestätigt“; alles
+   andere → „Typ unbekannt“. **Warum diese Reihenfolge:** Amazon vergibt `AFT…` auch für Vega-OS-
+   Geräte — das Präfix allein beweist kein Betriebssystem.
 5. **Übernahme:** „Adresse für kabelloses ADB übernehmen“ füllt `FireTv.WirelessHost`, „Adresse aus
    der Gerätesuche übernehmen“ füllt `Vega.Host`. Port und Verbindung bleiben ausdrückliche
    Nutzerentscheidungen.
@@ -59,7 +62,7 @@ besser hältst“). Gewählt wurde **E2 = (b1)**:
 | M13-5 | Keine Speicherung von Adressen, Namen oder Modellen; keine Rohantwort im Journal | **erfüllt** |
 | M13-6 | Sechs feste Journalcodes mit fester Schweregradzuordnung | **erfüllt** |
 | M13-7 | Klare Trennung: Fund ≠ Identität, Vega-Verdacht ≠ Beleg | **erfüllt** |
-| M13-8 | Live-Nachweis gegen echte Fire-TV-/Vega-Hardware | **teilweise** – am 10.12.2026 wurden im Netz des Nutzers vier DIAL-Geräte gefunden, darunter zwei Fire-TV (Modellcodes `AFTCR001`, `AFTR`); ein Vega-OS-Gerät war nicht dabei |
+| M13-8 | Live-Nachweis gegen echte Fire-TV-/Vega-Hardware | **erfüllt** – am 10.12.2026 meldeten sich im Netz des Nutzers vier DIAL-Geräte, darunter `AFTCR001` (Fire TV Stick 4K, 3. Generation, **Vega OS 2.0**) und `AFTR` (Fire TV Cube, Fire OS); die Zuordnung stützt sich auf öffentlich belegte Modellcodes (FTVDB, DeviceAtlas, AFTVnews) und bleibt als Vermutung bezeichnet |
 
 ## Grenzen (ehrlich)
 
@@ -76,7 +79,11 @@ besser hältst“). Gewählt wurde **E2 = (b1)**:
   (E1 = a, E5).
 - **ADB muss am Gerät aktiviert sein.** Gefunden wird auch ein Gerät ohne ADB-Debugging; das
   Verbinden scheitert dann mit dem bekannten festen Fehlertext.
-- **Live-Nachweis nur für Fire OS:** Am 10.12.2026 wurden im Netz des Nutzers zwei Fire-TV-Geräte
-  erkannt (`AFTCR001`, `AFTR`) und je ein Samsung-Fernseher und eine MagentaTV-Box als „Typ
-  unbekannt“ gemeldet. Ein **Vega-OS-Gerät war nicht dabei**; die Vega-Erkennung ist deshalb nur
-  gegen Testantwortgeber belegt und bleibt ein Verdacht.
+- **Live-Nachweis erbracht (10.12.2026):** Im Netz des Nutzers meldeten sich vier DIAL-Geräte.
+  `AFTCR001` (Fire TV Stick 4K, 3. Generation) läuft laut FTVDB, DeviceAtlas und AFTVnews mit
+  **Vega OS 2.0**, `AFTR` (Fire TV Cube) mit Fire OS; ein Samsung-Fernseher und eine MagentaTV-Box
+  bleiben „Typ unbekannt“. Der erste Abnahmelauf von 0.4.0 hatte den Vega-Stick noch als „Fire OS
+  vermutet“ eingeordnet — dieser Fehler ist in **0.4.1** behoben.
+- **Die Vega-Liste ist eine Momentaufnahme.** Belegt ist (Stand 10.12.2026) nur `AFTCR…`. Für den
+  *Fire TV Stick 4K Select* und den *Fire TV Stick HD (2. Gen)* sind keine Modellcodes öffentlich
+  dokumentiert; sie erscheinen deshalb weiter als „Fire OS vermutet“, bis ein Beleg vorliegt.

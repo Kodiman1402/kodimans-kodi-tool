@@ -1,5 +1,39 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (sechsundzwanzigster Teil): Vega-OS-Erkennung berichtigt – 0.4.1
+
+- **Meldung von `Kodiman_Himself`:** „Gerät Fire Stick Vega OS wurde gefunden es wird aber FireOS
+  vermutet. Bitte fixen“ — es war ein echter Fehler, keine Anzeigefrage.
+- **Ursache (belegt, nicht vermutet):** `MediaDeviceClassifier` stufte jedes Modell mit dem Präfix
+  `AFT…` als Fire OS ein. Amazon vergibt diesen Präfix aber auch für Vega OS: Der Stick im Netz
+  meldet `AFTCR001` und ist laut FTVDB, DeviceAtlas und AFTVnews der **Fire TV Stick 4K, 3.
+  Generation (2026)** mit **Vega OS 2.0** (Paket `com.amazon.carnival.kepler.os`). Die alte Annahme
+  stammte aus der Fire-OS-Zeit und war überholt.
+- **Fix:** `MediaDeviceClassifier.VegaModelPrefixes` (Stand 10.12.2026: `AFTCR`) wird **vor** dem
+  `AFT…`-Muster geprüft; `IsKnownVegaModel` verlangt einen vollständigen Code (`AFTCR001` ja,
+  `AFTCR` nein, Leerzeichen/Groß-/Kleinschreibung egal). Neue Prüfreihenfolge: belegter
+  Vega-Modellcode → `AFT…` → Hersteller Amazon → Serverkopf. `MediaDeviceCandidate.KindText`
+  unterscheidet „Vega OS vermutet (Modellcode ist als Vega-Gerät belegt)“ von „möglicherweise
+  Vega OS – nicht bestätigt“; der Detail-Status ergänzt „… ADB gibt es dort nicht“. Kommentare in
+  `AdbDeviceClassifier`/`MediaDeviceCandidate` sagen jetzt ausdrücklich, dass `AFT…` allein kein
+  Betriebssystem beweist.
+- **Belegt:** Release-Build 0 Warnungen/0 Fehler; `scripts/test.ps1` Exit **0** mit **341
+  `PASS`/0 `FAIL`/1 `SKIP`** (neuer Test „belegter Vega-Modellcode schlägt das AFT-Muster“);
+  `dotnet format whitespace --verify-no-changes` Exit 0.
+- **Live am installierten Paket (10.12.2026):** MSI **0.4.1** (49,18 MB) über 0.4.0 installiert
+  (`msiexec /qn`, Exit 0), `FileVersion 0.4.1.0`, Seitenleiste **„ALPHA · 0.4.1“**.
+  `uia-check.ps1 -Step discovery` Exit **0**: vier DIAL-Kandidaten, `AFTCR001` erscheint als
+  **„Vega OS vermutet (Modellcode ist als Vega-Gerät belegt)“** samt Hinweis „ADB gibt es dort
+  nicht“, `AFTR` weiter als **„Fire OS vermutet“**. IP-Adressen und Gerätenamen stehen nicht im
+  Protokoll.
+- **Version:** `Directory.Build.props` **0.4.1** / `0.4.1.0`, Release-Notiz
+  `docs/releases/0.4.1.md`, `CHANGELOG.md`, `docs/meilensteine/M13-Netz-Erkundung.md` (M13-8 jetzt
+  **erfüllt**), `README.md`.
+- **Offen:** Für den *Fire TV Stick 4K Select* und den *Fire TV Stick HD (2. Gen)* sind keine
+  Modellcodes öffentlich belegt — sie bleiben bei „Fire OS vermutet“, bis ein Beleg vorliegt. Ein
+  Vega-Gerät ohne DIAL bleibt unsichtbar; ADB gibt es auf Vega OS nicht (dort VDA). Ebenso offen
+  wie bisher: M9/M10/M11-Hardware, M12-8, E3 (Kodi-VPKG).
+
 ## Stand 10.12.2026 (fünfundzwanzigster Teil): Gerätesuche im lokalen Netz (M13, E2 = b1)
 
 - **Frage von `Kodiman_Himself`:** „Kann man eine automatische Suche für FireSticks einrichten und
