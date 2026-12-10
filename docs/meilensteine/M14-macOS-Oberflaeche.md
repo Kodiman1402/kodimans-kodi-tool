@@ -160,6 +160,9 @@ Kodimans Kodi Tool.app/
   `-SkipPublish`, `-OutputDirectory`, `-BundleName`, `-BundleIdentifier`, `-MinimumSystemVersion`.
 - **Selbstprüfung:** Das Skript bricht ab, wenn `Info.plist`, Launcher oder
   `Kodimans.App.Cross.dll` fehlen oder die Plist den Launcher nicht nennt.
+- **Anleitung für den Umzug:** `scripts/macos/README.md` beschreibt Bauen, Starten und die ersten
+  Prüfungen auf dem Mac (Schlüsselbund, Kodi-Sitzung) samt Stolperfallen wie Zeilenenden,
+  Gatekeeper und fehlender .NET-Laufzeit.
 
 | Prüfung | Ergebnis |
 |---|---|
