@@ -1,5 +1,72 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (fünfundzwanzigster Teil): Gerätesuche im lokalen Netz (M13, E2 = b1)
+
+- **Frage von `Kodiman_Himself`:** „Kann man eine automatische Suche für FireSticks einrichten und
+  auch eine Vega OS Erkennung?“ **Befund vorher:** An drei Stellen galt ausdrücklich „keine Suche im
+  Netz“ (`SECURITY.md` Zeile 21 und 37, M10, M12); **E2** der Vega-Vorstudie verlangte für jede
+  Erkundung eine ausdrückliche Genehmigung. Die Frage war damit eine Produktentscheidung, keine
+  Codefrage — deshalb wurde sie vorgelegt statt stillschweigend umgeworfen.
+- **Entscheidung:** Auf „Was du für besser hältst“ die Empfehlung übernommen und **E2 = (b1)**
+  festgelegt: **eine** SSDP-Anfrage im **eigenen** Subnetz, Kandidatenliste, „Adresse übernehmen“ nur
+  per Klick, **kein Portscan, keine Wiederholung, kein Auto-Connect**.
+- **Primärquellen vorher geprüft:** Fire-TV-ADB (`adb connect <ip>:5555`, Developer Options;
+  developer.amazon.com, zuletzt geändert 28.06.2022) und Vega-VDA über TCP (Port 5555 oder eigener
+  Port > 1024, Developer Mode + `Connection Mode`; zuletzt geändert 20.11.2026) nennen **beide
+  keine automatische Erkennung**. Die Fire-TV-Modellcodes (`AFT…`, `amazon.hardware.fire_tv`) sind
+  laut Amazon nur **am Gerät** über ADB/`getprop` prüfbar, nicht über das Netz.
+- **Neu (Core, `src/Kodimans.Core/Networking/`):** `MediaDeviceCandidate` (Kandidat, Einordnung,
+  Zustand), `SsdpResponseParser` (2048 B, 32 Kopfzeilen, Pflichtfeld `ST`, keine Steuerzeichen),
+  `MediaDeviceDiscovery` (genau ein `M-SEARCH` `ST: urn:dial-multiscreen-org:service:dial:1` an
+  `239.255.255.250:1900`, TTL 2, 3 s, höchstens 32 Kandidaten, doppelte Antworten zusammengefasst),
+  `MediaDeviceDescriptionReader` (nur auf Klick, nur `http` auf IP-Literal mit ausdrücklichem Port,
+  ohne Weiterleitung/Cookies/Proxy, 64 KiB, 4 s, DTDs verboten, übernimmt nur `friendlyName`,
+  `modelName`, `manufacturer`) und `MediaDeviceClassifier` (`AFT…` → Fire OS vermutet, Amazon ohne
+  Modellcode → Vega-Verdacht, sonst unbekannt).
+- **Neu (Oberfläche):** `src/Kodimans.App/DeviceDiscoveryViewModel.cs` (Suche, Auswahl, „Details
+  laden“, Abbrechpunkt, feste Texte) und in `MainWindow.xaml` der Abschnitt „Geräte im Netz suchen
+  (SSDP)“ im Fire-TV-Bereich (Suchen/Details/Abbrechen/„Adresse für kabelloses ADB übernehmen“) sowie
+  „Adresse aus der Gerätesuche übernehmen“ im Vega-Bereich. `ShellViewModel` teilt **eine** Instanz an
+  `FireTv` und `Vega`; Übernahme setzt nur die Adresse, nie den Port und nie eine Verbindung.
+- **Journal:** sechs neue feste Codes `DeviceDiscoveryStarted`/`Completed`/`Cancelled`/`Failed` und
+  `DeviceDescriptionLoaded`/`Failed` mit fester Schweregradzuordnung; Adressen, Namen und Modelle
+  gelangen nicht hinein.
+- **Tests:** acht neue Prüfungen in `tests/Kodimans.Network.Tests/Program.cs` (feste Anfrage,
+  strenger Parser, Suche gegen lokalen UDP-Antwortgeber inklusive Doppelantwort, DIAL-Filter,
+  Klassifizierer-Reihenfolge, Adresszulassung, Fire-OS/Vega-Trennung, Grenzfälle). Der UI-Test der
+  Live-Regionen zählt jetzt **21** Statusfelder (die zwei neuen Discovery-Statustexte) und prüft
+  beide namentlich.
+- **Belegt:** Release-Build **0 Warnungen/0 Fehler**; `scripts/test.ps1` Exit **0** mit **340
+  `PASS`/0 `FAIL`/1 `SKIP`** (der Skip ist der bekannte Reparse-Test ohne Symbol-Link-Recht).
+  **Stolperstein:** `http://192.0.2.10/dd.xml` wurde zuerst akzeptiert, weil `Uri` fehlende Ports
+  auf 80 normalisiert — jetzt wird `IsDefaultPort` ausdrücklich abgelehnt (nur gemeldete Ports).
+- **Live am installierten Paket (10.12.2026):** MSI 0.4.0 (49,16 MB) über 0.3.9 installiert
+  (`msiexec /qn`, Exit 0), `FileVersion 0.4.0.0`, 246 Dateien im Programmordner,
+  Deinstallationsliste zeigt nur „Kodimans Kodi Tool 0.4.0“. Neuer Abnahmeschritt
+  `scripts/live/uia-check.ps1 -Step discovery`: Fenstertitel, Seitenleiste **„ALPHA · 0.4.0“**,
+  Live-Feld `FireTvDiscoveryStatus` vorhanden, Suche ausgelöst → **vier DIAL-Kandidaten** im eigenen
+  Netz, darunter **zwei Fire-TV-Geräte** (Modellcodes `AFTCR001` und `AFTR`, Hersteller Amazon →
+  „Fire OS vermutet“), ein Samsung-Fernseher und eine MagentaTV-Box („Typ unbekannt“, Hersteller
+  SEI Robotics). IP-Adressen und Gerätenamen sind Angaben der Geräte des Nutzers und stehen deshalb
+  **nicht** im Protokoll. **Ehrlich:** Vega OS wurde **nicht** gefunden; ohne Vega-Gerät bleibt das
+  ein Verdacht (M13-8 nur teilweise erfüllt).
+- **Textfehler beim Live-Test gefunden und behoben:** Der Hinweis „Kodi ist auf Vega OS nicht
+  verfügbar“ hing an jedem Detail-Ergebnis, auch bei Fire OS. Er erscheint jetzt nur noch bei
+  `MediaDeviceKind.VegaSuspected`; MSI neu gebaut und neu installiert, Live-Test danach Exit 0.
+- **Version:** `Directory.Build.props` **0.4.0** / `0.4.0.0`, `docs/releases/0.4.0.md`,
+  `docs/meilensteine/M13-Netz-Erkundung.md`, `CHANGELOG.md`, `SECURITY.md` (neuer Abschnitt; die
+  alten „keine Suche im Netz“-Sätze gelten jetzt erkennbar nur noch für den ADB- bzw. VDA-Weg),
+  `ARCHITECTURE.md`, `README.md`.
+- **Grenzen:** **DIAL ist von Amazon nicht als Erkennungsweg dokumentiert** — wer DIAL nicht
+  ankündigt (möglicherweise Vega OS), wird nicht gefunden. SSDP bleibt im eigenen Subnetz; eine
+  leere Liste ist **kein** Beweis für „kein Gerät“. Adresse, Name und Modell sind Angaben des
+  Absenders und fälschbar. Vega OS bleibt ein Verdacht, weil Windows keine VDA-Werkzeugkette hat
+  (E1 = a, E5).
+- **Offen:** **Vega OS ist nicht belegt** — es wurde kein Vega-Gerät gefunden (M13-8 nur teilweise
+  erfüllt); die Erkennung von Fire OS ist dagegen live belegt. Ebenso offen wie bisher: M9/M10/M11-
+  Hardware, M12-8, E3 (Kodi-VPKG).
+
+
 ## Stand 10.12.2026 (vierundzwanzigster Teil): Desktop-Verknüpfung im Installer – 0.3.9 installiert
 
 - **Auftrag von `Kodiman_Himself`:** „Wie starte ich das Tool nun? Oder installiere die neueste Version?

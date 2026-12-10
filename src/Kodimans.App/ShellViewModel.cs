@@ -63,8 +63,9 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         _restoreService = new UserDataRestoreService(log: _diagnosticLog);
         Network = new NetworkViewModel(connectionProbe ?? new KodiConnectionProbe(), diagnosticLog: _diagnosticLog,
             credentialStore: new DpapiCredentialStore(Path.Combine(AppPaths.LocalDataDirectory, "credentials")));
-        FireTv = new FireTvViewModel(_diagnosticLog);
-        Vega = new VegaViewModel(diagnostics: _diagnosticLog);
+        Discovery = new DeviceDiscoveryViewModel(diagnostics: _diagnosticLog);
+        FireTv = new FireTvViewModel(_diagnosticLog, discovery: Discovery);
+        Vega = new VegaViewModel(diagnostics: _diagnosticLog, discovery: Discovery);
         ShowDashboardCommand = new Command(() => SetPage("dashboard"));
         ShowExplorerCommand = new Command(ShowExplorer);
         ShowNetworkCommand = new Command(() => SetPage("network"));
@@ -101,6 +102,12 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public FireTvViewModel FireTv { get; }
     public ICommand ShowVegaCommand { get; }
     public VegaViewModel Vega { get; }
+
+    /// <summary>
+    /// Die eine Gerätesuche im lokalen Netz. Fire TV und Vega OS teilen sie: gefunden wird nur, wer
+    /// den DIAL-Dienst ankündigt, und ein Fund verbindet nichts.
+    /// </summary>
+    public DeviceDiscoveryViewModel Discovery { get; }
     public ICommand ShowAboutCommand { get; }
     public ICommand RefreshDashboardCommand { get; }
     public ICommand ScanCommand { get; }
@@ -160,8 +167,8 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         "about" => "Ein unabhängiges Windows-Werkzeug von Kodiman. Dieses Programm ist kein offizielles Produkt des Kodi-Projekts. Alpha-Version: frühe Entwicklungsfassung ohne Abnahme für den täglichen Einsatz.",
         "network" => "Verbindung, Fähigkeiten und Navigation werden nur auf ausdrückliche Aktion geprüft oder ausgelöst. Die Netzwerksuche ist einmalig und rein lesend; gemeldete Dienste übernehmen Sie ausdrücklich als Adresse. Profile speichern Namen und Adresse lokal; Zugangsdaten gelten jeweils nur für die Anfrage. Eine passende Antwort belegt keine Identität.",
         "explorer" => "Prüft bekannte Standardorte und alle zusätzlich ausgewählten Ordner. Die optionale Profilanalyse liest Profilnamen und IDs; Sperrdaten werden nicht angezeigt.",
-        "firetv" => "Nutzt eine vorhandene adb.exe aus dem Android SDK oder dem PATH; dieses Werkzeug lädt kein ADB herunter und bündelt keines. Nur Fire OS und Android unterstützen ADB: Fire-TV-Geräte mit Vega OS (z. B. Stick 4K Select) bieten kein ADB und werden abgelehnt. Jede Aktion ist ein einzelner, zeitlich begrenzter Aufruf ohne Shell; kabelloses ADB über IP und Port ist im lokalen Netz unverschlüsselt. Die Wiederherstellung prüft das Archiv, verlangt die geprüfte Dateizahl und sichert vorher den Gerätestand.",
-        "vega" => "Geprüft wird ausschließlich die hier eingetragene Adresse: genau ein Verbindungsversuch mit Zeitlimit, ohne Suche im Netz, ohne Broadcast und ohne Wiederholung. Das Werkzeug sendet dabei nichts, sondern liest höchstens 24 Byte der Antwort. Beleg für Fire OS oder Android ist allein die ADB-Kennung; antwortet der Port ohne diese Kennung, bleibt es bei „möglicherweise Vega OS – nicht bestätigt“, denn VDA und ADB über TCP nutzen denselben Port. VDA-Verbindungen, VPKG-Installation, Debug-Protokolle und Kodi-Aktionen sind gesperrt: Das Vega SDK gibt es laut Amazon nur für macOS und Ubuntu, und Kodi existiert für Vega OS nicht.",
+        "firetv" => "Nutzt eine vorhandene adb.exe aus dem Android SDK oder dem PATH; dieses Werkzeug lädt kein ADB herunter und bündelt keines. Nur Fire OS und Android unterstützen ADB: Fire-TV-Geräte mit Vega OS (z. B. Stick 4K Select) bieten kein ADB und werden abgelehnt. Die Gerätesuche sendet einmalig eine SSDP-Anfrage nach dem DIAL-Dienst im eigenen Subnetz; sie verbindet nichts, speichert nichts und liefert nur Kandidaten, deren Angaben das Gerät selbst behauptet. Jede ADB-Aktion ist ein einzelner, zeitlich begrenzter Aufruf ohne Shell; kabelloses ADB über IP und Port ist im lokalen Netz unverschlüsselt. Die Wiederherstellung prüft das Archiv, verlangt die geprüfte Dateizahl und sichert vorher den Gerätestand.",
+        "vega" => "Geprüft wird ausschließlich die hier eingetragene Adresse: genau ein Verbindungsversuch mit Zeitlimit, ohne eigene Netzsuche, ohne Broadcast und ohne Wiederholung. Eine Adresse kann aus der Gerätesuche im Fire-TV-Bereich übernommen werden; der Port bleibt dabei leer. Das Werkzeug sendet nichts, sondern liest höchstens 24 Byte der Antwort. Beleg für Fire OS oder Android ist allein die ADB-Kennung; antwortet der Port ohne diese Kennung, bleibt es bei „möglicherweise Vega OS – nicht bestätigt“, denn VDA und ADB über TCP nutzen denselben Port. VDA-Verbindungen, VPKG-Installation, Debug-Protokolle und Kodi-Aktionen sind gesperrt: Das Vega SDK gibt es laut Amazon nur für macOS und Ubuntu, und Kodi existiert für Vega OS nicht.",
         "backup" => "Gesichert werden alle Dateien des erkannten Benutzerdatenordners außer Cache und Thumbnails der obersten Ebene; Verweise werden nicht verfolgt, Dateiinhalte nicht auf Geheimnisse geprüft. Vor dem Start werden ein laufendes Kodi und exklusiv belegte Dateien erkannt; bei einem Treffer wird die Sicherung verweigert. Die Wiederherstellung prüft zuerst das gesamte Archiv samt SHA-256, bietet einen Trockenlauf und verlangt für jeden Konflikt eine Bestätigung. SHA-256 belegt Unversehrtheit, nicht Echtheit.",
         _ => "Die Anwendung befindet sich im Aufbau. Geräte, Diagnosen und Sicherungen wurden noch nicht geprüft."
     };
@@ -170,7 +177,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     {
         "about" => "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation. Unterstützt meine Arbeit mit einem Kaffee: ko-fi.com/kodimanhimself · Telegram: t.me/Kodiman · Webseite: website.kodiman.uk",
         "backup" => "Jede Datei wird über eine temporäre Nachbardatei atomar veröffentlicht; ein Abbruch oder Fehler hinterlässt kein halb geschriebenes Ziel. Identische vorhandene Dateien bleiben unverändert. Verweigerungen, Abbrüche und Fehler werden mit festen Codes im Journal vermerkt. Kodi sollte während Sicherung und Wiederherstellung geschlossen sein.",
-        "firetv" => "Seriennummern werden nur gekürzt angezeigt; Adressen, Pairing-Codes und Rohausgaben von adb gelangen nie in das Journal. Feste Codes (AdbBackup*, AdbRestore*, AdbInstall*) mit Zeit und Schweregrad genügen zur Nachvollziehbarkeit. Es gibt kein Polling, keine Wiederholung und kein force-stop. Ohne angeschlossenes Gerät bleibt jeder Nachweis auf der sicheren Seite eine Verweigerung – das ist kein Erfolgsnachweis.",
+        "firetv" => "Seriennummern werden nur gekürzt angezeigt; Adressen, gefundene Gerätenamen, Pairing-Codes und Rohausgaben von adb gelangen nie in das Journal. Feste Codes (AdbBackup*, AdbRestore*, AdbInstall*, DeviceDiscovery*, DeviceDescription*) mit Zeit und Schweregrad genügen zur Nachvollziehbarkeit. Es gibt kein Polling, keine Wiederholung und kein force-stop. Ohne angeschlossenes Gerät bleibt jeder Nachweis auf der sicheren Seite eine Verweigerung – das ist kein Erfolgsnachweis.",
         "vega" => "Je Aktion entsteht genau ein Journalcode mit Zeit und Schweregrad: VegaProbeStarted, VegaProbeAnswered, VegaProbeUnanswered, VegaProbeCancelled oder VegaProbeFailed. Adresse, Port, Gerätekennung und Antwortinhalt gelangen in keine Datei und in keinen Journalcode. Ohne echte Vega-Hardware ist die Diagnose nur gegen Testserver belegt – das ist kein Erfolgsnachweis, und ein offener Port bleibt ein Verdacht.",
         _ => "Geräteverwaltung, Diagnose, Add-on-Analyse, Backup und Fernbedienung werden ergänzt. Die lokale Erkennung deckt noch nicht alle Installationsarten ab."
     };

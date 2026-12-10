@@ -34,20 +34,31 @@ public sealed class VegaViewModel : INotifyPropertyChanged
     private string _port = "";
     private string _status = VegaDiagnosisText.NotProbed;
 
-    public VegaViewModel(IVegaProbe? probe = null, DiagnosticEventLog? diagnostics = null)
+    public VegaViewModel(IVegaProbe? probe = null, DiagnosticEventLog? diagnostics = null, DeviceDiscoveryViewModel? discovery = null)
     {
-        _service = new VegaDiagnosisService(probe ?? new TcpVegaProbe(), diagnostics ?? new DiagnosticEventLog());
+        var log = diagnostics ?? new DiagnosticEventLog();
+        _service = new VegaDiagnosisService(probe ?? new TcpVegaProbe(), log);
+        Discovery = discovery ?? new DeviceDiscoveryViewModel(diagnostics: log);
         Capabilities = VegaCapabilities.DescribeAll(VegaCapabilities.DetectPlatform())
             .Select(status => new VegaCapabilityItem(status.Capability, TitleOf(status.Capability),
                 status.IsAvailable, status.Reason))
             .ToArray();
         DiagnoseCommand = new Command(async () => await DiagnoseAsync(), () => !IsBusy);
+        UseDiscoveredHostCommand = new Command(UseDiscoveredHost, () => !IsBusy && Discovery.SelectedCandidate is not null);
         CancelCommand = new Command(Cancel, () => IsBusy && _cancellation is { IsCancellationRequested: false });
     }
 
     public IReadOnlyList<VegaCapabilityItem> Capabilities { get; }
 
     public ICommand DiagnoseCommand { get; }
+
+    /// <summary>
+    /// Übernimmt nur die Adresse eines in der Geräteliste gewählten Kandidaten. Es wird kein Port
+    /// gesetzt und nichts geprüft: ein Kandidat ist ein Verdacht, keine bestätigte Vega-Instanz.
+    /// </summary>
+    public ICommand UseDiscoveredHostCommand { get; }
+
+    public DeviceDiscoveryViewModel Discovery { get; }
 
     public ICommand CancelCommand { get; }
 
@@ -105,6 +116,18 @@ public sealed class VegaViewModel : INotifyPropertyChanged
             _cancellation = null;
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Trägt nur die Adresse ein. Der Port bleibt leer, weil das Werkzeug bewusst keinen
+    /// Standardport setzt; die Prüfung selbst bleibt eine eigene, ausdrückliche Aktion.
+    /// </summary>
+    private void UseDiscoveredHost()
+    {
+        if (Discovery.SelectedCandidate is not { } item) return;
+        Host = item.Candidate.Address.ToString();
+        Status = "Adresse aus der Gerätesuche übernommen. Der Port bleibt leer: VDA und ADB nutzen " +
+            "üblicherweise 5555, das Werkzeug setzt aber keinen Standardport ein. Port eintragen und „Adresse prüfen“ wählen.";
     }
 
     private void Cancel()

@@ -18,7 +18,7 @@ Grenzen: kabelloses ADB über IP und Port ist im lokalen Netz unverschlüsselt; 
 
 ## Kabelloses ADB über WLAN (M10)
 
-Drei getrennte Stufen, jede nur auf ausdrückliche Nutzeraktion und je einmal: `adb tcpip` (nur bei über USB autorisiertem, ausgewähltem Gerät), `adb pair` (sechsstelliger Code als eigenes Argument, Port 1–65535) und `adb connect`/`adb disconnect`. Es gibt kein automatisches Verbinden, kein Wiederverbinden, keine Suche im Netz, keine Portfreigabe und keinen Broadcast.
+Drei getrennte Stufen, jede nur auf ausdrückliche Nutzeraktion und je einmal: `adb tcpip` (nur bei über USB autorisiertem, ausgewähltem Gerät), `adb pair` (sechsstelliger Code als eigenes Argument, Port 1–65535) und `adb connect`/`adb disconnect`. Es gibt kein automatisches Verbinden, kein Wiederverbinden, keine Portfreigabe und keinen Broadcast. Die seit M13 eigenständige Gerätesuche im lokalen Netz ist ein **eigener** Vorgang: Sie verbindet nichts und ist im Abschnitt „Gerätesuche im lokalen Netz“ beschrieben.
 
 Schutzmaßnahmen: IP-Adresse, Port und Kopplungscode liegen ausschließlich im Arbeitsspeicher des Fensters; sie werden nicht gespeichert, nicht in Dateien geschrieben und nicht journalisiert (keine Journalcodes für Netzstufen). Der Kopplungscode wird nach dem Versuch aus dem Feld entfernt. Eine bestätigte Verbindung (`connected to …`) belegt nur die Antwort des ADB-Dienstes auf der eingegebenen Adresse, nicht Identität oder Echtheit des Geräts.
 
@@ -34,9 +34,36 @@ Grenzen: ein angenommener Befehl belegt nicht, dass eine Anwendung reagiert hat 
 
 ## Vega-Diagnose (M12, Entscheidung E1 = a)
 
-Die Diagnose ist **passiv**: Sie öffnet zu genau der ausdrücklich eingegebenen Adresse und dem eingegebenen Port **eine** TCP-Verbindung mit Zeitlimit (4 s Verbindung, 750 ms Lesen), sendet **kein Byte** und liest höchstens 24 Byte. Es gibt keine Netzwerksuche, keinen Broadcast, keine Portspanne, keine Wiederholung ohne neue Nutzeraktion und keinen Standardport — fehlt der Port, wird nichts geprüft.
+Die Diagnose ist **passiv**: Sie öffnet zu genau der ausdrücklich eingegebenen Adresse und dem eingegebenen Port **eine** TCP-Verbindung mit Zeitlimit (4 s Verbindung, 750 ms Lesen), sendet **kein Byte** und liest höchstens 24 Byte. Die Prüfung selbst sucht nicht im Netz; es gibt keinen Broadcast, keine Portspanne, keine Wiederholung ohne neue Nutzeraktion und keinen Standardport — fehlt der Port, wird nichts geprüft.
 
 Schutzmaßnahmen: Beleg für ADB (Fire OS/Android) ist ausschließlich das dokumentierte Kommandowort `CNXN` am Anfang der Antwort; jeder andere Inhalt bleibt „möglicherweise Vega OS – nicht bestätigt“. Adresse, Port, Empfangsbytes und Gerätekennungen gelangen weder in die Anzeige noch in das Journal (feste Codes `VegaProbe*`); das ViewModel hält die Eingabe nur im Arbeitsspeicher. VDA-Verbindungen, VPKG-Installation, Debug-Protokolle und Kodi-Aktionen sind gesperrt und nennen ihren Grund; das Vega SDK (laut Amazon nur macOS/Ubuntu) wird weder gebündelt noch nachgebaut.
 
 Grenzen: VDA und ADB über TCP nutzen denselben Port (üblicherweise 5555) — ein offener Port beweist kein Vega OS, und eine Antwort belegt keine Geräteidentität. Die Verbindung ist unverschlüsselt. Ohne Vega-Gerät und ohne macOS-/Ubuntu-SDK-Host gibt es keinen Live-Nachweis (M12-8).
+
+## Gerätesuche im lokalen Netz (M13, Entscheidung E2 = b1)
+
+Die Suche ist **eine** Anfrage auf ausdrückliche Aktion: ein UDP-Datagramm `M-SEARCH` an die
+SSDP-Gruppe `239.255.255.250:1900` mit `ST: urn:dial-multiscreen-org:service:dial:1`
+(Multicast-TTL 2), danach ein festes Zeitfenster von 3 Sekunden. Sie ist **kein** Portscan: es wird
+keine Adresse aus einer Spanne ausprobiert, nichts wiederholt, nichts nachgeholt und mit keinem
+gefundenen Gerät eine Verbindung aufgebaut.
+
+Schutzmaßnahmen: Antworten werden streng gelesen (höchstens 2048 Byte, 32 Kopfzeilen, keine
+Steuerzeichen, Pflichtfeld `ST`), höchstens 32 Kandidaten, doppelte Antworten je Adresse und
+Diensttyp werden zusammengefasst. Die Gerätebeschreibung wird **nur auf eigenen Klick** und genau
+einmal geladen: ausschließlich `http`, ausschließlich IP-Literal mit ausdrücklichem Port, ohne
+Zugangsdaten in der Adresse, ohne Weiterleitung, ohne Cookies, ohne Proxy, höchstens 64 KiB in 4 s.
+Übernommen werden nur `friendlyName`, `modelName` und `manufacturer`; DTDs sind verboten, der
+XML-Resolver ist abgeschaltet. Adressen, Namen und Modelle werden **nicht gespeichert** und gelangen
+**nicht** in das Journal; dort stehen nur die festen Codes `DeviceDiscoveryStarted`,
+`DeviceDiscoveryCompleted`, `DeviceDiscoveryCancelled`, `DeviceDiscoveryFailed`,
+`DeviceDescriptionLoaded` und `DeviceDescriptionFailed` mit fester Schweregradzuordnung. Die
+Übernahme in ein Adressfeld ist ein eigener Befehl; Verbinden und Prüfen bleiben eigene Aktionen.
+
+Grenzen: SSDP bleibt im eigenen Subnetz — eine leere Liste ist kein Beweis für „kein Gerät“.
+Adresse, Name und Modell sind Angaben des Absenders und fälschbar; ein Fund ist keine Identität.
+DIAL ist bei Fire-TV-Geräten üblich, aber von Amazon nicht als Erkennungsweg dokumentiert: Ein
+Gerät ohne DIAL-Ankündigung (möglicherweise Vega OS) wird nicht gefunden. `AFT…`-Modellcode belegt
+Fire OS nur als Vermutung; „möglicherweise Vega OS“ bleibt ein Verdacht, weil Windows keine
+VDA-Werkzeugkette hat (E1 = a, E5). Ein Live-Nachweis gegen echte Hardware fehlt (M13-8).
 

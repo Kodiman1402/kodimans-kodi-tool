@@ -2,6 +2,28 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Gerätesuche im lokalen Netz, Version 0.4.0 (10.12.2026):** Wunsch von `Kodiman_Himself`:
+  „Kann man eine automatische Suche für FireSticks einrichten und auch eine Vega OS Erkennung?“
+  Bisher galt an drei Stellen „keine Suche im Netz“ (M10, M12, `SECURITY.md`); **E2** verlangte
+  dafür eine ausdrückliche Genehmigung. Sie wurde am 10.12.2026 erteilt („Was du für besser
+  hältst“ → Empfehlung übernommen): **E2 = (b1)** — eine SSDP-Anfrage im **eigenen** Subnetz,
+  Kandidatenliste, „Adresse übernehmen“ nur per Klick, **kein Portscan, kein Auto-Connect**.
+  Neu in `src/Kodimans.Core/Networking/`: `MediaDeviceCandidate`, `SsdpResponseParser` (2048 B,
+  32 Kopfzeilen, Steuerzeichen abgelehnt), `MediaDeviceDiscovery` (genau ein `M-SEARCH` nach DIAL,
+  3 s, höchstens 32 Kandidaten), `MediaDeviceDescriptionReader` (nur auf Klick, nur HTTP/IP/Port,
+  ohne Weiterleitung/Cookies/Proxy, 64 KiB, 4 s, DTD verboten, nur `friendlyName`/`modelName`/
+  `manufacturer`) und `MediaDeviceClassifier` (`AFT…` → Fire OS vermutet, Amazon ohne Modellcode →
+  „möglicherweise Vega OS – nicht bestätigt“, sonst unbekannt). Neues
+  `src/Kodimans.App/DeviceDiscoveryViewModel.cs` mit Suche, Auswahl, Details, Abbrechpunkt und
+  festen Texten; `MainWindow.xaml` hat im Fire-TV-Bereich den Abschnitt „Geräte im Netz suchen
+  (SSDP)“ und im Vega-Bereich den Knopf „Adresse aus der Gerätesuche übernehmen“. Sechs feste
+  Journalcodes `DeviceDiscovery*`/`DeviceDescription*`. Version in `Directory.Build.props` auf
+  **0.4.0** (Datei-/Assemblyversion 0.4.0.0), Release-Notiz `docs/releases/0.4.0.md`, Doku
+  `docs/meilensteine/M13-Netz-Erkundung.md`. **Grenzen:** DIAL ist von Amazon nicht als
+  Erkennungsweg dokumentiert; SSDP bleibt im eigenen Subnetz (leere Liste ≠ kein Gerät); Angaben
+  des Absenders sind fälschbar; Vega OS bleibt ein Verdacht; **Live-Nachweis gegen echte Hardware
+  fehlt** (M13-8).
+
 - **Desktop-Verknüpfung im Installer, Version 0.3.9 (10.12.2026):** Das MSI legte bis 0.3.8 nur eine
   Startmenü-Verknüpfung an; auf dem Desktop erschien nichts (Wunsch von `Kodiman_Himself`:
   „Es muss ein Icon auf dem Desktop sein“). `installer/Kodimans.Kodi.Tool.wxs` hat jetzt zusätzlich

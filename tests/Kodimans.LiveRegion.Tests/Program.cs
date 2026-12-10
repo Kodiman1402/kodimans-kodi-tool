@@ -149,7 +149,7 @@ internal static class Program
         var fields = Regex.Matches(xaml, "<local:LiveRegionTextBlock\\b[^>]*>", RegexOptions.Singleline)
             .Select(match => match.Value)
             .ToArray();
-        Check(fields.Length == 19, $"Erwartet werden 19 Statusfelder, gefunden wurden {fields.Length}");
+        Check(fields.Length == 21, $"Erwartet werden 21 Statusfelder, gefunden wurden {fields.Length}");
         Check(fields.Any(field => field.Contains("Vega.Status", StringComparison.Ordinal)),
             "Der Status der Vega-Diagnose ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.ToolStatus", StringComparison.Ordinal)),
@@ -158,6 +158,10 @@ internal static class Program
             "Der Status der Fire-TV-Fernbedienung ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.WirelessStatus", StringComparison.Ordinal)),
             "Der Status der kabellosen ADB-Verbindung ist kein Live-Feld");
+        Check(fields.Any(field => field.Contains("FireTv.Discovery.Status", StringComparison.Ordinal)),
+            "Der Status der Gerätesuche ist kein Live-Feld");
+        Check(fields.Any(field => field.Contains("Vega.Discovery.Status", StringComparison.Ordinal)),
+            "Der Status der Gerätesuche im Vega-Bereich ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.BackupStatus", StringComparison.Ordinal)),
             "Der Gerätesicherungsstatus ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.RestoreStatus", StringComparison.Ordinal)),

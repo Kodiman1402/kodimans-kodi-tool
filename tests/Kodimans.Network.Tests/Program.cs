@@ -17,6 +17,7 @@ KodiHttpEndpoint Endpoint(string value)
     return result;
 }
 HttpResponseMessage Json(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
+HttpResponseMessage Xml(string text) => new(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8, "application/xml") };
 
 await Test("Nur explizite HTTP(S)-Endpunkte ohne Geheimnisse und Zusatzpfade", () =>
 {
@@ -99,6 +100,108 @@ await Test("Zeitlimit, Abbruch und Verbindungsfehler", async () =>
     catch (OperationCanceledException) { }
     using var unavailable = new KodiJsonRpcProbe(handler: new FakeHandler((_, _) => throw new HttpRequestException("secret")));
     Check((await unavailable.ProbeAsync(Endpoint("http://example.test"))).State == KodiProbeState.Unreachable);
+});
+
+await Test("SSDP-Anfrage ist fest und sucht ausschließlich DIAL", () =>
+{
+    var request = Encoding.ASCII.GetString(MediaDeviceDiscovery.BuildSearchRequest());
+    Check(request.StartsWith("M-SEARCH * HTTP/1.1\r\n", StringComparison.Ordinal));
+    Check(request.Contains("MAN: \"ssdp:discover\"", StringComparison.Ordinal));
+    Check(request.Contains("ST: " + MediaDeviceDiscovery.DialServiceType + "\r\n", StringComparison.Ordinal));
+    Check(request.EndsWith("\r\n\r\n", StringComparison.Ordinal));
+    Check(!request.Contains("AFT", StringComparison.Ordinal) && !request.Contains("5555", StringComparison.Ordinal));
+    return Task.CompletedTask;
+});
+
+await Test("SSDP-Antwort wird streng gelesen", () =>
+{
+    var valid = Encoding.ASCII.GetBytes(
+        "HTTP/1.1 200 OK\r\nST: urn:dial-multiscreen-org:service:dial:1\r\n" +
+        "SERVER: Linux/4.14 UPnP/1.0\r\nUSN: uuid:abc\r\nLOCATION: http://192.0.2.10:60000/dd.xml\r\n\r\n");
+    Check(SsdpResponseParser.TryParse(valid, out var parsed) && parsed is not null);
+    Check(parsed!.ServiceType == MediaDeviceDiscovery.DialServiceType);
+    Check(parsed.Location == "http://192.0.2.10:60000/dd.xml" && parsed.Usn == "uuid:abc");
+    Check(!SsdpResponseParser.TryParse(Encoding.ASCII.GetBytes("NOTIFY * HTTP/1.1\r\nST: x\r\n\r\n"), out _));
+    Check(!SsdpResponseParser.TryParse(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nSERVER: x\r\n\r\n"), out _));
+    Check(!SsdpResponseParser.TryParse(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nST: x\u0001y\r\n\r\n"), out _));
+    Check(!SsdpResponseParser.TryParse(new byte[SsdpResponseParser.MaximumDatagramBytes + 1], out _));
+    return Task.CompletedTask;
+});
+
+await Test("Suche meldet Kandidaten einmal und verbindet nichts", async () =>
+{
+    const string response =
+        "HTTP/1.1 200 OK\r\nST: urn:dial-multiscreen-org:service:dial:1\r\nSERVER: Linux/4.14\r\n" +
+        "USN: uuid:1\r\nLOCATION: http://192.0.2.10:60000/dd.xml\r\n\r\n";
+    using var server = new FakeSsdpResponder(response, copies: 2);
+    var discovery = new MediaDeviceDiscovery(new IPEndPoint(IPAddress.Loopback, server.Port), TimeSpan.FromMilliseconds(600));
+    var result = await discovery.DiscoverAsync();
+    Check(result.State == MediaDeviceDiscoveryState.Completed);
+    Check(result.Candidates.Count == 1);
+    Check(result.Candidates[0].Address.Equals(IPAddress.Loopback));
+    Check(result.Candidates[0].Kind == MediaDeviceKind.Unknown);
+});
+
+await Test("Nur DIAL-Antworten werden übernommen", async () =>
+{
+    using var server = new FakeSsdpResponder("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\n\r\n");
+    var discovery = new MediaDeviceDiscovery(new IPEndPoint(IPAddress.Loopback, server.Port), TimeSpan.FromMilliseconds(400));
+    var result = await discovery.DiscoverAsync();
+    Check(result.State == MediaDeviceDiscoveryState.Completed && result.Candidates.Count == 0);
+});
+
+await Test("Klassifizierer: Modellcode vor Hersteller vor Serverkopf", () =>
+{
+    Check(MediaDeviceClassifier.Classify("AFTMM", "Amazon") == MediaDeviceKind.FireOs);
+    Check(MediaDeviceClassifier.Classify("Stick 4K Select", "Amazon") == MediaDeviceKind.VegaSuspected);
+    Check(MediaDeviceClassifier.Classify(null, null, "Linux/4.14 UPnP/1.0") == MediaDeviceKind.Unknown);
+    Check(MediaDeviceClassifier.Classify(null, null, "FireOS/8") == MediaDeviceKind.FireOs);
+    Check(MediaDeviceClassifier.Classify(null, "Sony") == MediaDeviceKind.Unknown);
+    return Task.CompletedTask;
+});
+
+await Test("Fremde Beschreibungsadressen werden abgelehnt", () =>
+{
+    Check(MediaDeviceDescriptionReader.IsAllowedLocation("http://192.0.2.10:60000/dd.xml", out _));
+    Check(!MediaDeviceDescriptionReader.IsAllowedLocation("https://192.0.2.10:60000/dd.xml", out _));
+    Check(!MediaDeviceDescriptionReader.IsAllowedLocation("http://firetv.local:60000/dd.xml", out _));
+    Check(!MediaDeviceDescriptionReader.IsAllowedLocation("http://benutzer:geheim@192.0.2.10:60000/dd.xml", out _));
+    Check(!MediaDeviceDescriptionReader.IsAllowedLocation("http://192.0.2.10/dd.xml", out _));
+    Check(!MediaDeviceDescriptionReader.IsAllowedLocation("", out _));
+    return Task.CompletedTask;
+});
+
+await Test("Gerätebeschreibung trennt Fire OS von Vega-Verdacht", async () =>
+{
+    using var fire = new MediaDeviceDescriptionReader(new FakeHandler((_, _) => Task.FromResult(Xml(
+        "<root><device><friendlyName>Wohnzimmer</friendlyName><modelName>AFTMM</modelName><manufacturer>Amazon</manufacturer></device></root>"))));
+    var fireOs = await fire.ReadAsync("http://192.0.2.10:60000/dd.xml");
+    Check(fireOs.State == MediaDeviceDescriptionState.Loaded);
+    Check(fireOs.FriendlyName == "Wohnzimmer" && fireOs.ModelName == "AFTMM");
+    Check(fireOs.Kind == MediaDeviceKind.FireOs);
+
+    using var vega = new MediaDeviceDescriptionReader(new FakeHandler((_, _) => Task.FromResult(Xml(
+        "<root><device><friendlyName>Stick</friendlyName><modelName>Stick 4K Select</modelName><manufacturer>Amazon</manufacturer></device></root>"))));
+    var suspected = await vega.ReadAsync("http://192.0.2.10:60000/dd.xml");
+    Check(suspected.State == MediaDeviceDescriptionState.Loaded && suspected.Kind == MediaDeviceKind.VegaSuspected);
+
+    using var foreign = new MediaDeviceDescriptionReader(new FakeHandler((_, _) => Task.FromResult(Xml(
+        "<root><device><friendlyName>Fernseher</friendlyName><modelName>KD-55</modelName><manufacturer>Sony</manufacturer></device></root>"))));
+    var unknown = await foreign.ReadAsync("http://192.0.2.10:60000/dd.xml");
+    Check(unknown.State == MediaDeviceDescriptionState.Loaded && unknown.Kind == MediaDeviceKind.Unknown);
+});
+
+await Test("Ungültige oder überlange Beschreibung ergibt keine Zuordnung", async () =>
+{
+    using var broken = new MediaDeviceDescriptionReader(new FakeHandler((_, _) => Task.FromResult(Xml("kein xml"))));
+    Check((await broken.ReadAsync("http://192.0.2.10:60000/dd.xml")).State == MediaDeviceDescriptionState.Unreadable);
+
+    using var huge = new MediaDeviceDescriptionReader(new FakeHandler((_, _) => Task.FromResult(
+        new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new string('x', MediaDeviceDescriptionReader.MaximumBytes + 1)) })));
+    Check((await huge.ReadAsync("http://192.0.2.10:60000/dd.xml")).State == MediaDeviceDescriptionState.TooLarge);
+
+    using var refused = new MediaDeviceDescriptionReader(new FakeHandler((_, _) => Task.FromResult(Xml("<root/>"))));
+    Check((await refused.ReadAsync("https://192.0.2.10:60000/dd.xml")).State == MediaDeviceDescriptionState.RefusedTarget);
 });
 
 if (args.Length > 0 && string.Equals(args[0], "--live", StringComparison.Ordinal))
@@ -345,3 +448,62 @@ sealed class FakeHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpRe
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => send(request, cancellationToken);
 }
+
+/// <summary>
+/// Antwortet auf jede empfangene Anfrage mit derselben SSDP-Antwort. Dient ausschließlich der
+/// Prüfung ohne echtes Netz; es wird kein Broadcast gesendet und nichts gespeichert.
+/// </summary>
+sealed class FakeSsdpResponder : IDisposable
+{
+    private readonly UdpClient server = new(new IPEndPoint(IPAddress.Loopback, 0));
+    private readonly CancellationTokenSource stop = new();
+    private readonly Task loop;
+
+    public FakeSsdpResponder(string response, int copies = 1)
+    {
+        var payload = Encoding.ASCII.GetBytes(response);
+        loop = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                UdpReceiveResult received;
+                try
+                {
+                    received = await server.ReceiveAsync(stop.Token);
+                }
+                catch (OperationCanceledException) { return; }
+                catch (SocketException) { return; }
+                catch (ObjectDisposedException) { return; }
+
+                for (var copy = 0; copy < copies; copy++)
+                {
+                    try
+                    {
+                        await server.SendAsync(payload, received.RemoteEndPoint, stop.Token);
+                    }
+                    catch (OperationCanceledException) { return; }
+                    catch (SocketException) { return; }
+                    catch (ObjectDisposedException) { return; }
+                }
+            }
+        });
+    }
+
+    public int Port => ((IPEndPoint)server.Client.LocalEndPoint!).Port;
+
+    public void Dispose()
+    {
+        stop.Cancel();
+        server.Dispose();
+        try
+        {
+            loop.Wait(TimeSpan.FromSeconds(2));
+        }
+        catch (AggregateException)
+        {
+        }
+
+        stop.Dispose();
+    }
+}
+

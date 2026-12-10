@@ -66,10 +66,11 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     private string _remoteText = "";
     private FireTvDeviceItem? _selectedDevice;
 
-    public FireTvViewModel(DiagnosticEventLog? diagnostics = null, Func<string>? temporaryRoot = null)
+    public FireTvViewModel(DiagnosticEventLog? diagnostics = null, Func<string>? temporaryRoot = null, DeviceDiscoveryViewModel? discovery = null)
     {
         _diagnostics = diagnostics ?? new DiagnosticEventLog();
         _temporaryRoot = temporaryRoot ?? Path.GetTempPath;
+        Discovery = discovery ?? new DeviceDiscoveryViewModel(diagnostics: _diagnostics);
         Devices = new ObservableCollection<FireTvDeviceItem>();
         LocateToolCommand = new Command(async () => await LocateToolAsync(), () => !IsBusy);
         ListDevicesCommand = new Command(async () => await ListDevicesAsync(), () => !IsBusy && HasSession);
@@ -91,6 +92,7 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
         DisconnectWirelessCommand = new Command(async () => await DisconnectWirelessAsync(),
             () => !IsBusy && WirelessHost.Trim().Length > 0 && WirelessPort.Trim().Length > 0);
         CancelCommand = new Command(Cancel, () => IsBusy && _cancellation is { IsCancellationRequested: false });
+        UseDiscoveredAddressCommand = new Command(UseDiscoveredAddress, () => !IsBusy && Discovery.SelectedCandidate is not null);
         RemoteKeys = new FireTvRemoteKey[]
         {
             Remote(AdbKey.Back, "Zurück", "Taste Zurück an das Fire TV senden"),
@@ -128,6 +130,13 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
     public ICommand ConnectWirelessCommand { get; }
     public ICommand DisconnectWirelessCommand { get; }
     public ICommand CancelCommand { get; }
+    public ICommand UseDiscoveredAddressCommand { get; }
+
+    /// <summary>
+    /// Die Gerätesuche im lokalen Netz. Sie verbindet nichts; erst „Adresse übernehmen“ trägt eine
+    /// gefundene Adresse in das Feld für kabelloses ADB ein.
+    /// </summary>
+    public DeviceDiscoveryViewModel Discovery { get; }
 
     public ObservableCollection<FireTvDeviceItem> Devices { get; }
 
@@ -648,6 +657,17 @@ public sealed class FireTvViewModel : INotifyPropertyChanged
         if (_cancellation is not { IsCancellationRequested: false } cancellation) return;
         cancellation.Cancel();
         CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>
+    /// Übernimmt ausschließlich die Adresse des in der Geräteliste gewählten Kandidaten. Der Port
+    /// bleibt wie eingetragen, und es wird nichts verbunden: das bleibt ein eigener Befehl.
+    /// </summary>
+    private void UseDiscoveredAddress()
+    {
+        if (Discovery.SelectedCandidate is not { } item) return;
+        WirelessHost = item.Candidate.Address.ToString();
+        WirelessStatus = $"Adresse {item.Candidate.Address} übernommen. Verbunden wird erst mit „Verbinden“; der Port bleibt wie eingetragen.";
     }
 
     /// <summary>Modaler Dialog mit ausdrücklichem Besitzer, damit er nicht hinter dem Hauptfenster liegt.</summary>

@@ -5,7 +5,7 @@
 # Parameter -Password übergeben und nie gespeichert oder protokolliert — die Ausgabe nennt nur
 # die Länge. Adressen haben bewusst keinen Vorgabewert: -Address muss beim Aufruf angegeben werden.
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('open', 'dump', 'fill', 'test', 'session', 'live', 'close', 'texts', 'vega', 'pwd', 'remember', 'profile', 'use', 'load', 'loadcheck', 'liveall', 'multiprofile', 'playback', 'rpctest')][string]$Step,
+    [Parameter(Mandatory = $true)][ValidateSet('open', 'dump', 'fill', 'test', 'session', 'live', 'close', 'texts', 'vega', 'discovery', 'pwd', 'remember', 'profile', 'use', 'load', 'loadcheck', 'liveall', 'multiprofile', 'playback', 'rpctest')][string]$Step,
     [string]$ProfileName = 'Wohnzimmer',
     [string]$Address = '',
     [string]$User = 'kodi',
@@ -523,6 +523,61 @@ switch ($Step) {
         }
         "Status nach der Prüfung: $after"
         if (-not $after -or $after -eq $before) { 'Abbruch: der Status hat sich nicht geändert.'; exit 1 }
+    }
+
+    # Abnahme der Gerätesuche am installierten Paket: Statusfeld, echte SSDP-Anfrage und Liste.
+    # Eine leere Liste ist kein Fehler: SSDP bleibt im eigenen Subnetz, und ohne DIAL-Antwort
+    # findet die Suche nichts. Geprüft wird, dass sich der Status ändert und die Liste lesbar ist.
+    'discovery' {
+        if (-not (Get-Process -Name 'Kodimans.App' -ErrorAction SilentlyContinue)) {
+            Start-Process -FilePath $exe | Out-Null
+        }
+        $w = Get-AppWindow; if (-not $w) { 'Fenster nicht gefunden'; exit 1 }
+        "Fenstertitel: $($w.Current.Name)"
+        "Seitenleiste: $(Read-VersionLabel $w)"
+        Invoke-Named $w 'Fire TV (ADB)' | Out-Null
+        Start-Sleep -Milliseconds 800
+        $live = Read-ById $w 'FireTvDiscoveryStatus'
+        if ($null -eq $live) { 'Abbruch: das Live-Region-Feld FireTvDiscoveryStatus fehlt.'; exit 1 }
+        "Live-Region-Feld FireTvDiscoveryStatus: vorhanden (Text: '$live')"
+        $btn = Find-Name $w 'Geräte im lokalen Netz suchen'
+        if (-not $btn) { 'Abbruch: der Suchknopf ist nicht erreichbar.'; exit 1 }
+        "Knopf Geräte-suchen: enabled=$($btn.Current.IsEnabled)"
+        $btn.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $after = $null
+        for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Milliseconds 500
+            $after = Read-ById $w 'FireTvDiscoveryStatus'
+            if ($after -and -not $after.StartsWith('Suche läuft')) { break }
+        }
+        "Status nach der Suche: $after"
+        if (-not $after -or $after -notmatch 'Kandidat|Keine Antwort|konnte nicht gesendet|abgebrochen') {
+            'Abbruch: kein fester Endstatus nach der Suche.'; exit 1
+        }
+        $list = Find-Name $w 'Im Netz gefundene Geräte'
+        if (-not $list) { 'Abbruch: die Kandidatenliste ist nicht erreichbar.'; exit 1 }
+        $li = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+        $count = @($list.FindAll($TS::Descendants, $li)).Count
+        "Listeneinträge: $count"
+        for ($k = 0; $k -lt $count; $k++) {
+            $entries = @($list.FindAll($TS::Descendants, $li))
+            if ($k -ge $entries.Count) { break }
+            $entry = $entries[$k]
+            $name = $entry.Current.Name
+            try { $entry.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select() }
+            catch { "  Auswahl nicht möglich: $name"; continue }
+            Start-Sleep -Milliseconds 300
+            $detail = Find-Name $w 'Gerätebeschreibung des gewählten Kandidaten laden'
+            if (-not $detail -or -not $detail.Current.IsEnabled) { "  Details-Knopf gesperrt für: $name"; continue }
+            $detail.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            $text = $null
+            for ($j = 0; $j -lt 24; $j++) {
+                Start-Sleep -Milliseconds 500
+                $text = Read-ById $w 'FireTvDiscoveryStatus'
+                if ($text -and -not $text.StartsWith('Gerätebeschreibung wird gelesen')) { break }
+            }
+            "  $name -> $text"
+        }
     }
 
     'close' {
