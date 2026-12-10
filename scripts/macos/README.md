@@ -54,6 +54,22 @@ open "artifacts/macos/Kodimans Kodi Tool.app"
 Das Skript prüft nach dem Bauen selbst, ob `Info.plist`, Launcher und `Kodimans.App.Cross.dll`
 vorhanden sind und die Plist den Launcher als Programm nennt; sonst bricht es ab.
 
+## Tests auf dem Mac
+
+`scripts/test.ps1` baut die **ganze Solution** (`KodimansAllInOne.sln`). Das geht nur unter Windows:
+`src/Kodimans.App` und `src/Kodimans.Infrastructure` zielen auf `net10.0-windows` (WPF) und lassen sich
+auf macOS nicht kompilieren. Die plattformneutralen Teile werden einzeln gebaut und geprüft:
+
+```sh
+dotnet build src/Kodimans.App.Cross/Kodimans.App.Cross.csproj -c Release
+dotnet run --project tests/Kodimans.Cross.Tests/Kodimans.Cross.Tests.csproj -c Release
+```
+
+Von den 21 Testprojekten zielen 15 auf `net10.0` und laufen auf dem Mac (u. a. `Cross`, `LocalAccess`,
+`Network`, `RemoteControl`, `Backup`, `Vega`, `FireTv`); 6 bleiben Windows-only (`App.Tests`,
+`LiveRegion.Tests`, `SecurityTests`, `Theme.Tests`, `UITests`, `UnitTests`). Weitere `net10.0`-Projekte
+starten mit demselben `dotnet run --project …`-Aufruf.
+
 ## Erste Prüfungen auf dem Mac
 
 1. **Fenster:** „Kodi all in One“ öffnet sich, die Abschnitte Vega, Fire TV/ADB, Kodi-Sitzung und
