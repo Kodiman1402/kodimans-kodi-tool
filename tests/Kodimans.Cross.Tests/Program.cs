@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Kodimans.App.Cross;
 using Kodimans.Core.FireTv;
 using Kodimans.Core.Vega;
+using Kodimans.Infrastructure.Cross;
 
 // Offline tests only: jede Prüfung liefert ihre Antwort über einen Stub, nie über ein Gerät.
 var failures = 0;
@@ -27,6 +28,37 @@ static async Task WaitFor(Func<bool> condition, string message)
         await Task.Delay(20);
     }
     throw new InvalidOperationException(message);
+}
+
+static async Task Throws<T>(Func<Task> action, string message) where T : Exception
+{
+    try
+    {
+        await action();
+    }
+    catch (T)
+    {
+        return;
+    }
+    catch (Exception exception)
+    {
+        throw new InvalidOperationException(message + " Stattdessen: " + exception.GetType().Name + ".");
+    }
+
+    throw new InvalidOperationException(message + " Es wurde keine Ausnahme geworfen.");
+}
+
+static string NewTempDirectory()
+{
+    var path = Path.Combine(Path.GetTempPath(), "kodimans-cross-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(path);
+    return path;
+}
+
+static void DeleteTempDirectory(string path)
+{
+    try { Directory.Delete(path, recursive: true); }
+    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
 }
 
 static VegaPreviewViewModel Model(IVegaProbe probe, string host = "192.0.2.50", string port = "5555") =>
@@ -247,6 +279,169 @@ await Test("Abbrechen beendet die Geräteliste mit festem Text", async () =>
     Check(model.DeviceStatus == "Abgebrochen; es wurde nichts verändert.", "Abbruchtext weicht ab: " + model.DeviceStatus);
 });
 
+await Test("Ablageorte je System bleiben im Pfadstil des Systems", async () =>
+{
+    var windows = CrossAppPaths.ForPlatform(CrossHostPlatform.Windows,
+        localApplicationData: @"C:\Users\test\AppData\Local");
+    Check(windows.DataDirectory == @"C:\Users\test\AppData\Local\Kodimans Kodi Tool",
+        "Windows-Ordner weicht ab: " + windows.DataDirectory);
+    Check(windows.SettingsPath == Path.Combine(windows.DataDirectory, "settings.json"),
+        "Windows-Einstellungen weichen ab: " + windows.SettingsPath);
+    Check(windows.CredentialsDirectory == Path.Combine(windows.DataDirectory, "credentials"),
+        "Windows-Zugangsdaten weichen ab: " + windows.CredentialsDirectory);
+
+    var mac = CrossAppPaths.ForPlatform(CrossHostPlatform.MacOs, homeDirectory: "/Users/test");
+    Check(mac.DataDirectory == "/Users/test/Library/Application Support/Kodimans Kodi Tool",
+        "macOS-Ordner weicht ab: " + mac.DataDirectory);
+    Check(mac.LogDirectory == "/Users/test/Library/Application Support/Kodimans Kodi Tool/logs",
+        "macOS-Protokollordner weicht ab: " + mac.LogDirectory);
+    Check(!mac.DataDirectory.Contains('\\') && !mac.CredentialsDirectory.Contains('\\'),
+        "macOS-Pfad enthält einen Rückwärtsschrägstrich.");
+
+    var linux = CrossAppPaths.ForPlatform(CrossHostPlatform.Linux, homeDirectory: "/home/test");
+    Check(linux.DataDirectory == "/home/test/.local/share/Kodimans Kodi Tool",
+        "Linux-Ordner weicht ab: " + linux.DataDirectory);
+    var xdg = CrossAppPaths.ForPlatform(CrossHostPlatform.Linux, homeDirectory: "/home/test",
+        xdgDataHome: "/opt/daten");
+    Check(xdg.DataDirectory == "/opt/daten/Kodimans Kodi Tool", "XDG-Ordner weicht ab: " + xdg.DataDirectory);
+    var relativeXdg = CrossAppPaths.ForPlatform(CrossHostPlatform.Linux, homeDirectory: "/home/test",
+        xdgDataHome: "relativ");
+    Check(relativeXdg.DataDirectory == "/home/test/.local/share/Kodimans Kodi Tool",
+        "Relativer XDG-Wert wurde übernommen: " + relativeXdg.DataDirectory);
+    await Task.CompletedTask;
+});
+
+await Test("Schlüsselbund bekommt das Geheimnis über die Standardeingabe", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var runner = new StubSecurity((_, _) => Task.FromResult(new ProcessRunResult(0, "", "")));
+        var store = new MacOsKeychainCredentialStore(directory, "kodi", runner: runner);
+        await store.StoreAsync("cred-1", "s3cret-Wert");
+        Check(runner.Calls.Count == 1, "Es wurde nicht genau ein Aufruf ausgeführt: " + runner.Calls.Count);
+        var call = runner.Calls[0];
+        Check(call.Arguments.Contains("add-generic-password"), "Der Unterbefehl fehlt.");
+        Check(call.Arguments.Contains("Kodimans Kodi Tool/cred-1"), "Der Dienstname weicht ab.");
+        Check(call.Arguments.Contains("kodi"), "Das Konto fehlt.");
+        Check(call.Arguments[^1] == "-w", "Das Geheimnis wurde nicht über die Eingabe erwartet.");
+        Check(call.Arguments.All(argument => !argument.Contains("s3cret-Wert", StringComparison.Ordinal)),
+            "Das Geheimnis steht in der Argumentliste.");
+        Check(call.Input == "s3cret-Wert", "Die Standardeingabe enthält nicht das Geheimnis.");
+        Check(File.Exists(Path.Combine(directory, "cred-1.key")), "Der Indexmarker fehlt.");
+        var keys = await store.ListKeysAsync();
+        Check(keys.SequenceEqual(["cred-1"]), "Der Index meldet andere Schlüssel: " + string.Join(",", keys));
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
+await Test("Schlüsselbund: fehlender Eintrag ist kein Fehler", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var runner = new StubSecurity((arguments, _) => Task.FromResult(
+            arguments.Contains("find-generic-password") || arguments.Contains("delete-generic-password")
+                ? new ProcessRunResult(MacOsKeychainCredentialStore.ItemNotFoundExitCode, "", "")
+                : new ProcessRunResult(0, "", "")));
+        var store = new MacOsKeychainCredentialStore(directory, "kodi", runner: runner);
+        Check(await store.RetrieveAsync("cred-unbekannt") is null, "Ein fehlender Eintrag ergab einen Text.");
+        Check(!await store.RemoveAsync("cred-unbekannt"), "Ein fehlender Eintrag galt als entfernt.");
+        await store.StoreAsync("cred-1", "geheim");
+        var removing = new MacOsKeychainCredentialStore(directory, "kodi",
+            runner: new StubSecurity((_, _) => Task.FromResult(new ProcessRunResult(0, "", ""))));
+        Check(await removing.RemoveAsync("cred-1"), "Ein vorhandener Eintrag galt nicht als entfernt.");
+        Check(!File.Exists(Path.Combine(directory, "cred-1.key")), "Der Indexmarker blieb liegen.");
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
+await Test("Schlüsselbund: abgelehnter und unlesbarer Eintrag werden gemeldet", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var rejected = new MacOsKeychainCredentialStore(directory, "kodi",
+            runner: new StubSecurity((_, _) => Task.FromResult(new ProcessRunResult(1, "", "Fehler"))));
+        await Throws<InvalidOperationException>(() => rejected.StoreAsync("cred-1", "geheim"),
+            "Ein abgelehnter Eintrag galt als gespeichert.");
+        Check(!File.Exists(Path.Combine(directory, "cred-1.key")), "Ein abgelehnter Eintrag steht im Index.");
+        var unreadable = new MacOsKeychainCredentialStore(directory, "kodi",
+            runner: new StubSecurity((_, _) => Task.FromResult(new ProcessRunResult(51, "", "Fehler"))));
+        await Throws<InvalidDataException>(() => unreadable.RetrieveAsync("cred-1"),
+            "Ein unlesbarer Eintrag galt als nicht vorhanden.");
+        var empty = new MacOsKeychainCredentialStore(directory, "kodi",
+            runner: new StubSecurity((_, _) => Task.FromResult(new ProcessRunResult(0, "\n", ""))));
+        await Throws<InvalidDataException>(() => empty.RetrieveAsync("cred-1"),
+            "Eine leere Antwort wurde als Geheimnis ausgegeben.");
+        await Throws<ArgumentException>(() => rejected.StoreAsync("cred schlecht", "geheim"),
+            "Ein ungültiger Schlüssel wurde angenommen.");
+        await Throws<ArgumentException>(() => rejected.StoreAsync("cred-1", string.Empty),
+            "Ein leeres Geheimnis wurde angenommen.");
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
+await Test("Klartextablage schreibt, liest, entfernt und sortiert", async () =>
+{
+    var directory = NewTempDirectory();
+    try
+    {
+        var store = new PlainFileCredentialStore(Path.Combine(directory, "credentials"));
+        Check((await store.ListKeysAsync()).Count == 0, "Eine leere Ablage meldet Schlüssel.");
+        await store.StoreAsync("cred-b", "geheim-b");
+        await store.StoreAsync("cred-a", "geheim-a");
+        Check(await store.RetrieveAsync("cred-b") == "geheim-b", "Ein Eintrag ist nicht lesbar.");
+        var file = Path.Combine(store.DirectoryPath, "cred-a.secret");
+        Check(File.Exists(file), "Die Datei des Eintrags fehlt.");
+        Check(File.ReadAllText(file) == "geheim-a", "Der gespeicherte Inhalt weicht ab.");
+        var keys = await store.ListKeysAsync();
+        Check(keys.SequenceEqual(["cred-a", "cred-b"]), "Die Reihenfolge weicht ab: " + string.Join(",", keys));
+        Check(await store.RetrieveAsync("cred-fehlt") is null, "Ein fehlender Eintrag ergab einen Text.");
+        Check(await store.RemoveAsync("cred-a"), "Das Entfernen meldete false.");
+        Check(!await store.RemoveAsync("cred-a"), "Das zweite Entfernen meldete true.");
+        File.WriteAllText(Path.Combine(store.DirectoryPath, "cred-kaputt" + PlainFileCredentialStore.FileExtension), "");
+        await Throws<InvalidDataException>(() => store.RetrieveAsync("cred-kaputt"),
+            "Eine leere Datei galt als gültiger Eintrag.");
+        File.WriteAllText(Path.Combine(store.DirectoryPath, "fremd.txt"), "x");
+        Check(!(await store.ListKeysAsync()).Contains("fremd"), "Eine fremde Datei erscheint in der Liste.");
+        Directory.Delete(store.DirectoryPath, recursive: true);
+        Check(!Directory.Exists(store.DirectoryPath), "Die Ablage liegt noch auf der Platte.");
+        await store.StoreAsync("cred-a", "geheim-a");
+        Check(Directory.Exists(store.DirectoryPath), "Die Ablage wurde nach dem Löschen nicht neu angelegt.");
+    }
+    finally
+    {
+        DeleteTempDirectory(directory);
+    }
+});
+
+await Test("Die Fabrik verlangt ausdrückliche Erlaubnis für Klartext", async () =>
+{
+    var windows = CrossAppPaths.ForPlatform(CrossHostPlatform.Windows,
+        localApplicationData: @"C:\Users\test\AppData\Local");
+    await Throws<NotSupportedException>(() =>
+    {
+        CrossCredentialStoreFactory.Create(windows);
+        return Task.CompletedTask;
+    }, "Ohne Erlaubnis wurde eine Ablage gewählt.");
+    Check(CrossCredentialStoreFactory.Create(windows, allowPlaintext: true) is PlainFileCredentialStore,
+        "Die ausdrücklich erlaubte Klartextablage wurde nicht gewählt.");
+    var mac = CrossAppPaths.ForPlatform(CrossHostPlatform.MacOs, homeDirectory: "/Users/test");
+    var keychain = CrossCredentialStoreFactory.Create(mac, keychainAccount: "kodi",
+        runner: new StubSecurity((_, _) => Task.FromResult(new ProcessRunResult(0, "", ""))));
+    Check(keychain is MacOsKeychainCredentialStore, "Der Schlüsselbund wurde für macOS nicht gewählt.");
+});
+
 Console.WriteLine($"{executed - failures} von {executed} Prüfungen bestanden.");
 return failures == 0 ? 0 : 1;
 
@@ -260,4 +455,16 @@ sealed class StubProbe(Func<VegaTarget, CancellationToken, Task<VegaProbeResult>
 {
     public Task<VegaProbeResult> ProbeAsync(VegaTarget target, CancellationToken cancellationToken = default) =>
         run(target, cancellationToken);
+}
+
+sealed class StubSecurity(Func<IReadOnlyList<string>, string?, Task<ProcessRunResult>> run) : IProcessRunner
+{
+    public List<(IReadOnlyList<string> Arguments, string? Input)> Calls { get; } = [];
+
+    public Task<ProcessRunResult> RunAsync(string fileName, IReadOnlyList<string> arguments, string? standardInput,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add((arguments.ToArray(), standardInput));
+        return run(arguments, standardInput);
+    }
 }

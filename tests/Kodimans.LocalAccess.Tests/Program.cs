@@ -834,6 +834,68 @@ try
         }
         finally { if (Directory.Exists(link)) Directory.Delete(link); }
     });
+    await Run("Kodi-Orte bleiben unter Windows zeichengleich", () =>
+    {
+        var paths = KodiHostPaths.ForPlatform(KodiHostPlatform.Windows,
+            programFiles: @"C:\Program Files", programFilesX86: @"C:\Program Files (x86)",
+            applicationData: @"C:\Users\test\AppData\Roaming",
+            localApplicationData: @"C:\Users\test\AppData\Local");
+        Check(paths.ExecutableName == "kodi.exe", "Dateiname weicht ab: " + paths.ExecutableName);
+        Check(paths.StandardRoots.SequenceEqual([@"C:\Program Files\Kodi", @"C:\Program Files (x86)\Kodi"]),
+            "Programmordner weichen ab: " + string.Join(" | ", paths.StandardRoots));
+        Check(paths.DefaultDataRoot == @"C:\Users\test\AppData\Roaming\Kodi", "Datenordner weicht ab: " + paths.DefaultDataRoot);
+        Check(paths.StorePackagesRoot == @"C:\Users\test\AppData\Local\Packages", "Store-Ordner weicht ab: " + paths.StorePackagesRoot);
+        Check(KodiHostPaths.ExecutableNameFor(KodiHostPlatform.Windows) == "kodi.exe", "Name je System weicht ab.");
+        return Task.CompletedTask;
+    });
+    await Run("Kodi-Orte für macOS sind Unix-Pfade ohne Store-Prüfung", () =>
+    {
+        var paths = KodiHostPaths.ForPlatform(KodiHostPlatform.MacOs, homeDirectory: "/Users/test");
+        Check(paths.ExecutableName == "Kodi", "Dateiname weicht ab: " + paths.ExecutableName);
+        Check(paths.StandardRoots.SequenceEqual(["/Applications/Kodi.app/Contents/MacOS",
+            "/Users/test/Applications/Kodi.app/Contents/MacOS"]),
+            "Programmordner weichen ab: " + string.Join(" | ", paths.StandardRoots));
+        Check(paths.DefaultDataRoot == "/Users/test/Library/Application Support/Kodi",
+            "Datenordner weicht ab: " + paths.DefaultDataRoot);
+        Check(paths.StorePackagesRoot is null, "Store-Ordner darf auf macOS nicht belegt sein.");
+        Check(paths.StandardRoots.All(root => !root.Contains('\\')), "macOS-Pfad enthält einen Rückwärtsschrägstrich.");
+        return Task.CompletedTask;
+    });
+    await Run("Kodi-Orte für Linux nennen die Verteilungsordner", () =>
+    {
+        var paths = KodiHostPaths.ForPlatform(KodiHostPlatform.Linux, homeDirectory: "/home/test");
+        Check(paths.ExecutableName == "kodi", "Dateiname weicht ab: " + paths.ExecutableName);
+        Check(paths.StandardRoots.SequenceEqual(["/usr/lib/kodi", "/usr/share/kodi", "/usr/bin"]),
+            "Programmordner weichen ab: " + string.Join(" | ", paths.StandardRoots));
+        Check(paths.DefaultDataRoot == "/home/test/.kodi", "Datenordner weicht ab: " + paths.DefaultDataRoot);
+        Check(paths.StorePackagesRoot is null, "Store-Ordner darf auf Linux nicht belegt sein.");
+        return Task.CompletedTask;
+    });
+    await Run("Detektor erkennt ein macOS-App-Bundle über den Namen Kodi", async () =>
+    {
+        var macRoots = Path.Combine(testRoot, "mac", "Kodi.app", "Contents", "MacOS");
+        FileAt(Path.Combine(macRoots, "Kodi"));
+        var macData = Dir("mac-data");
+        FileAt(Path.Combine(macData, "userdata", "guisettings.xml"), "<settings />");
+        var hostPaths = KodiHostPaths.ForPlatform(KodiHostPlatform.MacOs, homeDirectory: "/Users/test");
+        var macDetector = new KodiInstallationDetector([macRoots], macData, "", hostPaths);
+        var result = await macDetector.DetectAsync();
+        Check(result.Installations.Count == 1, "App-Bundle wurde nicht als Installation erkannt: " + result.Installations.Count);
+        Check(result.Installations[0].Kind == KodiInstallationKind.Standard, "Art weicht ab: " + result.Installations[0].Kind);
+        Check(result.Installations[0].InstallationDirectory == Path.GetFullPath(macRoots), "Installationsordner weicht ab.");
+        var direct = await macDetector.DetectAsync([Path.Combine(macRoots, "Kodi")]);
+        Check(direct.Installations.Count == 1, "Direkt gewähltes Kodi-Binary wurde nicht erkannt.");
+        Check(direct.Issues.All(issue => !issue.Message.Contains("kodi.exe", StringComparison.Ordinal)),
+            "Meldung nennt weiterhin kodi.exe auf macOS.");
+        var windowsPaths = KodiHostPaths.ForPlatform(KodiHostPlatform.Windows,
+            programFiles: @"C:\Program Files", programFilesX86: @"C:\Program Files (x86)",
+            applicationData: @"C:\Users\test\AppData\Roaming",
+            localApplicationData: @"C:\Users\test\AppData\Local");
+        var windowsDetector = new KodiInstallationDetector([macRoots], macData, "", windowsPaths);
+        var windowsResult = await windowsDetector.DetectAsync();
+        Check(windowsResult.Installations.All(installation => installation.Kind != KodiInstallationKind.Standard),
+            "Windows-Regeln akzeptierten ein Kodi-Binary ohne kodi.exe als Programm.");
+    });
     await Run("Testdaten bleiben unverändert", () =>
     {
         Check(hashBefore.SequenceEqual(SHA256.HashData(File.ReadAllBytes(settings))), "Quelldatei verändert");

@@ -38,21 +38,24 @@ public sealed class KodiInstallationDetector
     private readonly string[] standardRoots;
     private readonly string? defaultKodiDataRoot;
     private readonly string? storePackagesRoot;
+    private readonly string executableName;
 
-    /// <param name="standardRoots">Known standard installation roots; null selects Windows defaults.</param>
-    /// <param name="defaultKodiDataRoot">Kodi data root (parent of userdata); null selects %APPDATA%\Kodi.</param>
-    /// <param name="storePackagesRoot">Packages root; null uses LocalAppData, an empty string disables Store probing.</param>
+
+    /// <param name="standardRoots">Known standard installation roots; null selects the host defaults from <paramref name="hostPaths"/>.</param>
+    /// <param name="defaultKodiDataRoot">Kodi data root (parent of userdata); null selects the host default
+    /// (<c>%APPDATA%\Kodi</c> on Windows, <c>~/Library/Application Support/Kodi</c> on macOS, <c>~/.kodi</c> on Linux).</param>
+    /// <param name="storePackagesRoot">Packages root; null uses the host default, an empty string disables Store probing.
+    /// Only Windows has a Store package family; the other systems default to no probing.</param>
+    /// <param name="hostPaths">Fixed Kodi locations; null uses <see cref="KodiHostPaths.Current"/>. Passing another
+    /// platform allows its rules to be checked without starting it.</param>
     public KodiInstallationDetector(IEnumerable<string>? standardRoots = null, string? defaultKodiDataRoot = null,
-        string? storePackagesRoot = null)
+        string? storePackagesRoot = null, KodiHostPaths? hostPaths = null)
     {
-        var defaults = new List<string>();
-        AddPath(defaults, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Kodi");
-        AddPath(defaults, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Kodi");
-        this.standardRoots = (standardRoots ?? defaults).ToArray();
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        this.defaultKodiDataRoot = defaultKodiDataRoot ?? (string.IsNullOrEmpty(appData) ? null : Path.Combine(appData, "Kodi"));
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        this.storePackagesRoot = storePackagesRoot ?? (string.IsNullOrEmpty(localAppData) ? null : Path.Combine(localAppData, "Packages"));
+        var paths = hostPaths ?? KodiHostPaths.Current;
+        this.standardRoots = (standardRoots ?? paths.StandardRoots).ToArray();
+        this.defaultKodiDataRoot = defaultKodiDataRoot ?? paths.DefaultDataRoot;
+        this.storePackagesRoot = storePackagesRoot ?? paths.StorePackagesRoot;
+        this.executableName = paths.ExecutableName;
     }
 
     /// <remarks>No drive-wide search is performed. Additional roots are checked only as selected by the caller.</remarks>
@@ -87,8 +90,8 @@ public sealed class KodiInstallationDetector
                     }
                     if ((attributes & FileAttributes.Directory) == 0)
                     {
-                        if (!string.Equals(Path.GetFileName(full), "kodi.exe", StringComparison.OrdinalIgnoreCase))
-                        { issues.Add(new(root, "Der ausgewählte Pfad ist weder ein Verzeichnis noch kodi.exe.")); continue; }
+                        if (!string.Equals(Path.GetFileName(full), executableName, StringComparison.OrdinalIgnoreCase))
+                        { issues.Add(new(root, "Der ausgewählte Pfad ist weder ein Verzeichnis noch " + executableName + ".")); continue; }
                         full = Path.GetDirectoryName(full)!;
                     }
                 }
@@ -107,7 +110,7 @@ public sealed class KodiInstallationDetector
                 }
                 var dataRoot = string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(full)), "userdata", StringComparison.OrdinalIgnoreCase)
                     ? Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(full)) ?? full : full;
-                var exe = Path.Combine(full, "kodi.exe");
+                var exe = Path.Combine(full, executableName);
                 var portable = Path.Combine(full, "portable_data");
                 var previousIssues = issues.Count;
                 var hasExecutable = HasEntry(exe, isDirectory: false, issues, token);
@@ -377,8 +380,6 @@ public sealed class KodiInstallationDetector
     }
     private static string? Existing(string path, List<KodiDetectionIssue> issues, CancellationToken token) =>
         HasEntry(path, isDirectory: true, issues, token) ? path : null;
-    private static void AddPath(List<string> paths, string root, string child)
-    { if (!string.IsNullOrWhiteSpace(root)) paths.Add(Path.Combine(root, child)); }
     // Lexical normalization only: junctions, hard links and other physical aliases remain distinct.
     private static string NormalizePath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     private static void Add(List<KodiInstallation> found, HashSet<string> seen, KodiInstallation item)

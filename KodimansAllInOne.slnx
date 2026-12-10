@@ -2,10 +2,12 @@
   <Folder Name="/src/">
     <Project Path="src/Kodimans.AddonManager/Kodimans.AddonManager.csproj" />
     <Project Path="src/Kodimans.App/Kodimans.App.csproj" />
+    <Project Path="src/Kodimans.App.Cross/Kodimans.App.Cross.csproj" />
     <Project Path="src/Kodimans.Backup/Kodimans.Backup.csproj" />
     <Project Path="src/Kodimans.Core/Kodimans.Core.csproj" />
     <Project Path="src/Kodimans.Diagnostics/Kodimans.Diagnostics.csproj" />
     <Project Path="src/Kodimans.Infrastructure/Kodimans.Infrastructure.csproj" />
+    <Project Path="src/Kodimans.Infrastructure.Cross/Kodimans.Infrastructure.Cross.csproj" />
     <Project Path="src/Kodimans.KodiClient/Kodimans.KodiClient.csproj" />
     <Project Path="src/Kodimans.LocalAccess/Kodimans.LocalAccess.csproj" />
     <Project Path="src/Kodimans.Network/Kodimans.Network.csproj" />
@@ -16,6 +18,7 @@
     <Project Path="tests/Kodimans.App.Tests/Kodimans.App.Tests.csproj" />
     <Project Path="tests/Kodimans.AppPaths.Tests/Kodimans.AppPaths.Tests.csproj" />
     <Project Path="tests/Kodimans.Backup.Tests/Kodimans.Backup.Tests.csproj" />
+    <Project Path="tests/Kodimans.Cross.Tests/Kodimans.Cross.Tests.csproj" />
     <Project Path="tests/Kodimans.DeviceProfiles.Tests/Kodimans.DeviceProfiles.Tests.csproj" />
     <Project Path="tests/Kodimans.Diagnostics.Tests/Kodimans.Diagnostics.Tests.csproj" />
     <Project Path="tests/Kodimans.FireTv.Tests/Kodimans.FireTv.Tests.csproj" />

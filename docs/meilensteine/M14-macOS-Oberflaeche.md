@@ -27,7 +27,7 @@ den Aufbau (XAML + ViewModel + `INotifyPropertyChanged`) beizubehalten.
 | `Kodimans.App` (WPF, 2 XAML) | `net10.0-windows` | 4 850 Zeilen | nicht portierbar, bleibt Windows |
 | `Kodimans.Core` | `net10.0` | 7 801 Zeilen | direkt wiederverwendbar |
 | `Kodimans.LocalAccess` | `net10.0` | 1 045 Zeilen | wiederverwendbar, Pfade je OS zu setzen |
-| `Kodimans.Infrastructure` (DPAPI) | `net10.0-windows` | 365 Zeilen | auf macOS Keychain oder Datei nötig |
+| `Kodimans.Infrastructure` (DPAPI) | `net10.0-windows` | 365 Zeilen | ersetzt durch `Kodimans.Infrastructure.Cross` (Phase 4: Keychain/Datei) |
 | 22 von 27 Testprojekten | `net10.0` | – | laufen mit .NET 10 auf macOS |
 | WPF-Bindungen in ViewModels | – | `CommandManager`, `Dispatcher`, `MessageBox` in 3 Dateien | in der neuen Fassung eigenes `RelayCommand` ohne `CommandManager` |
 
@@ -82,14 +82,41 @@ Download und keine Wiederholung, und ohne nutzbares Gerät bleibt „Geräteeige
 | Live unter Windows (UI Automation) | **27** Textknoten; „Werkzeug suchen" → „Werkzeug gefunden und verwendbar (Version 1.0.41)"; „Geräteliste lesen" → „Kein Gerät gemeldet …"; „Geräteeigenschaften lesen" korrekt **gesperrt** |
 | Grenze | Es war kein Gerät angeschlossen: Eigenschaften und Ursachen sind gegen den Stub belegt, nicht an Hardware. |
 
+## Phase 4 – umgesetzt und plattformneutral belegt (10.12.2026): Ablageorte und Schlüsselbund
+
+`KodiHostPaths` (in `Kodimans.LocalAccess`) liefert je System die Kodi-Ordner und den Namen der
+Programmdatei: Windows `%APPDATA%\Kodi`/`kodi.exe`, macOS
+`~/Library/Application Support/Kodi` und `Kodi.app/Contents/MacOS/Kodi` (Erkennung über
+`/Applications/Kodi.app`), Linux `~/.kodi`/`kodi`. `KodiInstallationDetector` nimmt die Pfade
+injiziert an (Vorgabe `KodiHostPaths.Current`) und enthält kein `kodi.exe`-Literal mehr.
+
+Für Geheimnisse gibt es `src/Kodimans.Infrastructure.Cross` (`net10.0`, ohne Paketabhängigkeit):
+
+- `MacOsKeychainCredentialStore` ruft `security` mit `add-`/`find-`/`delete-generic-password` auf,
+  Dienstname `Kodimans Kodi Tool/<Schlüssel>`. **Das Geheimnis geht über die Standardeingabe**, nie
+  über die Argumentliste; Rückgabewert 44 heißt „nicht vorhanden". Ein `.key`-Marker im Datenordner
+  führt den Index, weil der Schlüsselbund nicht nach Dienst filtern kann.
+- `PlainFileCredentialStore` ist die ausdrückliche Ausnahme: Klartext, `0700`/`0600` auf Unix,
+  Schreiben über temporäre Datei plus `File.Move(overwrite)`, Grenzen 4096 Zeichen/16 KiB.
+- `CrossCredentialStoreFactory.Create` nimmt für Windows und Linux nur mit `allowPlaintext: true`
+  eine Ablage an, sonst `NotSupportedException`; macOS nimmt den Schlüsselbund.
+
+| Prüfung | Ergebnis |
+|---|---|
+| `Kodimans.Cross.Tests` | **20** Prüfungen (vorher 14): Standardeingabe statt Argument, fehlender Eintrag ohne Fehler, abgelehnter/unlesbarer/leerer Eintrag, Klartext-Rundlauf samt Index und Wiederanlage, Fabrik ohne und mit Erlaubnis, Pfadstil je System |
+| `Kodimans.LocalAccess.Tests` | **+4**: Pfadstil je System, `.app`-Erkennung, abweichende Programmnamen |
+| `scripts/test.ps1` | Exit 0, **366 `PASS`**/0 `FAIL`/1 `SKIP` (vorher 356) |
+| Grenze | `security` wurde **nie ausgeführt**; kein macOS-Lauf, keine Unix-Dateirechte prüfbar. Die Geräteablage ist an keine Oberfläche angeschlossen – es wird weiterhin nichts gespeichert. |
+
 ## Nächste Phasen (geplant, nicht umgesetzt)
 
-1. **Geräteablage und Sicherung**: `LocalAccess`-Pfade je OS; statt DPAPI ein macOS-tauglicher
-   Speicher (Keychain über `security` oder Datei mit klarer Grenze im Text).
-2. **Kodi-Sitzung und Live-Steuerung** unverändert aus `Kodimans.Core`/`KodiClient`.
-3. **macOS-Paketierung**: `.app`-Bundle, Start über Doppelklick, Hinweis auf benötigte .NET-10-Runtime;
+1. **Geräteablage in der Oberfläche**: Abschnitt „Ablage auf diesem Rechner" mit Auswahl des
+   Speicherorts, Löschen je Eintrag und klarem Hinweis vor der Klartextvariante.
+2. **Sicherung** mit macOS-Pfaden (die Pfadgrundlage steht seit Phase 4).
+3. **Kodi-Sitzung und Live-Steuerung** unverändert aus `Kodimans.Core`/`KodiClient`.
+4. **macOS-Paketierung**: `.app`-Bundle, Start über Doppelklick, Hinweis auf benötigte .NET-10-Runtime;
    Codesignierung und Notarisierung bleiben offen (wie bei Windows die Signatur).
-4. **Barrierefreiheit neu belegen**: Avalonia meldet Text über UI Automation, ein eigener
+5. **Barrierefreiheit neu belegen**: Avalonia meldet Text über UI Automation, ein eigener
    `LiveRegion`-Nachweis wie in `LiveRegionTextBlock` (WPF) steht aus.
 
 ## Grenzen dieser Fassung (Stand 10.12.2026)
@@ -103,9 +130,9 @@ Download und keine Wiederholung, und ohne nutzbares Gerät bleibt „Geräteeige
   sind also **Universal-Binaries für x64 und arm64**. Auf dem MacBook genügt damit eine installierte
   .NET-10-Runtime; Aufruf: Ordner kopieren und `dotnet Kodimans.App.Cross.dll` starten. **Nicht
   geprüft** ist genau dieser Lauf.
-- **Kein Feature-Verlust behauptet.** Phasen 1–3 sind ein Ausschnitt: Netzwerk, Sicherung, Add-ons,
+- **Kein Feature-Verlust behauptet.** Phasen 1–4 sind ein Ausschnitt: Netzwerk, Sicherung, Add-ons,
   Installation und Kodi-Steuerung fehlen in der neuen Fassung noch vollständig; ADB kann bisher nur
-  suchen, auflisten und Eigenschaften lesen.
+  suchen, auflisten und Eigenschaften lesen, und Geheimnisse werden noch an keiner Stelle gespeichert.
 - **Zwei Oberflächen.** Solange beide bestehen, müssen Änderungen an der Kernbibliothek in beiden
   Oberflächen geprüft werden; die Testskripte decken weiterhin die WPF-Fassung ab.
 

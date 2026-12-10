@@ -1,6 +1,45 @@
 # Fortsetzung
 
-## Stand 10.12.2026 (neunundzwanzigster Teil): macOS-Fassung findet ADB – Werkzeugsuche plattformfähig, ADB-Ansicht belegt
+## Stand 10.12.2026 (dreißigster Teil): Ablageorte je System und Schlüsselbund statt DPAPI
+
+- **Ausgangslage:** Phase 3 war belegt, aber zwei Windows-Annahmen standen der macOS-Fassung im Weg:
+  `KodiHostPaths`/`KodiInstallationDetector` suchten fest `kodi.exe` unter `%APPDATA%`, und
+  Geheimnisse gab es nur über `DpapiCredentialStore` aus `Kodimans.Infrastructure` (`net10.0-windows`).
+- **Phase 4a – Pfade:** `KodiInstallationDetector` bekommt `KodiHostPaths` injiziert (Vorgabe
+  `KodiHostPaths.Current`) und ersetzt jedes `kodi.exe`-Literal durch `hostPaths.ExecutableName`
+  (Windows `kodi.exe`, macOS `Kodi.app/Contents/MacOS/Kodi`, Linux `kodi`). Der ungenutzte
+  `AddPath`-Helfer ist entfernt. **Windows bleibt zeichengleich** – gleiche Ordnerreihenfolge, gleiche
+  Fehlertexte minus Plattformname.
+- **Phase 4b – neue Bibliothek:** `src/Kodimans.Infrastructure.Cross` (`net10.0`, ohne `-windows`,
+  ohne Paketabhängigkeit) mit `CrossAppPaths`, `IProcessRunner`/`SystemProcessRunner`,
+  `SecureFileSystem`, `PlainFileCredentialStore`, `MacOsKeychainCredentialStore` und
+  `CrossCredentialStoreFactory`. Unix-Pfade werden mit `/` gebaut statt über `Path.Combine`, damit
+  ein auf Windows berechneter macOS-Pfad keinen Backslash bekommt.
+- **Schlüsselbund:** `security add-generic-password`/`find-generic-password`/`delete-generic-password`
+  mit Dienstname `Kodimans Kodi Tool/<Schlüssel>`. **Das Geheimnis geht über die Standardeingabe,
+  nie über die Argumentliste** (`ps` zeigt Argumente). Rückgabewert 44 gilt als „nicht vorhanden" –
+  weder Fehler noch Löschbestätigung. Da der Schlüsselbund nicht nach Dienst filtern kann, führt ein
+  `.key`-Marker je Eintrag den Index; ein abgelehnter Eintrag schreibt keinen Marker.
+- **Klartextablage nur auf Erlaubnis:** `CrossCredentialStoreFactory.Create` wirft für Windows und
+  Linux `NotSupportedException`, solange nicht ausdrücklich `allowPlaintext: true` gesetzt ist;
+  macOS nimmt den Schlüsselbund. `PlainFileCredentialStore` schreibt 0700/0600 auf Unix, über
+  temporäre Datei plus `File.Move(overwrite)` und mit Größengrenzen (4096 Zeichen, 16 KiB); leere
+  oder zu große Dateien gelten als beschädigt (`InvalidDataException`), fremde Dateiendungen werden
+  nicht gelistet.
+- **Nachweise:** `Kodimans.Cross.Tests` **14 → 20** Prüfungen (sechs neue: Standardeingabe statt
+  Argument, fehlender Eintrag ohne Fehler, abgelehnter/unlesbarer/leerer Eintrag, Klartext-Rundlauf
+  samt Index und Wiederanlage, Fabrik ohne und mit Erlaubnis), `Kodimans.LocalAccess.Tests` +4
+  (Pfadstil je System, `.app`-Erkennung, abweichende Namen). `scripts/test.ps1` Exit 0 mit
+  **366 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 356); Release-Build der Lösung **0 Warnungen/0 Fehler**;
+  `dotnet format whitespace --verify-no-changes` Exit 0. Beide neuen Projekte stehen in `.sln` und
+  `.slnx`.
+- **Grenzen (nicht behauptet):** Kein macOS-Lauf; der Schlüsselbund ist ausschließlich gegen einen
+  Stub belegt (`security` wurde nie ausgeführt), Pfad- und Attributprüfungen auf Unix sind auf
+  Windows nicht durchführbar. Die Geräteablage ist noch nicht an eine Oberfläche angeschlossen –
+  gespeichert wird in dieser Version weiterhin nichts. Windows nutzt unverändert DPAPI.
+- **Nächste Schritte:** (1) Kodi-Sitzung und Live-Steuerung; (2) `.app`-Bundle; (3) Lauf auf dem
+  MacBook; (4) Entscheidung WPF → Avalonia (offen).
+
 
 - **Ausgangslage:** Phase 1 der Avalonia-Fassung (`src/Kodimans.App.Cross`) konnte nur die
   Vega-Diagnose und die Fähigkeitsliste. `AdbToolLocator` war Windows-only (`adb.exe`, `Program
