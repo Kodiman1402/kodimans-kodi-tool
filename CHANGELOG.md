@@ -2,6 +2,15 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Portierung auf macOS begonnen – neue Oberfläche `Kodimans.App.Cross` (10.12.2026):** WPF läuft
+  nur unter Windows, deshalb entsteht die macOS-Fassung mit **Avalonia 12.2.1** (MIT) auf `net10.0`.
+  Die Windows-Fassung `Kodimans.App` bleibt **unverändert**. Phase 1 ist lauffähig und belegt:
+  Fenster mit Vega-Diagnose und Fähigkeitsliste, live gegen einen geschlossenen Port und gegen das
+  echte Vega-Gerät geprüft („Der Port antwortet, sendet aber nichts … Auch das ist kein Beweis.“).
+  Bewusste Grenzen: kein macOS-Lauf in dieser Umgebung nachgewiesen, kein `osx-arm64`-Publish (nur
+  RID-loser Build), Netzwerk/Sicherung/ADB in der neuen Fassung noch nicht enthalten. Einzelheiten,
+  Kopplungsmessung und Phasenplan: `docs/meilensteine/M14-macOS-Oberflaeche.md`.
+
 - **Vega OS ist per ADB erreichbar – Aussage „ADB gibt es dort nicht“ berichtigt (10.12.2026):**
   Ein Abnahmelauf gegen echte Hardware (`AFTCR001`, Fire TV Stick 4K, 3. Generation) zeigt: das
   Gerät nimmt **kabelloses ADB** an (`adb devices -l` → `device`, `transport_id:5`), `adb shell echo

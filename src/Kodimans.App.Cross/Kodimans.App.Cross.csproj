@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Bewusst net10.0 ohne "-windows": Diese Oberfläche ist die plattformübergreifende Fassung
+         (Avalonia) und soll auch auf macOS laufen. Das WPF-Projekt Kodimans.App bleibt unverändert
+         die Windows-Oberfläche. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Der Produktname erscheint im Fenster und in der Fehlermeldung des Betriebssystems. -->
+    <AssemblyName>Kodimans.App.Cross</AssemblyName>
+    <RootNamespace>Kodimans.App.Cross</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Avalonia ist MIT-lizenziert; die Aufnahme ist in ARCHITECTURE.md und M14 begründet. -->
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kodimans.Core\Kodimans.Core.csproj" />
+  </ItemGroup>
+
+</Project>

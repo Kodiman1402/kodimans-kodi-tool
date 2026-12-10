@@ -37,7 +37,7 @@ Grundsatz: keine Änderung an produktiven Kodi-Daten ohne ausdrückliche Bestät
 
 ## Systemvoraussetzungen
 
-- **Betriebssystem:** Windows 10 ab Version 1607 (Build 14393) oder Windows 11, jeweils x64 (belegt: Windows 11 Build 10.0.26300). Der Installer prüft das und bricht auf älteren Systemen mit einer Meldung ab. Linux und macOS werden **nicht** unterstützt und nicht als unterstützt dargestellt.
+- **Betriebssystem:** Windows 10 ab Version 1607 (Build 14393) oder Windows 11, jeweils x64 (belegt: Windows 11 Build 10.0.26300). Der Installer prüft das und bricht auf älteren Systemen mit einer Meldung ab. Linux und macOS werden **nicht** unterstützt und nicht als unterstützt dargestellt. Im Repository entsteht seit 10.12.2026 zusätzlich eine **macOS-Vorschau** (`src/Kodimans.App.Cross`, Avalonia, Phase 1: Vega-Diagnose und Fähigkeitsliste); sie ist **nicht** Teil des Release-Pakets, und ein macOS-Lauf ist nicht belegt (`docs/meilensteine/M14-macOS-Oberflaeche.md`).
 - **Laufzeit:** **keine separate Installation nötig.** MSI und portables ZIP enthalten die .NET-Desktop-Laufzeit 10 (WPF, `net10.0-windows`, self-contained `win-x64`); der Build bricht ab, wenn der Publish nicht self-contained ist. Eigene Builds brauchen das .NET SDK 10.0.404 oder neuer, für den Installer zusätzlich das WiX Toolset (`dotnet tool install --global wix`).
 - **ADB (nur Fire TV):** optional. Ohne `adb.exe` bleiben alle Fire-TV-Aktionen gesperrt; gesucht wird in `platform-tools` neben dem Programm, im Android-SDK und im `PATH`. Die Standard-MSI enthält aus Lizenzgründen kein Google-Platform-Tools-Paket; ein eigener Build kann einen lokalen Platform-Tools-Ordner mit `scripts/build-installer.ps1 -AdbDirectory <Ordner>` einbetten, dann ist ADB mitinstalliert. Heruntergeladen wird dabei nichts.
 - **Rechte:** keine Administratorrechte nötig; Zugangsdaten werden mit DPAPI im Benutzerprofil geschützt.
@@ -63,7 +63,7 @@ Gleitchreibung mit Live-Region: Das UIA-Ereignis `LiveRegionChanged` und der Tex
 ## Bewusste Design-Grenzen
 
 - **Eine Netzwerksitzung je Fenster:** Parallele Sitzungen zu mehreren Geräten in einem Fenster sind bewusst nicht vorgesehen; ein zweites Gerät wird über ein zweites Fenster bedient (Entscheidung in `docs/meilensteine/OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 2).
-- **Nur Windows 11 x64:** Linux/macOS sind ausgeschlossen und werden nicht als unterstützt dargestellt (Abschnitt 1 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 1).
+- **Nur Windows 11 x64:** Linux/macOS sind ausgeschlossen und werden nicht als unterstützt dargestellt (Abschnitt 1 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 1). Ausnahme ist die unveröffentlichte macOS-Vorschau im Quellbaum (`src/Kodimans.App.Cross`, Phase 1, ohne Live-Nachweis; `M14`).
 - **Keine Screenreader-Prüfung nötig (Entscheidung 09.12.2026):** Ein Screenreader ist für dieses Werkzeug nicht vorgesehen; der akustische Hörtest entfällt als Anforderung. Der technische Live-Region-Nachweis bleibt erbracht, Tastaturbedienung und benannte Knöpfe bleiben im Programm (Abschnitt 3 oben und `OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 3).
 - **Backup-Archive sind unverschlüsselt (Entscheidung 09.12.2026):** Die Sicherung schreibt ein unverschlüsseltes ZIP der Kodi-Benutzerdaten in den gewählten Zielordner; wer dort lesen kann, liest die Daten im Klartext. Wer auf fremden Datenträgern, in Cloud-Ordnern oder auf Wechselmedien sichert, muss den Zielort selbst schützen. Zugangsdaten der Geräteprofile sind davon unabhängig weiterhin DPAPI-verschlüsselt (`OFFENE-ENTSCHEIDUNGEN.md`, Abschnitt 5).
 

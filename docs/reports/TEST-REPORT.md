@@ -719,3 +719,31 @@ Verbindung war bereits autorisiert); weitere Vega-Bauformen; ob die Kopplung üb
 läuft; Darstellung auf Windows 10/8.1; Codesignatur. Fehlende Android-Werkzeuge belegen „kein
 Android“, nicht „Vega OS“.
 
+
+## Messstand 10.12.2026 (zweiundzwanzigster Teil) – macOS-Fassung, Phase 1 (Avalonia)
+
+**Auftrag.** Portierung der Oberfläche auf macOS bei unveränderter Windows-Fassung (`M14`).
+
+| Prüfung | Befehl / Weg | Ergebnis |
+|---|---|---|
+| Build der neuen Oberfläche | `dotnet build src\Kodimans.App.Cross -c Release` | 0 Warnungen, 0 Fehler |
+| Build der ganzen Solution | `scripts/test.ps1` (baut `KodimansAllInOne.sln` Release in `artifacts\test-run`) | Exit 0, `Kodimans.App.Cross.dll` im Artefakt vorhanden |
+| Start unter Windows | Prozess gestartet, UI Automation | Fenster „Kodimans Kodi Tool – plattformübergreifende Fassung", 22 Textknoten |
+| Diagnose, geschlossener Port | Eingabe `127.0.0.1`, Port `9`, Knopf „Adresse prüfen" | „Verbindung abgelehnt: Unter dieser Adresse und diesem Port nimmt kein Dienst Verbindungen an. …" |
+| Diagnose, echtes Vega-Gerät | Eingabe `192.168.178.124`, Port `5555` | „Der Port antwortet, sendet aber nichts: keine Aussage möglich. … Auch das ist kein Beweis." |
+| Fähigkeitsliste | UI Automation | „Diagnose einer Adresse · verfügbar", alle übrigen „gesperrt" mit benanntem Grund |
+| Neuer Harness | `dotnet run --project tests\Kodimans.Cross.Tests -c Release` | 7 `PASS`, 0 `FAIL` |
+| Gesamtlauf | `scripts/test.ps1` | Exit 0, **348 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 341; +7) |
+| Formatierung | `dotnet format KodimansAllInOne.sln whitespace --verify-no-changes` | Exit 0 |
+| macOS-Bibliotheken in der Ausgabe | Mach-O-Kopf der drei `runtimes/osx/native`-Dateien | `CAFEBABE` → Universal-Binaries (x64 + arm64) |
+
+**Inhalt der sieben neuen Prüfungen.** Kerndiagnose-Text unverändert übernommen; Adresse und Port
+stehen nie im Statustext; Knopf während der Prüfung gesperrt und danach wieder frei; Abbruch endet mit
+festem Text; Ausnahme endet mit festem Text ohne Rohmeldung; ungültige Adresse löst **keine**
+Verbindung aus; Fähigkeitsliste und Plattformangabe stimmen mit der Kernbibliothek überein; Hinweis-
+und Über-Text nennen `getprop`, macOS/Ubuntu und die Abgrenzung „WPF".
+
+**Nicht geprüft.** Lauf auf macOS (kein macOS in dieser Umgebung); `osx-arm64`-Publish (Paketcache
+enthält nur `win-x64`, deshalb RID-loser Build); `.app`-Bundle, Codesignierung, Notarisierung;
+Barrierefreiheit nach macOS-Regeln; Verhalten mit installierter .NET-10-Runtime auf dem MacBook.
+

@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Kodimans.App.Cross"
+        x:Class="Kodimans.App.Cross.MainWindow"
+        x:DataType="vm:VegaPreviewViewModel"
+        Title="Kodimans Kodi Tool – plattformübergreifende Fassung"
+        Width="880" Height="700"
+        WindowStartupLocation="CenterScreen">
+  <ScrollViewer>
+    <StackPanel Margin="24" Spacing="10">
+      <TextBlock Text="Kodimans Kodi Tool" FontSize="24" FontWeight="Bold" />
+      <TextBlock Text="{Binding ScopeHint}" TextWrapping="Wrap" Opacity="0.85" />
+
+      <Separator />
+      <TextBlock Text="Vega OS" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                 Text="Geprüft wird ausschließlich die hier eingetragene Adresse: genau ein Verbindungsversuch mit Zeitlimit, ohne eigene Netzsuche, ohne Broadcast und ohne Wiederholung." />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Adresse" VerticalAlignment="Center" />
+        <TextBox Width="220" Text="{Binding Host}" PlaceholderText="z. B. 192.0.2.50" />
+        <TextBlock Text="Port" VerticalAlignment="Center" />
+        <TextBox Width="90" Text="{Binding Port}" PlaceholderText="5555" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Adresse prüfen" Command="{Binding ProbeCommand}" />
+        <Button Content="Abbrechen" Command="{Binding CancelCommand}" />
+        <TextBlock Text="{Binding BusyText}" VerticalAlignment="Center" Opacity="0.8" />
+      </StackPanel>
+      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold" />
+
+      <Separator />
+      <TextBlock Text="Fähigkeiten und Grenzen" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding PlatformText}" TextWrapping="Wrap" Opacity="0.85" />
+      <ItemsControl ItemsSource="{Binding Capabilities}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:VegaCapabilityRow">
+            <StackPanel Margin="0,0,0,8">
+              <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Reason}" TextWrapping="Wrap" Opacity="0.8" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <Separator />
+      <TextBlock Text="Über das Programm" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding AboutText}" TextWrapping="Wrap" Opacity="0.85" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>
