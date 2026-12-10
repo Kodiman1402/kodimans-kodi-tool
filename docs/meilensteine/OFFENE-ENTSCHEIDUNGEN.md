@@ -23,6 +23,9 @@ Was die Anwendung selbst angeht: `KodiWebSocketEndpoint`, die Parser, die Sitzun
 
 **Entscheidung (07.12.2026): Variante (b) umgesetzt.** Die Aussage bleibt dauerhaft auf **Windows 11 x64** beschränkt; Linux/macOS werden nicht unterstützt und im README/ARCHITECTURE ausdrücklich ausgeschlossen. Begründung: In der Nachweisumgebung gibt es keinen Linux-Host, kein WSL und kein Docker; ein nicht belegbarer Plattformnachweis wird nicht behauptet. Variante (a) (plattformfähiger Harness + echter Linux-Lauf) bleibt ein mögliches, eigenes Arbeitspaket, ist aber kein offener Punkt dieses Releases und setzt einen echten Linux-Host voraus.
 
+**Nachtrag 10.12.2026 – gilt weiter, mit einer Ergänzung.** Diese Entscheidung betrifft die **Windows-Fassung** (`Kodimans.App`, WPF) und bleibt dort unverändert in Kraft. Für macOS entsteht seit dem 10.12.2026 eine **zweite, eigene Oberfläche** mit Avalonia (`src/Kodimans.App.Cross`, `net10.0`, `M14`), weil der Vega-Entwicklermodus nur mit dem macOS-/Ubuntu-SDK möglich ist. Ein macOS-*Lauf* ist weiterhin nicht nachgewiesen; die neue Fassung ist als Phase 1 gekennzeichnet und wird nicht als fertige macOS-Unterstützung ausgewiesen.
+
+
 ## 2. Mehrere gleichzeitige Sitzungen je Fenster — entschieden 07.12.2026
 
 Stand: `NetworkViewModel` führt genau eine Sitzung (`SessionContext`, Sperre über `CanEdit`), abgesichert durch einen Test. Das ist eine Design-Grenze, kein Fehler.

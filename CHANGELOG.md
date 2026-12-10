@@ -2,6 +2,63 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **macOS-Fassung: Kodi-Sitzung, Ablage-Ansicht und `.app`-Bündel (10.12.2026):** Drei offene Punkte
+  der plattformübergreifenden Fassung sind geschlossen. (1) **Kodi-Sitzung** in
+  `Kodimans.App.Cross`: Adresse prüfen (`KodiHttpEndpoint.TryCreate`), **ein** `JSONRPC.Ping`, Sitzung
+  nur bei `Pong`; danach zwölf feste Aktionen (acht `Input.*`, `Player.PlayPause`/`Stop`,
+  `Application.SetVolume` als Schritt auf/ab) über genau eine `KodiLiveControl`-Instanz, also mit den
+  vorhandenen Sperren und festen Anzeigetexten; Status rein lesend als Zahlenangabe ohne Titel, Pfade
+  oder Servertexte; Adresse und Passwort nur im Arbeitsspeicher, „Trennen“ leert das Passwort. (2)
+  **Ablage auf diesem Rechner** (`CredentialStoreViewModel`) über `CrossCredentialStoreFactory`: zeigt
+  nur Schlüsselnamen, speichert erst auf Klick, prüft Schlüssel, löscht einzelne Einträge; ohne
+  geschützte Ablage bleibt die Seite gesperrt, Klartext erst nach ausdrücklicher Checkbox mit Warnung,
+  macOS nimmt den Schlüsselbund. (3) **`.app`-Bündel** über `scripts/macos/make-app-bundle.ps1`: Publish
+  plus `Contents/Info.plist`, LF-Launcher (`CFBundleExecutable`), `Contents/MacOS/app`, Optionen
+  `-Runtime osx-arm64`, `-AdHocSign`, `-SkipPublish` samt Selbstprüfung. **Belegt:** `Kodimans.Cross.Tests`
+  **20 → 32** Prüfungen, `scripts/test.ps1` Exit 0 mit **378 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
+  0 Warnungen/0 Fehler, `dotnet format` Exit 0, Bündel unter Windows gebaut und geprüft (Launcher ohne
+  CR), Rauchprobe der Avalonia-Fassung (Fenster bleibt offen, keine Fehlerausgabe). **Offen:** kein
+  macOS-Lauf, `security` weiterhin nur gegen Stub, Kodi-Sitzung nicht gegen echte Hardware geprüft,
+  `osx-arm64`-Bündel gebaut (224 Dateien, apphost ARM64), aber nicht gestartet, keine Signatur.
+- **macOS-Fassung: ADB-Werkzeugsuche und ADB-Ansicht (10.12.2026):** `AdbToolLocator` ist
+  plattformfähig (`AdbHostPlatform` mit `Windows`/`MacOs`/`Linux`, `adb.exe` beziehungsweise `adb`,
+  macOS: Homebrew, `/usr/local/bin` und Android Studio, Linux: Distributionsordner) — der
+  **Windows-Zweig bleibt zeichengleich**. `Kodimans.App.Cross` hat eine zweite Seite „Fire TV und
+  Android (ADB)": Werkzeug suchen, Version prüfen, Geräteliste lesen, Geräteeigenschaften samt fester
+  Ursache (`ShellCommandMissing` eingeschlossen); Seriennummern nur gekürzt, kein Befehl ohne Klick,
+  ohne Gerät bleibt das Eigenschaften-Lesen gesperrt. Das Fenster hängt jetzt an `MainViewModel`
+  (Vega + ADB). **Belegt:** `Kodimans.FireTv.Tests` +1 Test, `Kodimans.Cross.Tests` **7 → 14**
+  Prüfungen, `scripts/test.ps1` Exit 0 mit **356 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
+  0 Warnungen/0 Fehler, `dotnet format` Exit 0, Windows-Live über UI Automation: Werkzeugsuche
+  meldet Version 1.0.41, Geräteliste „Kein Gerät gemeldet …", Eigenschaften-Knopf gesperrt. **Offen:**
+  macOS-Lauf, Gerätezugriff, Sicherung, Kodi-Steuerung, `.app`-Bundle.
+- **Portierung auf macOS begonnen – neue Oberfläche `Kodimans.App.Cross` (10.12.2026):** WPF läuft
+  nur unter Windows, deshalb entsteht die macOS-Fassung mit **Avalonia 12.2.1** (MIT) auf `net10.0`.
+  Die Windows-Fassung `Kodimans.App` bleibt **unverändert**. Phase 1 ist lauffähig und belegt:
+  Fenster mit Vega-Diagnose und Fähigkeitsliste, live gegen einen geschlossenen Port und gegen das
+  echte Vega-Gerät geprüft („Der Port antwortet, sendet aber nichts … Auch das ist kein Beweis.“).
+  Bewusste Grenzen: kein macOS-Lauf in dieser Umgebung nachgewiesen, kein `osx-arm64`-Publish (nur
+  RID-loser Build), Netzwerk/Sicherung/ADB in der neuen Fassung noch nicht enthalten. Einzelheiten,
+  Kopplungsmessung und Phasenplan: `docs/meilensteine/M14-macOS-Oberflaeche.md`.
+
+- **Vega OS ist per ADB erreichbar – Aussage „ADB gibt es dort nicht“ berichtigt (10.12.2026):**
+  Ein Abnahmelauf gegen echte Hardware (`AFTCR001`, Fire TV Stick 4K, 3. Generation) zeigt: das
+  Gerät nimmt **kabelloses ADB** an (`adb devices -l` → `device`, `transport_id:5`), `adb shell echo
+  ok` antwortet mit `ok`, aber `getprop`, `pm`, `input`, `am`, `dumpsys` und `logcat` fehlen,
+  `/system/bin` existiert nicht, `echo $PATH` zeigt einen reinen Linux-Pfad und `uname -a` meldet
+  `Linux … 6.1.25-mainline … armv7l`. Vega OS ist damit **kein Android**, hat aber sehr wohl einen
+  ADB-Dienst. Die bis 0.4.1 verbreitete Begründung „ADB gibt es dort nicht“ war **falsch**; die
+  Ablehnung von APK-Installation und Kodi-Steuerung bleibt richtig, weil die Android-Werkzeuge
+  fehlen. Neu: `AdbFailureReason.ShellCommandMissing` erkennt „: command not found“ und
+  „inaccessible or not found“ — bewusst **vor** den „not found“-Markern geprüft, sonst gälte die
+  Antwort als fehlendes Gerät — mit fester Ursache „Die Shell des Geräts läuft, kennt den Befehl
+  aber nicht …“. `AdbPropertiesResult` führt die Ursache als `Failure` bis in die Oberfläche; der
+  Bereich „Geräteeigenschaften lesen“ zeigt jetzt den Sammelsatz **plus** benannte Ursache statt
+  eines nichtssagenden Satzes, und der Vega-Hinweis der Gerätesuche lautet „ADB erreicht das Gerät
+  zwar, die Android-Werkzeuge fehlen dort aber (getprop, APK-Installation)“. **Grenze:** Der
+  Nachweis gilt für ein Gerät; andere Vega-Bauformen sind ungeprüft, und fehlende Android-Werkzeuge
+  sind ein starkes Indiz, kein Beleg für „Vega OS“ (M13-7).
+
 - **Eigenes Anwendungssymbol, aus dem Skript erzeugt (10.12.2026):** Die Anwendung hatte bisher kein
   eigenes Symbol. `scripts/make-icon.ps1` zeichnet es jetzt selbst mit GDI+ (abgerundetes Quadrat,
   blauer Verlauf, weißes Wiedergabe-Dreieck) und schreibt
@@ -18,6 +75,17 @@
   `Icon_ = AppIcon`, `ARPPRODUCTICON = AppIcon`, `wix msi validate` Exit 0 (nur der bekannte Hinweis
   ICE61). **Grenze:** Das Bild ist ein eigener Platzhalter im Projektstil, kein Logo von Kodi oder
   Amazon; die Darstellung nach echter Installation und auf Windows 10/8.1 ist nicht geprüft.
+- **Weitere falsche Aussagen berichtigt (10.12.2026):** Derselbe Befund traf zwei weitere Stellen.
+  „Über das Programm“ behauptete „Nur Fire OS und Android unterstützen ADB … bieten kein ADB“, und
+  die Vega-Diagnose deutete eine ADB-Kennung als Beleg für „Fire OS oder Android“ — bei einem Gerät,
+  das auf ADB antwortet und trotzdem kein Android hat, führt beides in die Irre. Neu: ADB erreicht
+  auch Vega-Geräte, nutzbar ist davon nichts (getprop, pm, input fehlen); eine ADB-Kennung belegt
+  einen ADB-Dienst, **kein** Betriebssystem — welche Seite vorliegt, zeigt erst die Abfrage der
+  Geräteeigenschaften. Die stille Antwort der Vega-Diagnose nennt jetzt die gemachte Beobachtung und
+  ihre Grenze: „so verhielt sich am 10.12.2026 ein Vega-OS-Gerät. Auch das ist kein Beweis.“
+  **Live geprüft** im Debug-Build des Branch (Texte per UI Automation aus dem laufenden Fenster
+  gelesen): Fehlertext „Geräteeigenschaften“ mit Ursache, „Über das Programm“, Vega-Beschreibung und
+  Vega-Diagnoseantwort erscheinen wie beschrieben; der Fehlertext entstand gegen das echte Vega-Gerät.
 - **Testhärtung nach Befund (10.12.2026):** Ein Wiederholungslauf von `scripts/test.ps1` meldete
   „Genau eine Sitzung je Fenster: weiterer Aufbau ist währenddessen gesperrt: Erste Sitzung wurde
   nicht geschlossen.“ Die Ursache lag im **Test**: `NetworkViewModel.RunSessionLoopAsync` setzt

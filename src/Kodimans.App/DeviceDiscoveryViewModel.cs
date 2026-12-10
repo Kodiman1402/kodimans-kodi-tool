@@ -197,9 +197,11 @@ public sealed class DeviceDiscoveryViewModel : INotifyPropertyChanged
         var name = updated.FriendlyName ?? "Name nicht gemeldet";
         var model = updated.ModelName ?? "nicht gemeldet";
         var manufacturer = updated.Manufacturer ?? "nicht gemeldet";
-        // Der Kodi-Hinweis gehört nur zum Vega-Verdacht; bei Fire OS wäre er falsch.
+        // Der Kodi-Hinweis gehört nur zum Vega-Verdacht; bei Fire OS wäre er falsch. Am 10.12.2026
+        // belegt: ein Vega-OS-Gerät (AFTCR001) nimmt ADB über das Netz an, seine Shell kennt aber
+        // kein getprop. Der frühere Satz „ADB gibt es dort nicht“ war damit falsch.
         var hint = updated.Kind == MediaDeviceKind.VegaSuspected
-            ? " Kodi ist auf Vega OS nicht verfügbar; ADB gibt es dort nicht."
+            ? " Kodi ist auf Vega OS nicht verfügbar; ADB erreicht das Gerät zwar, die Android-Werkzeuge fehlen dort aber (getprop, APK-Installation)."
             : "";
         Status = $"{name}: {updated.KindText}. Modell: {model}; Hersteller: {manufacturer}. " +
             "Alle Angaben stammen vom Gerät und sind nicht geprüft." + hint;

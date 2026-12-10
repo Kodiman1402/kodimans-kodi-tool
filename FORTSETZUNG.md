@@ -1,5 +1,185 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (einunddreißigster Teil): Kodi-Sitzung, Ablage-Ansicht und .app-Bündel
+
+- **Ausgangslage:** Phase 4 war belegt, aber die Avalonia-Fassung konnte weder eine Kodi-Verbindung
+  aufbauen noch etwas in der Ablage speichern; ein `.app`-Bündel gab es nicht.
+- **Phase 5 – Kodi-Sitzung und Live-Steuerung:** Neue Seite `src/Kodimans.App.Cross/KodiSessionViewModel.cs`.
+  Die Oberfläche kennt nur `IKodiSessionGateway` (produktiv `KodiSessionGateway`), das unverändert
+  `KodiJsonRpcProbe` für die Verbindung, `KodiPlaybackStatusClient` für den Status und
+  `KodiLiveControlHttpTransport` als Transport nutzt. Ablauf: Adresse prüfen über
+  `KodiHttpEndpoint.TryCreate` (nur http/https, ohne eingebettete Zugangsdaten, Pfadzusatz, Abfrage
+  oder Sprungmarke) → **ein** `JSONRPC.Ping` → Sitzung nur bei `Pong`. Danach gehen alle Aktionen über
+  **eine** `KodiLiveControl`-Instanz mit `isSessionActive: () => IsConnected`; damit greifen die
+  vorhandenen Sperren (eine Aktion zur Zeit, `SessionInactive`, `Busy`, feste Anzeigetexte). Zwölf
+  Knöpfe: acht `Input.*`, `Player.PlayPause`/`Stop`, `Application.SetVolume` als Schritt auf und ab.
+  Der Status wird getrennt und rein lesend gelesen und als **feste Zahlenangabe** angezeigt
+  („1 Player aktiv: Video 42 % 0:01:20/0:45:00") – keine Titel, Pfade oder Servertexte.
+  Adresse und Zugangsdaten stehen nur im Arbeitsspeicher; „Trennen“ verwirft die Sitzung und leert das
+  Passwortfeld. Gespeichert wird nichts.
+- **Phase 4c – Ablage-Ansicht:** Neue Seite `CredentialStoreViewModel` („Ablage auf diesem Rechner“)
+  über `CrossCredentialStoreFactory`. Sie zeigt nur Schlüsselnamen, nie Werte, speichert erst auf Klick,
+  prüft Schlüssel mit `CredentialKey.IsValid`, leert das Eingabefeld nach dem Speichern und erlaubt
+  Löschen genau eines ausgewählten Eintrags. Ohne geschützte Ablage bleibt die Seite **gesperrt** und
+  nennt den Grund; Klartext öffnet sie nur nach ausdrücklicher Checkbox mit sichtbarer Warnung. Auf
+  macOS ist der Schlüsselbund voreingestellt.
+- **Phase 6 – `.app`-Bündel:** `scripts/macos/make-app-bundle.ps1` (PowerShell 7, läuft auch auf macOS)
+  publiziert `Kodimans.App.Cross` und legt `Kodimans Kodi Tool.app` mit `Contents/Info.plist`,
+  `Contents/MacOS/launcher`, `Contents/MacOS/app` und `Contents/Resources` an. `CFBundleExecutable`
+  ist ein Shell-Launcher, der seinen Ort selbst berechnet (Finder startet nicht im Bündelordner) und
+  zuerst ein eigenständiges Programm, sonst `dotnet …/Kodimans.App.Cross.dll` startet; die Datei wird
+  bewusst mit **LF** geschrieben, weil ein Shebang mit CR auf macOS als „bad interpreter“ endet.
+  Optionen: `-Runtime osx-arm64` (self-contained), `-AdHocSign` (`codesign --sign -`), `-SkipPublish`.
+  Das Skript prüft sein Ergebnis selbst (Plist, Launcher, Programmdatei) und bricht sonst ab.
+- **Nachweise:** `Kodimans.Cross.Tests` **20 → 32** Prüfungen (acht für die Sitzung: gesperrte Aktionen
+  ohne Sitzung, ungültige und nicht erreichbare Adresse, Ping setzt die Sitzung und normalisiert die
+  Adresse, genau eine gesendete Aktion samt festem Satz, gegenläufige Volume-Schritte, Status ohne
+  Titel, Trennen sperrt und leert das Passwort; vier für die Ablage: gesperrt ohne geschützte Ablage,
+  Klartext erst nach Erlaubnis samt Datei und ohne Geheimnis im Text, ungültiger Schlüssel ohne Datei,
+  Löschen genau eines Eintrags). `scripts/test.ps1` Exit 0 mit **378 `PASS`/0 `FAIL`/1 `SKIP`**
+  (vorher 366); Release-Build der Lösung **0 Warnungen/0 Fehler**; `dotnet format whitespace
+  --verify-no-changes` Exit 0. Das Bündel-Skript wurde unter Windows vollständig ausgeführt: Bündel
+  angelegt, `Info.plist` mit `launcher` als Programm, Launcher **ohne ein einziges CR**.
+  Rauchprobe der Avalonia-Fassung: Prozess startet, Fenster bleibt über 8 Sekunden offen, keine
+  Fehlerausgabe. Die Windows-Fassung `Kodimans.App` und `Kodimans.Infrastructure` sind unverändert.
+- **Grenzen (nicht behauptet):** Kein Lauf auf einem Mac. Der Schlüsselbund ist weiterhin nur gegen
+  einen Stub belegt, `security` wurde **nie ausgeführt**; die Ablage-Prüfungen liefen gegen die
+  Klartextablage in einem temporären Ordner. Die Kodi-Sitzung wurde **nicht** gegen ein echtes Gerät
+  geprüft – alle Prüfungen nutzen Stubs, es lief kein Kodi-Server in der Nachweisumgebung; die
+  Ping-Sperre des Core (keine Wiederholung, keine Suche) ist damit belegt, die Netzantwort nicht.
+  Das Bündel wurde zweimal gebaut: framework-dependent und eigenständig für `osx-arm64` (224
+  Dateien, apphost mit Mach-O-Kopf `cffaedfe` = ARM64) – **gestartet und signiert wurde keines**.
+  Der framework-dependent Publish unter Windows enthält einen `win-x64`-apphost und ist auf macOS
+  so nicht startfähig; für den Mac gilt die `osx-arm64`-Variante. Ein Skriptfehler wurde dabei
+  behoben: Bei relativem Zielordner entstand ein verschachteltes `app/app`; Pfade werden jetzt absolut
+  gemacht und das Kopierergebnis geprüft.
+- **Nächste Schritte:** (1) Umzug auf das MacBook und dort `dotnet publish` samt Bündel starten;
+  (2) Kodi-Sitzung gegen ein echtes Kodi (Ping, Status, eine Aktion) belegen; (3) Sicherung mit
+  macOS-Pfaden; (4) Entscheidung WPF → Avalonia (offen).
+
+## Stand 10.12.2026 (dreißigster Teil): Ablageorte je System und Schlüsselbund statt DPAPI
+
+- **Ausgangslage:** Phase 3 war belegt, aber zwei Windows-Annahmen standen der macOS-Fassung im Weg:
+  `KodiHostPaths`/`KodiInstallationDetector` suchten fest `kodi.exe` unter `%APPDATA%`, und
+  Geheimnisse gab es nur über `DpapiCredentialStore` aus `Kodimans.Infrastructure` (`net10.0-windows`).
+- **Phase 4a – Pfade:** `KodiInstallationDetector` bekommt `KodiHostPaths` injiziert (Vorgabe
+  `KodiHostPaths.Current`) und ersetzt jedes `kodi.exe`-Literal durch `hostPaths.ExecutableName`
+  (Windows `kodi.exe`, macOS `Kodi.app/Contents/MacOS/Kodi`, Linux `kodi`). Der ungenutzte
+  `AddPath`-Helfer ist entfernt. **Windows bleibt zeichengleich** – gleiche Ordnerreihenfolge, gleiche
+  Fehlertexte minus Plattformname.
+- **Phase 4b – neue Bibliothek:** `src/Kodimans.Infrastructure.Cross` (`net10.0`, ohne `-windows`,
+  ohne Paketabhängigkeit) mit `CrossAppPaths`, `IProcessRunner`/`SystemProcessRunner`,
+  `SecureFileSystem`, `PlainFileCredentialStore`, `MacOsKeychainCredentialStore` und
+  `CrossCredentialStoreFactory`. Unix-Pfade werden mit `/` gebaut statt über `Path.Combine`, damit
+  ein auf Windows berechneter macOS-Pfad keinen Backslash bekommt.
+- **Schlüsselbund:** `security add-generic-password`/`find-generic-password`/`delete-generic-password`
+  mit Dienstname `Kodimans Kodi Tool/<Schlüssel>`. **Das Geheimnis geht über die Standardeingabe,
+  nie über die Argumentliste** (`ps` zeigt Argumente). Rückgabewert 44 gilt als „nicht vorhanden" –
+  weder Fehler noch Löschbestätigung. Da der Schlüsselbund nicht nach Dienst filtern kann, führt ein
+  `.key`-Marker je Eintrag den Index; ein abgelehnter Eintrag schreibt keinen Marker.
+- **Klartextablage nur auf Erlaubnis:** `CrossCredentialStoreFactory.Create` wirft für Windows und
+  Linux `NotSupportedException`, solange nicht ausdrücklich `allowPlaintext: true` gesetzt ist;
+  macOS nimmt den Schlüsselbund. `PlainFileCredentialStore` schreibt 0700/0600 auf Unix, über
+  temporäre Datei plus `File.Move(overwrite)` und mit Größengrenzen (4096 Zeichen, 16 KiB); leere
+  oder zu große Dateien gelten als beschädigt (`InvalidDataException`), fremde Dateiendungen werden
+  nicht gelistet.
+- **Nachweise:** `Kodimans.Cross.Tests` **14 → 20** Prüfungen (sechs neue: Standardeingabe statt
+  Argument, fehlender Eintrag ohne Fehler, abgelehnter/unlesbarer/leerer Eintrag, Klartext-Rundlauf
+  samt Index und Wiederanlage, Fabrik ohne und mit Erlaubnis), `Kodimans.LocalAccess.Tests` +4
+  (Pfadstil je System, `.app`-Erkennung, abweichende Namen). `scripts/test.ps1` Exit 0 mit
+  **366 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 356); Release-Build der Lösung **0 Warnungen/0 Fehler**;
+  `dotnet format whitespace --verify-no-changes` Exit 0. Beide neuen Projekte stehen in `.sln` und
+  `.slnx`.
+- **Grenzen (nicht behauptet):** Kein macOS-Lauf; der Schlüsselbund ist ausschließlich gegen einen
+  Stub belegt (`security` wurde nie ausgeführt), Pfad- und Attributprüfungen auf Unix sind auf
+  Windows nicht durchführbar. Die Geräteablage ist noch nicht an eine Oberfläche angeschlossen –
+  gespeichert wird in dieser Version weiterhin nichts. Windows nutzt unverändert DPAPI.
+- **Nächste Schritte:** (1) Kodi-Sitzung und Live-Steuerung; (2) `.app`-Bundle; (3) Lauf auf dem
+  MacBook; (4) Entscheidung WPF → Avalonia (offen).
+
+
+- **Ausgangslage:** Phase 1 der Avalonia-Fassung (`src/Kodimans.App.Cross`) konnte nur die
+  Vega-Diagnose und die Fähigkeitsliste. `AdbToolLocator` war Windows-only (`adb.exe`, `Program
+  Files`, `LocalApplicationData`) und damit auf macOS unbrauchbar.
+- **Phase 2 – Werkzeugsuche:** Neues `AdbHostPlatform` (`Windows`, `MacOs`, `Linux`) mit
+  `AdbToolLocator.DetectPlatform()` und `ExecutableNameFor(...)`; `ExecutableName` ist jetzt eine
+  Eigenschaft des laufenden Systems (`adb.exe` beziehungsweise `adb`). Suchorte je System: macOS
+  zusätzlich `~/Library/Android/sdk/platform-tools`, `~/Android/Sdk/platform-tools`,
+  `/opt/homebrew/bin`, `/usr/local/bin` und die beiden `android-commandlinetools`-Ordner; Linux
+  zusätzlich `~/Android/Sdk/platform-tools`, `/usr/lib/android-sdk/platform-tools`,
+  `/opt/android-sdk/platform-tools`. Unix-Pfade werden mit `/` gebaut, nur absolut und nur mit
+  exaktem Dateinamen angenommen, der PATH-Trenner ist je System `;` oder `:`. **Windows bleibt
+  zeichengleich:** gleiche Reihenfolge (mitgelieferte `platform-tools` zuerst, dann
+  `LocalApplicationData`, `Program Files`, `Program Files (x86)`), gleicher Name, gleiche
+  Normalisierung; der bestehende Fire-TV-Test läuft unverändert grün.
+- **Prüfbarkeit ohne Systemwechsel:** `Locate(...)` und `CandidateDirectories(...)` nehmen
+  `platform` und `homeDirectory` optional an. Damit prüfen die Tests den macOS- und den
+  Linux-Zweig auf Windows: gefunden wird `/opt/homebrew/bin/adb` beziehungsweise `/usr/bin/adb`, und
+  `adb.exe` wird auf macOS abgelehnt. Ein nachgebildetes System normalisiert den Pfad nicht.
+- **Phase 3 – ADB-Ansicht:** Neues `AdbViewModel` (nur `Kodimans.Core`): Werkzeugsuche mit optionalem
+  Pfad, Versionsprüfung (`AdbVersionParser.MinimumVersion`), Geräteliste, Geräteeigenschaften. Die
+  Ursache kommt aus `AdbFailureClassifier.DescribeWithFallback`, also auch
+  `ShellCommandMissing` („Die Shell des Geräts läuft, kennt den Befehl aber nicht …"). Seriennummern
+  erscheinen gekürzt (`ABC1…`), es gibt keinen Befehl ohne Klick, keinen Download, keine
+  Wiederholung; ohne nutzbares Gerät bleibt das Eigenschaften-Lesen gesperrt. Das Fenster hängt jetzt
+  an `MainViewModel` (Vega + ADB), `App` setzt es einmal.
+- **Nachweise:** `Kodimans.FireTv.Tests` +1 Test (beide Zweige), `Kodimans.Cross.Tests` **7 → 14**
+  Prüfungen; `scripts/test.ps1` Exit 0 mit **356 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 348); Release-Build
+  der Lösung **0 Warnungen/0 Fehler**; `dotnet format whitespace --verify-no-changes` Exit 0. **Live
+  unter Windows über UI Automation:** 27 Textknoten, „Werkzeug suchen" → „Werkzeug gefunden und
+  verwendbar (Version 1.0.41)", „Geräteliste lesen" → „Kein Gerät gemeldet …", „Geräteeigenschaften
+  lesen" korrekt gesperrt.
+- **Grenzen (nicht behauptet):** Kein macOS-Lauf in dieser Umgebung; kein Gerät angeschlossen, also
+  Eigenschaften und `ShellCommandMissing` nur gegen den Stub belegt; Sicherung, Installation,
+  Kodi-Steuerung und `.app`-Bundle fehlen weiterhin.
+- **Nächste Schritte:** (1) Geräteablage und Sicherung mit macOS-Pfaden und Keychain statt DPAPI;
+  (2) Kodi-Sitzung und Live-Steuerung; (3) `.app`-Bundle; (4) Lauf auf dem MacBook; (5) Entscheidung
+  WPF → Avalonia (offen).
+- **Offene Entscheidung unverändert:** Soll die Windows-Fassung dauerhaft WPF bleiben oder später
+  ebenfalls auf Avalonia wechseln? Nicht vorweggenommen.
+
+## Stand 10.12.2026 (achtundzwanzigster Teil): Vega OS ist per ADB erreichbar – Aussage berichtigt
+
+- **Auslöser:** `Kodiman_Himself` zeigte im laufenden Programm (0.4.1) einen Abnahmelauf. Ein Gerät
+  stand als „Modell unbekannt · autorisiert · 192…“ in der ADB-Liste, die Geräteeigenschaften ließen
+  sich aber nicht lesen, und die Gerätesuche hatte im selben Adressbereich `AFTCR001` („Vega OS
+  vermutet“) gemeldet. Der Zustand war eine Sackgasse: „Die Geräteeigenschaften konnten nicht gelesen
+  werden. Ohne sie wird nichts installiert oder übertragen.“ – ohne jeden Grund.
+- **Live gemessen (nur lesend, Gerät `192.168.178.124`):** `adb devices -l` → `device`
+  (`transport_id:5`); `adb shell echo ok` → `ok`; `adb shell getprop` → `/bin/sh: getprop: command
+  not found`; `command -v getprop|pm|input|am|dumpsys|logcat` → nichts davon vorhanden;
+  `ls /system/bin` → `No such file or directory`; `echo $PATH` → reiner Linux-Pfad; `uname -a` →
+  `Linux … 6.1.25-mainline … armv7l`. **Ergebnis: Vega OS hat einen ADB-Dienst, aber kein Android.**
+- **Berichtigt:** Der Satz „ADB gibt es dort nicht“ stand bis 0.4.1 in der Gerätesuche sowie in `M9`,
+  `M10` und `M11`. Er ist falsch und in Quelltext und Meilenstein-Dokumenten ersetzt;
+  `docs/releases/0.4.1.md` bleibt als historischer Auslieferungsstand unverändert. Die **Ablehnung**
+  von APK-Installation, Fernbedienung und Kodi-Steuerung bleibt – aber mit richtigem Grund: `pm`,
+  `input` und `am` fehlen. Zwei weitere Stellen standen falsch und sind berichtigt: die
+  „Über das Programm“-Beschreibung („Nur Fire OS und Android unterstützen ADB“) und die Vega-Diagnose,
+  die eine ADB-Kennung als Beleg für „Fire OS oder Android“ deutete. Neu gilt überall: eine
+  ADB-Kennung belegt einen ADB-Dienst, **kein** Betriebssystem; M12 ist entsprechend korrigiert.
+- **Ursache wird jetzt benannt:** neue `AdbFailureReason.ShellCommandMissing` (Marker `: command not
+  found`, `inaccessible or not found`, geprüft **vor** den „not found“-Markern, sonst gälte die
+  Antwort als fehlendes Gerät) mit festem Ursachentext; `AdbPropertiesResult` trägt sie als
+  `Failure`; `FireTvViewModel` hängt sie per `DescribeWithFallback` an den Sammelsatz. Unbekannte
+  Ursachen bleiben beim alten Satz – keine erfundene Diagnose.
+- **Tests:** sechs zusätzliche Prüfungen im FireTv-Harness (zwei Klassifizierungsfälle, Textprüfung
+  „Vega OS“/„getprop“, Erhalt der Ursache, `Kind` bleibt `Unknown`, Ursache erreicht die
+  Oberfläche) und drei im Vega-Harness (ADB-Kennung belegt kein Betriebssystem, Grenze wird genannt,
+  stille Antwort nennt Vega-Beobachtung). `scripts/test.ps1` Exit 0, **341 PASS / 0 FAIL / 1 SKIP**
+  (Testzahl unverändert, die Prüfungen liegen in bestehenden Blöcken).
+- **Live geprüft (Debug-Build, Fenstertext per UI Automation gelesen):** „adb.exe suchen“ →
+  „Geräteliste lesen“ → „Geräteeigenschaften lesen“ zeigt am echten Vega-Gerät „… Ursache: Die Shell
+  des Geräts läuft, kennt den Befehl aber nicht …“; die Vega-Diagnose gegen `192.168.178.124:5555`
+  meldet „Der Port antwortet, sendet aber nichts … so verhielt sich am 10.12.2026 ein Vega-OS-Gerät.
+  Auch das ist kein Beweis.“; „Über das Programm“ und die Vega-Beschreibung tragen die neuen Texte.
+- **Grenze:** Der Befund gilt für **ein** Gerät. Ob Vega ADB ab Werk anbietet oder Developer-Optionen
+  nötig waren, ist **nicht** geprüft (die Verbindung war bereits autorisiert). Fehlende
+  Android-Werkzeuge belegen „kein Android“, nicht „Vega OS“ (M13-7).
+- **Nächster Schritt:** M13-Nachtrag als Grundlage für die Vega-Diagnose nutzen — dort ist die
+  Ursache jetzt sichtbar; offen bleiben die Fragen oben (ADB-Aktivierung, weitere Bauformen,
+  Pairing-Weg).
+
 ## Stand 10.12.2026 (siebenundzwanzigster Teil): Eigenes Anwendungssymbol – 0.4.1 paketiert
 
 - **Wunsch von `Kodiman_Himself`:** Die Anwendung soll ein eigenes Symbol bekommen, **per Skript
@@ -1580,4 +1760,16 @@ Damit ist die letzte offene Nachweislücke aus M7-8 geschlossen: Die dreizehn St
 
 - **Grenzen:** Das Release ist **unsigniert** (unverändert seit 0.1.0) — SmartScreen warnt, die Prüfsummen helfen nur gegen Übertragungsfehler, nicht gegen Manipulation. Ein automatisches Update gibt es weiterhin nicht. Die MSI ist **nicht installiert** worden; die Abnahme am installierten Paket (Vega-Seite, Live-Region-Feld) steht aus. Der Workflow ist noch nicht gelaufen (er wird erst beim nächsten Tag aktiv).
 - **Lehre:** „Self-contained“ ist eine Behauptung, bis ein Test sie prüft. Drei Zeilen Prüfung im Build verhindern, dass eine MSI entsteht, die eine separate .NET-Installation verlangt.
+
+
+## Stand 10.12.2026 (zweiundzwanzigster Teil): macOS-Fassung begonnen (Avalonia), Windows bleibt WPF
+
+- **Auftrag:** Der Vega-Entwicklermodus läuft nur über das Vega SDK, das Amazon für **macOS 10.15+ und Ubuntu 20.4+** anbietet (`M12`); der Nutzer hat das auf seinem MacBook gefunden. Auftrag: Werkzeug zusätzlich für macOS, **Windows-Fassung bleibt**.
+- **Entscheidung:** Weg 2 aus der Vorlage — **Vollportierung der Oberfläche** mit **Avalonia 12.2.1** (MIT). WPF läuft nur unter Windows; ein „Port" der XAML-Dateien ist unmöglich, deshalb zweite Oberfläche statt Umbau der Windows-Fassung.
+- **Gemessene Kopplung:** `Kodimans.Core` 7 801 Zeilen `net10.0` (wiederverwendbar), `LocalAccess` 1 045 Zeilen `net10.0`, `App` 4 850 Zeilen `net10.0-windows` (nicht portierbar), `Infrastructure` 365 Zeilen DPAPI, 22 von 27 Testprojekten `net10.0`. ADB ist fast portabel: `AdbProcessRunner` startet mit Argumentliste ohne Shell; `AdbToolLocator` ist hart auf `adb.exe`/`Program Files`/`LocalApplicationData`.
+- **Phase 1 umgesetzt:** `src/Kodimans.App.Cross` (`net10.0`, Avalonia 12.2.1, eigenes `RelayCommand` ohne `CommandManager`) mit Vega-Diagnose, Fähigkeitsliste, Plattformanzeige und Abgrenzungstext; `App.axaml`, `MainWindow.axaml`, `VegaPreviewViewModel`.
+- **Nachweise:** Release-Build 0 Warnungen/0 Fehler (`Watermark` → `PlaceholderText` war die einzige Warnung); Start unter Windows, 22 Textknoten über UI Automation lesbar; Diagnose gegen `127.0.0.1:9` → „Verbindung abgelehnt …"; Diagnose gegen das echte Vega-Gerät `192.168.178.124:5555` → „Der Port antwortet, sendet aber nichts … Auch das ist kein Beweis."; neuer Harness `tests/Kodimans.Cross.Tests` 7 `PASS`; `scripts/test.ps1` Exit 0 mit **348 `PASS`/0 `FAIL`/1 `SKIP`**; `dotnet format whitespace --verify-no-changes` Exit 0.
+- **Grenzen (nicht behauptet):** kein macOS-Lauf in dieser Umgebung, kein `osx-arm64`-Publish (Cache hat nur `win-x64`; die RID-lose Ausgabe enthält aber `runtimes/osx/native` mit `libAvaloniaNative`/`libSkiaSharp`/`libHarfBuzzSharp` als Universal-Binaries — Mach-O-Kopf `CAFEBABE`, also x64 **und** arm64; auf dem Mac genügt eine .NET-10-Runtime, Aufruf `dotnet Kodimans.App.Cross.dll`), kein `.app`-Bundle, keine Signatur/Notarisierung, Barrierefreiheit nach macOS-Regeln ungeprüft. Phase 1 enthält Netzwerk, Sicherung, Add-ons, Diagnose und Fire-TV-ADB **nicht**.
+- **Nächste Schritte:** (1) `AdbToolLocator` plattformfähig machen (macOS: `/opt/homebrew/bin`, `/usr/local/bin`, `~/Library/Android/sdk/platform-tools`, Name `adb`) mit Tests für beide Zweige; (2) ADB-Ansicht samt `ShellCommandMissing`-Ursache; (3) Geräteablage/Sicherung mit macOS-Pfaden; (4) Kodi-Sitzung; (5) `.app`-Bundle; (6) Lauf auf dem MacBook — dort `dotnet build src\Kodimans.App.Cross -c Release` nicht nötig, es genügt der vorhandene RID-lose Build.
+- **Offene Entscheidung:** Soll die Windows-Fassung mittelfristig ebenfalls auf Avalonia (eine Oberfläche, ein Testpfad) oder dauerhaft WPF bleiben? Nicht vorweggenommen.
 

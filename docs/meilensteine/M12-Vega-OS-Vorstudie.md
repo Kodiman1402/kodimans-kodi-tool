@@ -78,6 +78,10 @@ denselben drei Schichten wie M9 – Befehlsbau, Ausführung, Auswertung:
     Zeitlimits, Ausgabegrenze, `Kill(entireProcessTree: true)`.
   - `VegaDeviceKind` – **drei** Werte: `FireOs` (nur mit ADB-Beleg), `VegaOsVermutet` (Port antwortet,
     kein ADB-Handshake), `Unbekannt`. Kein Wert „Vega OS bestätigt“ ohne SDK-Beleg.
+    **Korrektur 10.12.2026:** Ein ADB-Handshake **schließt Vega OS nicht aus** — ein Vega-OS-Gerät
+    (`AFTCR001`) antwortet auf ADB und führt eine Linux-Shell, kennt aber `getprop`, `pm` und `input`
+    nicht (Nachtrag in `M13-Netz-Erkundung.md`). `FireOs` darf deshalb nicht aus dem Handshake allein
+    folgen, sondern erst aus erfolgreich gelesenen Android-Eigenschaften.
   - `VegaFailureClassifier` – feste Ursachen mit je genau einem deutschen Text (kein Werkzeug,
     Zeitlimit, Verbindung verweigert, Gerät im USB-Modus, falscher Port, Kontoanmeldung fehlt,
     Paket abgelehnt, unbekannt).

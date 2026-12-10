@@ -105,6 +105,62 @@ await Test("Werkzeugsuche akzeptiert nur vollständige adb.exe-Pfade und nutzt f
     return Task.CompletedTask;
 });
 
+await Test("Werkzeugsuche kennt macOS und Linux, ohne den Windows-Zweig zu verändern", () =>
+{
+    Check(AdbToolLocator.ExecutableNameFor(AdbHostPlatform.Windows) == "adb.exe", "Windows-Dateiname falsch.");
+    Check(AdbToolLocator.ExecutableNameFor(AdbHostPlatform.MacOs) == "adb", "macOS-Dateiname falsch.");
+    Check(AdbToolLocator.ExecutableNameFor(AdbHostPlatform.Linux) == "adb", "Linux-Dateiname falsch.");
+    Check(AdbToolLocator.ExecutableName == AdbToolLocator.ExecutableNameFor(AdbToolLocator.DetectPlatform()),
+        "Dateiname des laufenden Systems weicht ab.");
+
+    // macOS: Homebrew, Android Studio und die festen Systemorte; keine Windows- oder Linux-Orte.
+    var mac = AdbToolLocator.CandidateDirectories(null, null, AdbHostPlatform.MacOs, "/Users/beispiel");
+    Check(mac.Contains("/opt/homebrew/bin") && mac.Contains("/usr/local/bin"), "Homebrew-Orte fehlen auf macOS.");
+    Check(mac.Contains(Path.Combine("/Users/beispiel", "Library", "Android", "sdk", "platform-tools")),
+        "Android-Studio-Ort fehlt auf macOS.");
+    Check(!mac.Contains("/usr/lib/android-sdk/platform-tools"), "macOS durchsucht Linux-Orte.");
+    var linux = AdbToolLocator.CandidateDirectories(null, null, AdbHostPlatform.Linux, "/home/beispiel");
+    Check(linux.Contains("/usr/lib/android-sdk/platform-tools") && linux.Contains("/opt/android-sdk/platform-tools"),
+        "Linux-Orte fehlen.");
+    Check(!linux.Contains("/opt/homebrew/bin") && !linux.Contains("/usr/local/bin"), "Linux durchsucht Homebrew-Orte.");
+
+    // Windows: Reihenfolge und Inhalt wie bisher, weiterhin ohne Unix-Orte.
+    var windows = AdbToolLocator.CandidateDirectories(@"C:\Daten", @"C:\Programm", AdbHostPlatform.Windows, @"C:\Benutzer");
+    Check(windows[0] == Path.Combine(@"C:\Programm", AdbToolLocator.BundledDirectoryName),
+        "Mitgelieferte Platform-Tools stehen nicht an erster Stelle.");
+    Check(windows[1] == Path.Combine(@"C:\Daten", "Android", "Sdk", "platform-tools"),
+        "SDK im Anwendungsdatenverzeichnis fehlt.");
+    Check(windows.All(directory => !directory.StartsWith('/')), "Windows durchsucht Unix-Orte.");
+    var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    if (!string.IsNullOrWhiteSpace(programFiles))
+        Check(windows.Contains(Path.Combine(programFiles, "Android", "platform-tools")),
+            "Program-Files-Ort fehlt auf Windows.");
+
+    // Der macOS- und der Linux-Zweig werden nachgebildet: gesucht wird das Werkzeug ohne Endung,
+    // der gefundene Pfad bleibt in Unix-Schreibweise.
+    var homebrew = AdbToolLocator.Locate(null, null, string.Empty, path => path == "/opt/homebrew/bin/adb",
+        platform: AdbHostPlatform.MacOs, homeDirectory: "/Users/beispiel");
+    Check(homebrew.State == AdbToolState.Found && homebrew.ExecutablePath == "/opt/homebrew/bin/adb",
+        "Homebrew-adb wurde auf macOS nicht gefunden.");
+    var linuxPath = AdbToolLocator.Locate(null, null, "/usr/bin:/bin", path => path == "/usr/bin/adb",
+        platform: AdbHostPlatform.Linux, homeDirectory: "/home/beispiel");
+    Check(linuxPath.State == AdbToolState.Found && linuxPath.ExecutablePath == "/usr/bin/adb",
+        "PATH-Eintrag wurde auf Linux nicht genutzt.");
+    Check(AdbToolLocator.Locate(null, null, string.Empty, _ => false, platform: AdbHostPlatform.MacOs,
+        homeDirectory: "/Users/beispiel").State == AdbToolState.NotFound, "Nicht gefunden nicht gemeldet (macOS).");
+
+    // Windows-Endung und relative Pfade bleiben abgelehnt, Unix-Dateiname auch auf Windows-Regeln.
+    Check(AdbToolLocator.Locate(Path.Combine("/opt/homebrew/bin", "adb.exe"), null, string.Empty, _ => true,
+        platform: AdbHostPlatform.MacOs).State == AdbToolState.InvalidPath, "adb.exe wurde auf macOS akzeptiert.");
+    Check(AdbToolLocator.Locate("opt/homebrew/bin/adb", null, string.Empty, _ => true,
+        platform: AdbHostPlatform.MacOs).State == AdbToolState.InvalidPath, "Relativer Unix-Pfad wurde akzeptiert.");
+    Check(AdbToolLocator.Locate("/usr/bin/adb", null, string.Empty, path => path == "/usr/bin/adb",
+        platform: AdbHostPlatform.Windows).State == AdbToolState.InvalidPath, "Unix-Pfad wurde auf Windows akzeptiert.");
+    Check(!AdbToolLocator.IsAcceptableExecutable("/usr/bin/ADB", AdbHostPlatform.Linux),
+        "Großschreibung wurde auf Linux akzeptiert.");
+    return Task.CompletedTask;
+});
+
 await Test("Versionsausgabe wird streng gelesen und auf Mindestversion geprüft", () =>
 {
     var valid = AdbVersionParser.Parse("Android Debug Bridge version 1.0.41\nVersion 37.0.0-14910828");
@@ -201,6 +257,8 @@ await Test("Fehlerursachen werden aus der adb-Antwort fest zugeordnet", () =>
         ("adb server version (41) doesn't match this client (39); killing...", AdbFailureReason.ServerProblem),
         ("failed to connect to '192.0.2.7:5555': Connection refused", AdbFailureReason.ConnectionFailed),
         ("error: no devices/emulators found", AdbFailureReason.DeviceNotFound),
+        ("/bin/sh: getprop: command not found", AdbFailureReason.ShellCommandMissing),
+        ("/system/bin/sh: pm: inaccessible or not found", AdbFailureReason.ShellCommandMissing),
         ("irgendetwas anderes", AdbFailureReason.Unknown)
     };
     foreach (var (text, expected) in cases)
@@ -208,6 +266,10 @@ await Test("Fehlerursachen werden aus der adb-Antwort fest zugeordnet", () =>
 
     foreach (var reason in Enum.GetValues<AdbFailureReason>())
         Check(AdbFailureClassifier.Describe(reason).Length > 4, $"Keine Beschreibung für {reason}.");
+
+    var shellMissing = AdbFailureClassifier.Describe(AdbFailureReason.ShellCommandMissing);
+    Check(shellMissing.Contains("Vega", StringComparison.Ordinal) && shellMissing.Contains("getprop", StringComparison.Ordinal),
+        "Ursache „Befehl fehlt“ nennt weder Vega OS noch getprop.");
 
     var described = AdbFailureClassifier.DescribeWithFallback(AdbFailureReason.PermissionDenied, "Der Transfer ist fehlgeschlagen.");
     Check(described.StartsWith("Der Transfer ist fehlgeschlagen.", StringComparison.Ordinal) &&
@@ -319,6 +381,19 @@ await Test("Sitzung liest Version, Geräte, Eigenschaften und Benutzerdaten", as
     Check(devices.Succeeded && devices.Devices.Count == 1 && devices.Devices[0].Serial == Serial, "Gerät nicht gelesen.");
     var properties = await live.ReadPropertiesAsync(Serial);
     Check(properties.Succeeded && properties.Kind == FireTvDeviceKind.FireOs, "Eigenschaften nicht gelesen.");
+    // Vega OS am 10.12.2026 belegt: adb erreicht das Gerät, die Shell kennt aber kein getprop.
+    // Die Ursache muss bis zur Oberfläche erhalten bleiben statt in einem Sammelsatz zu enden.
+    var withoutAndroid = await new AdbSession(adb, new FakeRunner
+    {
+        Responder = _ => Fail("/bin/sh: getprop: command not found")
+    }).ReadPropertiesAsync(Serial);
+    Check(!withoutAndroid.Succeeded && withoutAndroid.Kind == FireTvDeviceKind.Unknown,
+        "Gerät ohne getprop fälschlich als Android eingeordnet.");
+    Check(withoutAndroid.Failure == AdbFailureReason.ShellCommandMissing,
+        "Ursache der fehlgeschlagenen Eigenschaften-Abfrage geht verloren.");
+    Check(AdbFailureClassifier.DescribeWithFallback(withoutAndroid.Failure, "allgemein")
+            .Contains("getprop", StringComparison.Ordinal),
+        "Ursache wird für die Oberfläche nicht benannt.");
     var userData = await live.FindKodiUserDataAsync(Serial);
     Check(userData.Found && userData.RemotePath == AdbKodiDataPaths.PrimaryUserData && userData.PackageInstalled,
         "Benutzerdaten nicht gefunden.");

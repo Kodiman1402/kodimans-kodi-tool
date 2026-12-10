@@ -21,9 +21,15 @@ public sealed record AdbDeviceListResult(bool Succeeded, IReadOnlyList<AdbDevice
     public static AdbDeviceListResult Failed() => new(false, Array.Empty<AdbDevice>());
 }
 
-public sealed record AdbPropertiesResult(bool Succeeded, AdbDeviceProperties Properties, FireTvDeviceKind Kind)
+public sealed record AdbPropertiesResult(bool Succeeded, AdbDeviceProperties Properties, FireTvDeviceKind Kind,
+    AdbFailureReason Failure = AdbFailureReason.None)
 {
-    public static AdbPropertiesResult Failed() => new(false, AdbDeviceProperties.Empty, FireTvDeviceKind.Unknown);
+    /// <summary>
+    /// A failed read keeps its classified cause, so the interface can name the reason instead of a
+    /// blanket sentence. The cause is a fixed value; no device answer is carried over.
+    /// </summary>
+    public static AdbPropertiesResult Failed(AdbFailureReason failure = AdbFailureReason.None) =>
+        new(false, AdbDeviceProperties.Empty, FireTvDeviceKind.Unknown, failure);
 }
 
 public sealed record AdbUserDataResult(bool Found, string? RemotePath, bool PackageInstalled,
@@ -73,7 +79,7 @@ public sealed partial class AdbSession
     public async Task<AdbPropertiesResult> ReadPropertiesAsync(string serial, CancellationToken cancellationToken = default)
     {
         var result = await _runner.RunAsync(ExecutablePath, AdbCommands.GetProperties(serial), _timeouts.Command, cancellationToken).ConfigureAwait(false);
-        if (!result.Succeeded) return AdbPropertiesResult.Failed();
+        if (!result.Succeeded) return AdbPropertiesResult.Failed(AdbFailureClassifier.Classify(result));
         var properties = AdbDeviceClassifier.ParseProperties(result.StandardOutput);
         return new(true, properties, AdbDeviceClassifier.Classify(properties));
     }

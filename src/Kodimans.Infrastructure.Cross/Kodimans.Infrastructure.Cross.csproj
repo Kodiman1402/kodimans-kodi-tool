@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Bewusst net10.0 ohne "-windows": Diese Ablage muss auf macOS und Linux laufen.
+         Die Windows-Ablage (DPAPI) bleibt in Kodimans.Infrastructure und ist dort
+         weiterhin das einzige Projekt mit Windows-Bindung. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Kodimans.Core\Kodimans.Core.csproj" />
+  </ItemGroup>
+
+</Project>

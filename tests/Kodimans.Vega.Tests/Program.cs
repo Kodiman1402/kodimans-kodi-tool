@@ -91,7 +91,7 @@ await Test("Ungültige Adresse löst keinen Verbindungsversuch aus", async () =>
     Check(report.Text == VegaDiagnosisText.Describe(VegaTargetError.InvalidHost), "Meldung weicht vom festen Text ab.");
 });
 
-await Test("ADB-Kennung gilt als ADB-Beleg", async () =>
+await Test("ADB-Kennung belegt nur einen ADB-Dienst", async () =>
 {
     using var endpoint = new LoopbackVegaEndpoint(AdbGreeting());
     var probe = new TcpVegaProbe(readTimeout: TimeSpan.FromSeconds(2));
@@ -99,6 +99,12 @@ await Test("ADB-Kennung gilt als ADB-Beleg", async () =>
     Check(report.Probe?.State == VegaProbeState.Answered, "Antwort nicht als Antwort gemeldet.");
     Check(report.Probe?.Evidence == VegaEvidence.AdbGreeting, "ADB-Kennung nicht erkannt.");
     Check(report.Text.Contains("ADB-Kennung", StringComparison.Ordinal), "Meldung nennt die ADB-Kennung nicht.");
+    // Am 10.12.2026 belegt: ein Vega-OS-Gerät antwortet auf ADB, hat aber kein Android.
+    Check(!report.Text.Contains("Fire OS oder Android", StringComparison.Ordinal),
+        "Meldung leitet aus der ADB-Kennung ein Betriebssystem ab.");
+    Check(report.Text.Contains("kein Betriebssystem", StringComparison.Ordinal) &&
+          report.Text.Contains("getprop", StringComparison.Ordinal),
+        "Grenze der ADB-Kennung wird nicht genannt.");
     Check(!report.Text.Contains("127.0.0.1", StringComparison.Ordinal), "Meldung enthält die Adresse.");
     Check(!report.Text.Contains(Port(endpoint.Port), StringComparison.Ordinal), "Meldung enthält den Port.");
 });
@@ -122,6 +128,10 @@ await Test("Stiller Port ergibt keine Aussage", async () =>
     Check(report.Probe?.State == VegaProbeState.Answered, "Stiller Port nicht als Antwort gemeldet.");
     Check(report.Probe?.Evidence == VegaEvidence.NoGreeting, "Stille nicht als Stille erkannt.");
     Check(report.Text.Contains("keine Aussage", StringComparison.Ordinal), "Fehlende Aussage nicht benannt.");
+    // Beobachtet am 10.12.2026 an einem Vega-OS-Gerät: auch Stille ist kein Beweis.
+    Check(report.Text.Contains("kein Beweis", StringComparison.Ordinal) &&
+          report.Text.Contains("Vega-OS-Gerät", StringComparison.Ordinal),
+        "Grenze der stillen Antwort wird nicht benannt.");
 });
 
 await Test("Abgelehnter Port wird benannt", async () =>

@@ -1,11 +1,11 @@
 # Testbericht – Entwicklungsstand
 
-> **Standhinweis (09.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 09.12.2026 (siebzehnter Teil) – Version 0.3.8“. Die Zeilen
+> **Standhinweis (10.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
+> Ergänzung ist „Messstand 10.12.2026 (einundzwanzigster Teil) – Version 0.4.1“. Die Zeilen
 > direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
-> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.3.8**
-> (`README.md`, `CHANGELOG.md`, `docs/releases/0.3.8.md`).
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.1**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.1.md`).
 
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
@@ -667,4 +667,109 @@ Schließen (5-Sekunden-Grenze). Drei zusätzliche App-Harness-Läufe und der Ges
 **Nicht geprüft.** Darstellung des Symbols nach echter Installation (Paket für dieses Release nicht
 erneut installiert), Symbol auf Windows 10/8.1, Codesignatur. Unverändert offen: Fire-TV- und
 Vega-Hardware, M12-8, E3 (Kodi-VPKG).
+
+---
+
+## Messstand 10.12.2026 (einundzwanzigster Teil) – Version 0.4.1, Vega-Befund
+
+**Anlass.** `Kodiman_Himself` führte die ausgelieferte 0.4.1 gegen sein Netz aus: Im Bereich „Fire TV
+(ADB)“ stand ein autorisiertes Gerät ohne Modell, danach nur „Die Geräteeigenschaften konnten nicht
+gelesen werden. Ohne sie wird nichts installiert oder übertragen.“ – ohne Grund.
+
+**Live-Messung (nur lesende Befehle, Gerät `192.168.178.124`, SSDP-Kandidat `AFTCR001`):**
+
+| Prüfung | Ergebnis |
+|---|---|
+| `adb devices -l` | `192.168.178.124:5555   device   transport_id:5` |
+| `adb shell echo ok` | `ok` |
+| `adb shell getprop` | `/bin/sh: getprop: command not found` |
+| `command -v getprop / pm / input / am / dumpsys / logcat` | jeweils nicht vorhanden |
+| `ls /system/bin` | `No such file or directory` |
+| `uname -a` | `Linux firestick-… 6.1.25-mainline+ … armv7l GNU/Linux` |
+
+**Befund.** Vega OS hat einen ADB-Dienst (`device`, Shell antwortet), aber kein Android. Die Sätze
+„ADB gibt es dort nicht“ (Gerätesuche, M9–M11, „Über das Programm“) und „eine ADB-Kennung belegt
+Fire OS oder Android“ (Vega-Diagnose) waren damit falsch; die Ablehnung von APK-Installation,
+Fernbedienung und Kodi-Steuerung bleibt richtig, weil `pm`, `input` und `am` fehlen.
+
+**Änderungen.** `AdbFailureReason.ShellCommandMissing` (Marker `: command not found` und
+`inaccessible or not found`, geprüft vor den „not found“-Markern), `AdbPropertiesResult.Failure`,
+`FireTvViewModel` hängt die Ursache per `DescribeWithFallback` an; Texte in Gerätesuche,
+„Über das Programm“, Vega-Diagnose und Vega-Beschreibung berichtigt; `M9`, `M10`, `M11`, `M12`, `M13`
+und `CHANGELOG` nachgezogen.
+
+**Ergebnis.**
+
+| Prüfung | Ergebnis |
+|---|---|
+| `dotnet build KodimansAllInOne.sln` (Debug) | 0 Warnungen, 0 Fehler |
+| `scripts/test.ps1` (Release, 14 Projekte) | Exit 0, **341 PASS / 0 FAIL / 1 SKIP** |
+| `Kodimans.FireTv.Tests` | 18/18; sechs zusätzliche Prüfungen in bestehenden Blöcken |
+| `Kodimans.Vega.Tests` | 12/12; drei zusätzliche Prüfungen |
+| Fensterprüfung per UI Automation (Debug-Build) | Fehlertext „Geräteeigenschaften“ mit Ursache, „Über das Programm“, Vega-Beschreibung und Vega-Diagnoseantwort erschienen wie erwartet |
+
+**Fensterprüfung im Wortlaut (gekürzt).** „Die Geräteeigenschaften konnten nicht gelesen werden. Ohne
+sie wird nichts installiert oder übertragen. Ursache: Die Shell des Geräts läuft, kennt den Befehl
+aber nicht. Auf Vega OS fehlen die Android-Werkzeuge wie getprop …“ und in der Vega-Diagnose „Der
+Port antwortet, sendet aber nichts: keine Aussage möglich. … so verhielt sich am 10.12.2026 ein
+Vega-OS-Gerät. Auch das ist kein Beweis.“
+
+**Nicht geprüft.** Ob Vega-Geräte ADB ab Werk anbieten oder Developer-Optionen brauchen (die
+Verbindung war bereits autorisiert); weitere Vega-Bauformen; ob die Kopplung über einen Pairing-Code
+läuft; Darstellung auf Windows 10/8.1; Codesignatur. Fehlende Android-Werkzeuge belegen „kein
+Android“, nicht „Vega OS“.
+
+
+## Messstand 10.12.2026 (zweiundzwanzigster Teil) – macOS-Fassung, Phase 1 (Avalonia)
+
+**Auftrag.** Portierung der Oberfläche auf macOS bei unveränderter Windows-Fassung (`M14`).
+
+| Prüfung | Befehl / Weg | Ergebnis |
+|---|---|---|
+| Build der neuen Oberfläche | `dotnet build src\Kodimans.App.Cross -c Release` | 0 Warnungen, 0 Fehler |
+| Build der ganzen Solution | `scripts/test.ps1` (baut `KodimansAllInOne.sln` Release in `artifacts\test-run`) | Exit 0, `Kodimans.App.Cross.dll` im Artefakt vorhanden |
+| Start unter Windows | Prozess gestartet, UI Automation | Fenster „Kodimans Kodi Tool – plattformübergreifende Fassung", 22 Textknoten |
+| Diagnose, geschlossener Port | Eingabe `127.0.0.1`, Port `9`, Knopf „Adresse prüfen" | „Verbindung abgelehnt: Unter dieser Adresse und diesem Port nimmt kein Dienst Verbindungen an. …" |
+| Diagnose, echtes Vega-Gerät | Eingabe `192.168.178.124`, Port `5555` | „Der Port antwortet, sendet aber nichts: keine Aussage möglich. … Auch das ist kein Beweis." |
+| Fähigkeitsliste | UI Automation | „Diagnose einer Adresse · verfügbar", alle übrigen „gesperrt" mit benanntem Grund |
+| Neuer Harness | `dotnet run --project tests\Kodimans.Cross.Tests -c Release` | 7 `PASS`, 0 `FAIL` |
+| Gesamtlauf | `scripts/test.ps1` | Exit 0, **348 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 341; +7) |
+| Formatierung | `dotnet format KodimansAllInOne.sln whitespace --verify-no-changes` | Exit 0 |
+| macOS-Bibliotheken in der Ausgabe | Mach-O-Kopf der drei `runtimes/osx/native`-Dateien | `CAFEBABE` → Universal-Binaries (x64 + arm64) |
+
+**Inhalt der sieben neuen Prüfungen.** Kerndiagnose-Text unverändert übernommen; Adresse und Port
+stehen nie im Statustext; Knopf während der Prüfung gesperrt und danach wieder frei; Abbruch endet mit
+festem Text; Ausnahme endet mit festem Text ohne Rohmeldung; ungültige Adresse löst **keine**
+Verbindung aus; Fähigkeitsliste und Plattformangabe stimmen mit der Kernbibliothek überein; Hinweis-
+und Über-Text nennen `getprop`, macOS/Ubuntu und die Abgrenzung „WPF".
+
+**Nicht geprüft.** Lauf auf macOS (kein macOS in dieser Umgebung); `osx-arm64`-Publish (Paketcache
+enthält nur `win-x64`, deshalb RID-loser Build); `.app`-Bundle, Codesignierung, Notarisierung;
+Barrierefreiheit nach macOS-Regeln; Verhalten mit installierter .NET-10-Runtime auf dem MacBook.
+
+## Ergänzung 10.12.2026: ADB in der plattformübergreifenden Fassung (M14, Phasen 2 und 3)
+
+**Umfang.** `AdbToolLocator` ist plattformfähig (`AdbHostPlatform`, `adb.exe` beziehungsweise `adb`,
+Suchorte für macOS und Linux), der Windows-Zweig bleibt zeichengleich. Die Avalonia-Fassung hat eine
+ADB-Seite (`AdbViewModel`): Werkzeugsuche, Versionsprüfung, Geräteliste, Geräteeigenschaften samt
+`ShellCommandMissing`-Ursache.
+
+**Geprüft.**
+
+- `Kodimans.FireTv.Tests`: neuer Test für beide Zweige (Dateiname, Suchorte, Reihenfolge,
+  PATH-Trenner `;`/`:`, Ablehnung von `adb.exe` auf macOS und von Unix-Pfaden unter Windows); der
+  bestehende Windows-Test läuft unverändert grün.
+- `Kodimans.Cross.Tests`: **7 → 14** Prüfungen (Version, zu altes Werkzeug, gekürzte Seriennummern,
+  Fire-OS-Eigenschaften, `ShellCommandMissing`, gesperrte Eigenschaften ohne Gerät, Abbruch) — alle
+  ohne Gerät und ohne Netz.
+- `scripts/test.ps1`: Exit 0, **356 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 348).
+- Release-Build der Lösung: **0 Warnungen/0 Fehler**; `dotnet format whitespace --verify-no-changes`
+  Exit 0.
+- Live unter Windows über UI Automation (nur lesend): 27 Textknoten; „Werkzeug suchen" →
+  „Werkzeug gefunden und verwendbar (Version 1.0.41)"; „Geräteliste lesen" → „Kein Gerät gemeldet …";
+  „Geräteeigenschaften lesen" korrekt **gesperrt**.
+
+**Nicht geprüft.** Lauf auf macOS (weiterhin kein macOS vorhanden); Gerätezugriff (kein Gerät
+angeschlossen, deshalb Eigenschaften und Ursachen nur gegen den Stub); Sicherung, Installation,
+Kodi-Steuerung, `.app`-Bundle.
 

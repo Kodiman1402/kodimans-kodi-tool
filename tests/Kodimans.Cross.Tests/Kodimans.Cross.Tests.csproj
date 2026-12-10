@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Die plattformübergreifende Oberfläche ist eine Anwendung; geprüft wird ausschließlich ihr
+         Datenmodell, das ohne Fenstersystem und ohne Avalonia-Typen auskommt. -->
+    <ProjectReference Include="../../src/Kodimans.App.Cross/Kodimans.App.Cross.csproj" />
+    <ProjectReference Include="../../src/Kodimans.Infrastructure.Cross/Kodimans.Infrastructure.Cross.csproj" />
+  </ItemGroup>
+</Project>

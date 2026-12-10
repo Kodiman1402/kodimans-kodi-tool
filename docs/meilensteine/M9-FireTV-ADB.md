@@ -5,7 +5,7 @@ Ziel: Fire-TV-Geräte mit **Fire OS (Android)** per ADB bedienen – Gerät find
 Ausgangslage und harte Grenze (geprüft am 08.12.2026 an Primärquellen):
 
 - **Fire OS** (z. B. Fire TV Stick 4K Max, Cube) ist Android-basiert: Developer Mode + ADB + APK-Installation funktionieren.
-- **Vega OS** (Fire TV Stick 4K Select, Stick HD 2026) ist **Linux-basiert und bietet kein ADB**. APK-Sideloading ist dort nicht möglich; Amazons Weg ist der Vega CLI/VDA mit VPKG. Für diese Geräte gibt es **keine** Unterstützung und keine Umgehung – das Werkzeug meldet sie als nicht unterstützt.
+- **Vega OS** (Fire TV Stick 4K Select, Stick HD 2026) ist **Linux-basiert und bietet kein Android**. APK-Sideloading ist dort nicht möglich; Amazons Weg ist der Vega CLI/VDA mit VPKG. Für diese Geräte gibt es **keine** Unterstützung und keine Umgehung – das Werkzeug meldet sie als nicht unterstützt. **Berichtigung 10.12.2026:** „bietet kein ADB“ war falsch. Ein Vega-OS-Gerät (`AFTCR001`) nimmt ADB über das Netz an (`adb devices` → `device`, Shell antwortet), es fehlen aber `getprop`, `pm`, `input` und `am`, und `/system/bin` existiert nicht. Die Ablehnung bleibt, weil ohne Android-Werkzeuge weder APK-Installation noch Fernbedienung möglich ist; Belege im Nachtrag von `M13-Netz-Erkundung.md`.
 - ADB wird **nicht gebündelt** und nicht heruntergeladen. Das Werkzeug nutzt eine vorhandene `adb.exe` aus dem Android SDK oder dem PATH (Android SDK Platform-Tools, Mindestversion 1.0.39).
 
 ## Kriterien
