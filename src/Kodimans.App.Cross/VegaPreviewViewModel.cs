@@ -53,8 +53,9 @@ public sealed class VegaPreviewViewModel : INotifyPropertyChanged
 
     public string ScopeHint => "Diese Fassung ist der Anfang der plattformübergreifenden Oberfläche " +
         "(Avalonia, Ziel macOS und Windows). Sie nutzt die geprüfte Kernbibliothek und bietet bisher die " +
-        "Vega-Diagnose und die Fähigkeitsliste; ADB, Sicherung und Kodi-Steuerung folgen in weiteren " +
-        "Schritten. Die Windows-Fassung (WPF) bleibt unverändert und vollständig.";
+        "Vega-Diagnose, die Fähigkeitsliste und die ADB-Werkzeugsuche mit Geräteliste und " +
+        "Geräteeigenschaften; Sicherung, Installation und Kodi-Steuerung folgen in weiteren Schritten. " +
+        "Die Windows-Fassung (WPF) bleibt unverändert und vollständig.";
 
     public string AboutText => "Vega OS ist über ADB erreichbar, hat aber keine Android-Werkzeuge: " +
         "getprop, pm und input fehlen (am 10.12.2026 an einem Gerät belegt). Für Entwicklermodus, VDA " +

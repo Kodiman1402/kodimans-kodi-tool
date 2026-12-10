@@ -1,5 +1,47 @@
 # Fortsetzung
 
+## Stand 10.12.2026 (neunundzwanzigster Teil): macOS-Fassung findet ADB – Werkzeugsuche plattformfähig, ADB-Ansicht belegt
+
+- **Ausgangslage:** Phase 1 der Avalonia-Fassung (`src/Kodimans.App.Cross`) konnte nur die
+  Vega-Diagnose und die Fähigkeitsliste. `AdbToolLocator` war Windows-only (`adb.exe`, `Program
+  Files`, `LocalApplicationData`) und damit auf macOS unbrauchbar.
+- **Phase 2 – Werkzeugsuche:** Neues `AdbHostPlatform` (`Windows`, `MacOs`, `Linux`) mit
+  `AdbToolLocator.DetectPlatform()` und `ExecutableNameFor(...)`; `ExecutableName` ist jetzt eine
+  Eigenschaft des laufenden Systems (`adb.exe` beziehungsweise `adb`). Suchorte je System: macOS
+  zusätzlich `~/Library/Android/sdk/platform-tools`, `~/Android/Sdk/platform-tools`,
+  `/opt/homebrew/bin`, `/usr/local/bin` und die beiden `android-commandlinetools`-Ordner; Linux
+  zusätzlich `~/Android/Sdk/platform-tools`, `/usr/lib/android-sdk/platform-tools`,
+  `/opt/android-sdk/platform-tools`. Unix-Pfade werden mit `/` gebaut, nur absolut und nur mit
+  exaktem Dateinamen angenommen, der PATH-Trenner ist je System `;` oder `:`. **Windows bleibt
+  zeichengleich:** gleiche Reihenfolge (mitgelieferte `platform-tools` zuerst, dann
+  `LocalApplicationData`, `Program Files`, `Program Files (x86)`), gleicher Name, gleiche
+  Normalisierung; der bestehende Fire-TV-Test läuft unverändert grün.
+- **Prüfbarkeit ohne Systemwechsel:** `Locate(...)` und `CandidateDirectories(...)` nehmen
+  `platform` und `homeDirectory` optional an. Damit prüfen die Tests den macOS- und den
+  Linux-Zweig auf Windows: gefunden wird `/opt/homebrew/bin/adb` beziehungsweise `/usr/bin/adb`, und
+  `adb.exe` wird auf macOS abgelehnt. Ein nachgebildetes System normalisiert den Pfad nicht.
+- **Phase 3 – ADB-Ansicht:** Neues `AdbViewModel` (nur `Kodimans.Core`): Werkzeugsuche mit optionalem
+  Pfad, Versionsprüfung (`AdbVersionParser.MinimumVersion`), Geräteliste, Geräteeigenschaften. Die
+  Ursache kommt aus `AdbFailureClassifier.DescribeWithFallback`, also auch
+  `ShellCommandMissing` („Die Shell des Geräts läuft, kennt den Befehl aber nicht …"). Seriennummern
+  erscheinen gekürzt (`ABC1…`), es gibt keinen Befehl ohne Klick, keinen Download, keine
+  Wiederholung; ohne nutzbares Gerät bleibt das Eigenschaften-Lesen gesperrt. Das Fenster hängt jetzt
+  an `MainViewModel` (Vega + ADB), `App` setzt es einmal.
+- **Nachweise:** `Kodimans.FireTv.Tests` +1 Test (beide Zweige), `Kodimans.Cross.Tests` **7 → 14**
+  Prüfungen; `scripts/test.ps1` Exit 0 mit **356 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 348); Release-Build
+  der Lösung **0 Warnungen/0 Fehler**; `dotnet format whitespace --verify-no-changes` Exit 0. **Live
+  unter Windows über UI Automation:** 27 Textknoten, „Werkzeug suchen" → „Werkzeug gefunden und
+  verwendbar (Version 1.0.41)", „Geräteliste lesen" → „Kein Gerät gemeldet …", „Geräteeigenschaften
+  lesen" korrekt gesperrt.
+- **Grenzen (nicht behauptet):** Kein macOS-Lauf in dieser Umgebung; kein Gerät angeschlossen, also
+  Eigenschaften und `ShellCommandMissing` nur gegen den Stub belegt; Sicherung, Installation,
+  Kodi-Steuerung und `.app`-Bundle fehlen weiterhin.
+- **Nächste Schritte:** (1) Geräteablage und Sicherung mit macOS-Pfaden und Keychain statt DPAPI;
+  (2) Kodi-Sitzung und Live-Steuerung; (3) `.app`-Bundle; (4) Lauf auf dem MacBook; (5) Entscheidung
+  WPF → Avalonia (offen).
+- **Offene Entscheidung unverändert:** Soll die Windows-Fassung dauerhaft WPF bleiben oder später
+  ebenfalls auf Avalonia wechseln? Nicht vorweggenommen.
+
 ## Stand 10.12.2026 (achtundzwanzigster Teil): Vega OS ist per ADB erreichbar – Aussage berichtigt
 
 - **Auslöser:** `Kodiman_Himself` zeigte im laufenden Programm (0.4.1) einen Abnahmelauf. Ein Gerät

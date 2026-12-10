@@ -105,6 +105,62 @@ await Test("Werkzeugsuche akzeptiert nur vollständige adb.exe-Pfade und nutzt f
     return Task.CompletedTask;
 });
 
+await Test("Werkzeugsuche kennt macOS und Linux, ohne den Windows-Zweig zu verändern", () =>
+{
+    Check(AdbToolLocator.ExecutableNameFor(AdbHostPlatform.Windows) == "adb.exe", "Windows-Dateiname falsch.");
+    Check(AdbToolLocator.ExecutableNameFor(AdbHostPlatform.MacOs) == "adb", "macOS-Dateiname falsch.");
+    Check(AdbToolLocator.ExecutableNameFor(AdbHostPlatform.Linux) == "adb", "Linux-Dateiname falsch.");
+    Check(AdbToolLocator.ExecutableName == AdbToolLocator.ExecutableNameFor(AdbToolLocator.DetectPlatform()),
+        "Dateiname des laufenden Systems weicht ab.");
+
+    // macOS: Homebrew, Android Studio und die festen Systemorte; keine Windows- oder Linux-Orte.
+    var mac = AdbToolLocator.CandidateDirectories(null, null, AdbHostPlatform.MacOs, "/Users/beispiel");
+    Check(mac.Contains("/opt/homebrew/bin") && mac.Contains("/usr/local/bin"), "Homebrew-Orte fehlen auf macOS.");
+    Check(mac.Contains(Path.Combine("/Users/beispiel", "Library", "Android", "sdk", "platform-tools")),
+        "Android-Studio-Ort fehlt auf macOS.");
+    Check(!mac.Contains("/usr/lib/android-sdk/platform-tools"), "macOS durchsucht Linux-Orte.");
+    var linux = AdbToolLocator.CandidateDirectories(null, null, AdbHostPlatform.Linux, "/home/beispiel");
+    Check(linux.Contains("/usr/lib/android-sdk/platform-tools") && linux.Contains("/opt/android-sdk/platform-tools"),
+        "Linux-Orte fehlen.");
+    Check(!linux.Contains("/opt/homebrew/bin") && !linux.Contains("/usr/local/bin"), "Linux durchsucht Homebrew-Orte.");
+
+    // Windows: Reihenfolge und Inhalt wie bisher, weiterhin ohne Unix-Orte.
+    var windows = AdbToolLocator.CandidateDirectories(@"C:\Daten", @"C:\Programm", AdbHostPlatform.Windows, @"C:\Benutzer");
+    Check(windows[0] == Path.Combine(@"C:\Programm", AdbToolLocator.BundledDirectoryName),
+        "Mitgelieferte Platform-Tools stehen nicht an erster Stelle.");
+    Check(windows[1] == Path.Combine(@"C:\Daten", "Android", "Sdk", "platform-tools"),
+        "SDK im Anwendungsdatenverzeichnis fehlt.");
+    Check(windows.All(directory => !directory.StartsWith('/')), "Windows durchsucht Unix-Orte.");
+    var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+    if (!string.IsNullOrWhiteSpace(programFiles))
+        Check(windows.Contains(Path.Combine(programFiles, "Android", "platform-tools")),
+            "Program-Files-Ort fehlt auf Windows.");
+
+    // Der macOS- und der Linux-Zweig werden nachgebildet: gesucht wird das Werkzeug ohne Endung,
+    // der gefundene Pfad bleibt in Unix-Schreibweise.
+    var homebrew = AdbToolLocator.Locate(null, null, string.Empty, path => path == "/opt/homebrew/bin/adb",
+        platform: AdbHostPlatform.MacOs, homeDirectory: "/Users/beispiel");
+    Check(homebrew.State == AdbToolState.Found && homebrew.ExecutablePath == "/opt/homebrew/bin/adb",
+        "Homebrew-adb wurde auf macOS nicht gefunden.");
+    var linuxPath = AdbToolLocator.Locate(null, null, "/usr/bin:/bin", path => path == "/usr/bin/adb",
+        platform: AdbHostPlatform.Linux, homeDirectory: "/home/beispiel");
+    Check(linuxPath.State == AdbToolState.Found && linuxPath.ExecutablePath == "/usr/bin/adb",
+        "PATH-Eintrag wurde auf Linux nicht genutzt.");
+    Check(AdbToolLocator.Locate(null, null, string.Empty, _ => false, platform: AdbHostPlatform.MacOs,
+        homeDirectory: "/Users/beispiel").State == AdbToolState.NotFound, "Nicht gefunden nicht gemeldet (macOS).");
+
+    // Windows-Endung und relative Pfade bleiben abgelehnt, Unix-Dateiname auch auf Windows-Regeln.
+    Check(AdbToolLocator.Locate(Path.Combine("/opt/homebrew/bin", "adb.exe"), null, string.Empty, _ => true,
+        platform: AdbHostPlatform.MacOs).State == AdbToolState.InvalidPath, "adb.exe wurde auf macOS akzeptiert.");
+    Check(AdbToolLocator.Locate("opt/homebrew/bin/adb", null, string.Empty, _ => true,
+        platform: AdbHostPlatform.MacOs).State == AdbToolState.InvalidPath, "Relativer Unix-Pfad wurde akzeptiert.");
+    Check(AdbToolLocator.Locate("/usr/bin/adb", null, string.Empty, path => path == "/usr/bin/adb",
+        platform: AdbHostPlatform.Windows).State == AdbToolState.InvalidPath, "Unix-Pfad wurde auf Windows akzeptiert.");
+    Check(!AdbToolLocator.IsAcceptableExecutable("/usr/bin/ADB", AdbHostPlatform.Linux),
+        "Großschreibung wurde auf Linux akzeptiert.");
+    return Task.CompletedTask;
+});
+
 await Test("Versionsausgabe wird streng gelesen und auf Mindestversion geprüft", () =>
 {
     var valid = AdbVersionParser.Parse("Android Debug Bridge version 1.0.41\nVersion 37.0.0-14910828");

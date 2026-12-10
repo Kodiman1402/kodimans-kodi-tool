@@ -2,14 +2,14 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Kodimans.App.Cross"
         x:Class="Kodimans.App.Cross.MainWindow"
-        x:DataType="vm:VegaPreviewViewModel"
+        x:DataType="vm:MainViewModel"
         Title="Kodimans Kodi Tool – plattformübergreifende Fassung"
         Width="880" Height="700"
         WindowStartupLocation="CenterScreen">
   <ScrollViewer>
     <StackPanel Margin="24" Spacing="10">
       <TextBlock Text="Kodimans Kodi Tool" FontSize="24" FontWeight="Bold" />
-      <TextBlock Text="{Binding ScopeHint}" TextWrapping="Wrap" Opacity="0.85" />
+      <TextBlock Text="{Binding Vega.ScopeHint}" TextWrapping="Wrap" Opacity="0.85" />
 
       <Separator />
       <TextBlock Text="Vega OS" FontSize="18" FontWeight="SemiBold" />
@@ -17,21 +17,21 @@
                  Text="Geprüft wird ausschließlich die hier eingetragene Adresse: genau ein Verbindungsversuch mit Zeitlimit, ohne eigene Netzsuche, ohne Broadcast und ohne Wiederholung." />
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBlock Text="Adresse" VerticalAlignment="Center" />
-        <TextBox Width="220" Text="{Binding Host}" PlaceholderText="z. B. 192.0.2.50" />
+        <TextBox Width="220" Text="{Binding Vega.Host}" PlaceholderText="z. B. 192.0.2.50" />
         <TextBlock Text="Port" VerticalAlignment="Center" />
-        <TextBox Width="90" Text="{Binding Port}" PlaceholderText="5555" />
+        <TextBox Width="90" Text="{Binding Vega.Port}" PlaceholderText="5555" />
       </StackPanel>
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="Adresse prüfen" Command="{Binding ProbeCommand}" />
-        <Button Content="Abbrechen" Command="{Binding CancelCommand}" />
-        <TextBlock Text="{Binding BusyText}" VerticalAlignment="Center" Opacity="0.8" />
+        <Button Content="Adresse prüfen" Command="{Binding Vega.ProbeCommand}" />
+        <Button Content="Abbrechen" Command="{Binding Vega.CancelCommand}" />
+        <TextBlock Text="{Binding Vega.BusyText}" VerticalAlignment="Center" Opacity="0.8" />
       </StackPanel>
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Vega.Status}" TextWrapping="Wrap" FontWeight="SemiBold" />
 
       <Separator />
       <TextBlock Text="Fähigkeiten und Grenzen" FontSize="18" FontWeight="SemiBold" />
-      <TextBlock Text="{Binding PlatformText}" TextWrapping="Wrap" Opacity="0.85" />
-      <ItemsControl ItemsSource="{Binding Capabilities}">
+      <TextBlock Text="{Binding Vega.PlatformText}" TextWrapping="Wrap" Opacity="0.85" />
+      <ItemsControl ItemsSource="{Binding Vega.Capabilities}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:VegaCapabilityRow">
             <StackPanel Margin="0,0,0,8">
@@ -43,8 +43,36 @@
       </ItemsControl>
 
       <Separator />
+      <TextBlock Text="Fire TV und Android (ADB)" FontSize="18" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap" Opacity="0.85"
+                 Text="Gesucht wird das Werkzeug adb nur auf diesem Rechner: neben dem Programm, in den SDK-Ordnern und im PATH. Es wird nichts heruntergeladen, nichts installiert und keine Verbindung von selbst aufgebaut." />
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <TextBlock Text="Pfad (optional)" VerticalAlignment="Center" />
+        <TextBox Width="420" Text="{Binding Adb.AdbPath}" PlaceholderText="leer lassen für die feste Suche" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Werkzeug suchen" Command="{Binding Adb.LocateCommand}" />
+        <Button Content="Geräteliste lesen" Command="{Binding Adb.ListDevicesCommand}" />
+        <Button Content="Abbrechen" Command="{Binding Adb.CancelCommand}" />
+        <TextBlock Text="{Binding Adb.BusyText}" VerticalAlignment="Center" Opacity="0.8" />
+      </StackPanel>
+      <TextBlock Text="{Binding Adb.ToolStatus}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <TextBlock Text="{Binding Adb.DeviceStatus}" TextWrapping="Wrap" Opacity="0.85" />
+      <ListBox ItemsSource="{Binding Adb.Devices}" SelectedItem="{Binding Adb.SelectedDevice}" Height="110">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:AdbDeviceRow">
+            <TextBlock Text="{Binding Headline}" />
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="Geräteeigenschaften lesen" Command="{Binding Adb.PropertiesCommand}" />
+      </StackPanel>
+      <TextBlock Text="{Binding Adb.PropertiesText}" TextWrapping="Wrap" />
+
+      <Separator />
       <TextBlock Text="Über das Programm" FontSize="18" FontWeight="SemiBold" />
-      <TextBlock Text="{Binding AboutText}" TextWrapping="Wrap" Opacity="0.85" />
+      <TextBlock Text="{Binding Vega.AboutText}" TextWrapping="Wrap" Opacity="0.85" />
     </StackPanel>
   </ScrollViewer>
 </Window>

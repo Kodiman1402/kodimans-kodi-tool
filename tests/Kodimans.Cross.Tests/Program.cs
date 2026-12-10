@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Kodimans.App.Cross;
+using Kodimans.Core.FireTv;
 using Kodimans.Core.Vega;
 
 // Offline tests only: jede Prüfung liefert ihre Antwort über einen Stub, nie über ein Gerät.
@@ -120,8 +121,140 @@ await Test("Hinweis- und Über-Text nennen die echten Grenzen", async () =>
     await Task.CompletedTask;
 });
 
+static AdbProcessResult AdbOk(string output) => new(AdbProcessState.Completed, 0, output, "");
+
+static AdbProcessResult AdbFail(string error) => new(AdbProcessState.Failed, 1, "", error);
+
+// Der gefundene Pfad wird vorgegeben, damit die Prüfung kein echtes Werkzeug braucht. Er liegt im
+// Temp-Ordner und ist damit ein vollständiger Pfad, wie ihn die Kernbibliothek verlangt.
+static AdbViewModel AdbModel(IAdbProcessRunner runner) =>
+    new(runner, _ => new AdbToolLocation(AdbToolState.Found,
+        Path.Combine(Path.GetTempPath(), AdbToolLocator.ExecutableName)));
+
+await Test("ADB-Werkzeugsuche übernimmt die Version der Kernbibliothek", async () =>
+{
+    var model = AdbModel(new StubRunner((arguments, _) => Task.FromResult(arguments.Contains("version")
+        ? AdbOk("Android Debug Bridge version 1.0.41")
+        : AdbFail("unerwarteter Befehl"))));
+    Check(!model.HasSession, "Vor der Suche liegt bereits ein Werkzeug vor.");
+    Check(!model.ListDevicesCommand.CanExecute(null), "Geräteliste ist ohne Werkzeug erlaubt.");
+    model.LocateCommand.Execute(null);
+    await WaitFor(() => model.ToolStatus.Contains("1.0.41", StringComparison.Ordinal),
+        "Die Version erscheint nicht im Text: " + model.ToolStatus);
+    Check(model.HasSession, "Ein gültiges Werkzeug wurde nicht übernommen.");
+    Check(model.ListDevicesCommand.CanExecute(null), "Geräteliste bleibt gesperrt.");
+    Check(model.AdbPath == Path.Combine(Path.GetTempPath(), AdbToolLocator.ExecutableName),
+        "Der gefundene Pfad wurde nicht eingetragen.");
+    Check(!model.IsBusy, "Beschäftigt-Zustand blieb gesetzt.");
+});
+
+await Test("Zu altes ADB-Werkzeug wird nicht verwendet", async () =>
+{
+    var model = AdbModel(new StubRunner((_, _) =>
+        Task.FromResult(AdbOk("Android Debug Bridge version 1.0.31"))));
+    model.LocateCommand.Execute(null);
+    await WaitFor(() => model.ToolStatus.Contains("zu alt", StringComparison.Ordinal),
+        "Das alte Werkzeug wurde nicht gemeldet: " + model.ToolStatus);
+    Check(model.ToolStatus.Contains(AdbVersionParser.MinimumVersion.ToString(), StringComparison.Ordinal),
+        "Die Mindestversion fehlt im Text.");
+    Check(!model.HasSession && !model.ListDevicesCommand.CanExecute(null), "Das alte Werkzeug wurde verwendet.");
+});
+
+await Test("Geräteliste kürzt Seriennummern und wählt das nutzbare Gerät", async () =>
+{
+    var model = AdbModel(new StubRunner((arguments, _) => Task.FromResult(arguments.Contains("version")
+        ? AdbOk("Android Debug Bridge version 1.0.41")
+        : AdbOk("List of devices attached\nABC123456789   device model:AFTMM product:mantis device:mantis\n192.0.2.50:5555   unauthorized\n"))));
+    model.LocateCommand.Execute(null);
+    await WaitFor(() => model.HasSession, "Werkzeug wurde nicht übernommen.");
+    model.ListDevicesCommand.Execute(null);
+    await WaitFor(() => model.Devices.Count == 2, "Geräteliste wurde nicht gelesen: " + model.DeviceStatus);
+    Check(model.Devices[0].Headline.StartsWith("ABC1…", StringComparison.Ordinal),
+        "Die Seriennummer ist nicht gekürzt: " + model.Devices[0].Headline);
+    Check(model.Devices.All(row => !row.Headline.Contains("ABC123456789", StringComparison.Ordinal)),
+        "Eine vollständige Seriennummer steht in der Liste.");
+    Check(!model.DeviceStatus.Contains("ABC123456789", StringComparison.Ordinal), "Seriennummer steht im Statustext.");
+    Check(model.SelectedDevice is { IsUsable: true }, "Das nutzbare Gerät wurde nicht gewählt.");
+    Check(model.PropertiesCommand.CanExecute(null), "Eigenschaften bleiben trotz Auswahl gesperrt.");
+});
+
+await Test("Eigenschaften werden als Fire OS mit festen Angaben gelesen", async () =>
+{
+    const string properties =
+        "[ro.product.manufacturer]: [Amazon]\n[ro.product.model]: [AFTMM]\n[ro.build.version.sdk]: [28]\n";
+    var model = AdbModel(new StubRunner((arguments, _) => Task.FromResult(arguments.Contains("getprop")
+        ? AdbOk(properties)
+        : arguments.Contains("devices")
+            ? AdbOk("List of devices attached\nABC123456789   device model:AFTMM\n")
+            : AdbOk("Android Debug Bridge version 1.0.41"))));
+    model.LocateCommand.Execute(null);
+    await WaitFor(() => model.HasSession, "Werkzeug fehlt.");
+    model.ListDevicesCommand.Execute(null);
+    await WaitFor(() => model.Devices.Count == 1, "Gerät fehlt.");
+    model.PropertiesCommand.Execute(null);
+    await WaitFor(() => model.PropertiesText.Contains("Fire OS", StringComparison.Ordinal),
+        "Fire OS wurde nicht erkannt: " + model.PropertiesText);
+    Check(model.PropertiesText.Contains("AFTMM", StringComparison.Ordinal), "Das Modell fehlt.");
+    Check(model.PropertiesText.Contains("Android-SDK 28", StringComparison.Ordinal), "Die SDK-Stufe fehlt.");
+    Check(!model.PropertiesText.Contains("ABC123456789", StringComparison.Ordinal), "Seriennummer steht im Text.");
+});
+
+await Test("Fehlendes getprop wird als Ursache benannt", async () =>
+{
+    var model = AdbModel(new StubRunner((arguments, _) => Task.FromResult(arguments.Contains("getprop")
+        ? AdbFail("/system/bin/sh: getprop: inaccessible or not found\n")
+        : arguments.Contains("devices")
+            ? AdbOk("List of devices attached\nABC123456789   device model:VegaTest\n")
+            : AdbOk("Android Debug Bridge version 1.0.41"))));
+    model.LocateCommand.Execute(null);
+    await WaitFor(() => model.HasSession, "Werkzeug fehlt.");
+    model.ListDevicesCommand.Execute(null);
+    await WaitFor(() => model.Devices.Count == 1, "Gerät fehlt.");
+    model.PropertiesCommand.Execute(null);
+    await WaitFor(() => model.PropertiesText.Contains("kennt den Befehl aber nicht", StringComparison.Ordinal),
+        "Die Ursache fehlt: " + model.PropertiesText);
+    Check(model.PropertiesText.Contains("Vega OS", StringComparison.Ordinal), "Der Vega-Hinweis fehlt.");
+    Check(model.PropertiesText.Contains("nichts installiert", StringComparison.Ordinal), "Der Grenz-Hinweis fehlt.");
+    Check(!model.PropertiesText.Contains("inaccessible", StringComparison.Ordinal), "Die Rohantwort steht im Text.");
+});
+
+await Test("Ohne Gerät bleibt das Lesen der Eigenschaften gesperrt", async () =>
+{
+    var model = AdbModel(new StubRunner((_, _) =>
+        Task.FromResult(AdbOk("Android Debug Bridge version 1.0.41"))));
+    Check(!model.PropertiesCommand.CanExecute(null), "Eigenschaften sind ohne Gerät erlaubt.");
+    model.PropertiesCommand.Execute(null);
+    Check(model.PropertiesText == "Noch keine Eigenschaften gelesen.",
+        "Der Text wurde ohne Ausführung verändert: " + model.PropertiesText);
+    await Task.CompletedTask;
+});
+
+await Test("Abbrechen beendet die Geräteliste mit festem Text", async () =>
+{
+    var model = AdbModel(new StubRunner(async (arguments, token) =>
+    {
+        if (arguments.Contains("version")) return AdbOk("Android Debug Bridge version 1.0.41");
+        await Task.Delay(Timeout.Infinite, token);
+        return AdbFail("nie erreicht");
+    }));
+    model.LocateCommand.Execute(null);
+    await WaitFor(() => model.HasSession, "Werkzeug fehlt.");
+    model.ListDevicesCommand.Execute(null);
+    await WaitFor(() => model.IsBusy, "Die Geräteliste startet nicht.");
+    Check(model.CancelCommand.CanExecute(null), "Abbrechen ist gesperrt.");
+    model.CancelCommand.Execute(null);
+    await WaitFor(() => !model.IsBusy, "Der Abbruch beendet den Befehl nicht.");
+    Check(model.DeviceStatus == "Abgebrochen; es wurde nichts verändert.", "Abbruchtext weicht ab: " + model.DeviceStatus);
+});
+
 Console.WriteLine($"{executed - failures} von {executed} Prüfungen bestanden.");
 return failures == 0 ? 0 : 1;
+
+sealed class StubRunner(Func<IReadOnlyList<string>, CancellationToken, Task<AdbProcessResult>> run) : IAdbProcessRunner
+{
+    public Task<AdbProcessResult> RunAsync(string executablePath, IReadOnlyList<string> arguments, TimeSpan timeout,
+        CancellationToken cancellationToken = default) => run(arguments, cancellationToken);
+}
 
 sealed class StubProbe(Func<VegaTarget, CancellationToken, Task<VegaProbeResult>> run) : IVegaProbe
 {

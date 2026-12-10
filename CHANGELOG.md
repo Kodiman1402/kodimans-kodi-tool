@@ -2,6 +2,18 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **macOS-Fassung: ADB-Werkzeugsuche und ADB-Ansicht (10.12.2026):** `AdbToolLocator` ist
+  plattformfähig (`AdbHostPlatform` mit `Windows`/`MacOs`/`Linux`, `adb.exe` beziehungsweise `adb`,
+  macOS: Homebrew, `/usr/local/bin` und Android Studio, Linux: Distributionsordner) — der
+  **Windows-Zweig bleibt zeichengleich**. `Kodimans.App.Cross` hat eine zweite Seite „Fire TV und
+  Android (ADB)": Werkzeug suchen, Version prüfen, Geräteliste lesen, Geräteeigenschaften samt fester
+  Ursache (`ShellCommandMissing` eingeschlossen); Seriennummern nur gekürzt, kein Befehl ohne Klick,
+  ohne Gerät bleibt das Eigenschaften-Lesen gesperrt. Das Fenster hängt jetzt an `MainViewModel`
+  (Vega + ADB). **Belegt:** `Kodimans.FireTv.Tests` +1 Test, `Kodimans.Cross.Tests` **7 → 14**
+  Prüfungen, `scripts/test.ps1` Exit 0 mit **356 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
+  0 Warnungen/0 Fehler, `dotnet format` Exit 0, Windows-Live über UI Automation: Werkzeugsuche
+  meldet Version 1.0.41, Geräteliste „Kein Gerät gemeldet …", Eigenschaften-Knopf gesperrt. **Offen:**
+  macOS-Lauf, Gerätezugriff, Sicherung, Kodi-Steuerung, `.app`-Bundle.
 - **Portierung auf macOS begonnen – neue Oberfläche `Kodimans.App.Cross` (10.12.2026):** WPF läuft
   nur unter Windows, deshalb entsteht die macOS-Fassung mit **Avalonia 12.2.1** (MIT) auf `net10.0`.
   Die Windows-Fassung `Kodimans.App` bleibt **unverändert**. Phase 1 ist lauffähig und belegt:

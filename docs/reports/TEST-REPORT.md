@@ -747,3 +747,29 @@ und Über-Text nennen `getprop`, macOS/Ubuntu und die Abgrenzung „WPF".
 enthält nur `win-x64`, deshalb RID-loser Build); `.app`-Bundle, Codesignierung, Notarisierung;
 Barrierefreiheit nach macOS-Regeln; Verhalten mit installierter .NET-10-Runtime auf dem MacBook.
 
+## Ergänzung 10.12.2026: ADB in der plattformübergreifenden Fassung (M14, Phasen 2 und 3)
+
+**Umfang.** `AdbToolLocator` ist plattformfähig (`AdbHostPlatform`, `adb.exe` beziehungsweise `adb`,
+Suchorte für macOS und Linux), der Windows-Zweig bleibt zeichengleich. Die Avalonia-Fassung hat eine
+ADB-Seite (`AdbViewModel`): Werkzeugsuche, Versionsprüfung, Geräteliste, Geräteeigenschaften samt
+`ShellCommandMissing`-Ursache.
+
+**Geprüft.**
+
+- `Kodimans.FireTv.Tests`: neuer Test für beide Zweige (Dateiname, Suchorte, Reihenfolge,
+  PATH-Trenner `;`/`:`, Ablehnung von `adb.exe` auf macOS und von Unix-Pfaden unter Windows); der
+  bestehende Windows-Test läuft unverändert grün.
+- `Kodimans.Cross.Tests`: **7 → 14** Prüfungen (Version, zu altes Werkzeug, gekürzte Seriennummern,
+  Fire-OS-Eigenschaften, `ShellCommandMissing`, gesperrte Eigenschaften ohne Gerät, Abbruch) — alle
+  ohne Gerät und ohne Netz.
+- `scripts/test.ps1`: Exit 0, **356 `PASS`/0 `FAIL`/1 `SKIP`** (vorher 348).
+- Release-Build der Lösung: **0 Warnungen/0 Fehler**; `dotnet format whitespace --verify-no-changes`
+  Exit 0.
+- Live unter Windows über UI Automation (nur lesend): 27 Textknoten; „Werkzeug suchen" →
+  „Werkzeug gefunden und verwendbar (Version 1.0.41)"; „Geräteliste lesen" → „Kein Gerät gemeldet …";
+  „Geräteeigenschaften lesen" korrekt **gesperrt**.
+
+**Nicht geprüft.** Lauf auf macOS (weiterhin kein macOS vorhanden); Gerätezugriff (kein Gerät
+angeschlossen, deshalb Eigenschaften und Ursachen nur gegen den Stub); Sicherung, Installation,
+Kodi-Steuerung, `.app`-Bundle.
+
