@@ -802,10 +802,18 @@ Live-Feld auf der Über-Seite, kein automatisches Öffnen. Version **0.4.2** in
   self-contained Publish; `wix msi validate` Exit 0 (ICE43/ICE57 wie dokumentiert unterdrückt).
 - Programmstart: Fenstertitel „Kodimans Kodi Tool – Alpha“, Fenster blieb offen (manuell beendet).
 
+**Nachinstallation (11.12.2026).** `Kodiman_Himself` installierte die MSI per-machine (Protokoll
+`install-0.4.2.log`, Status 0). `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe` meldet
+0.4.2.0 und ist bytegleich mit dem Publish; Startmenü- und Desktop-Verknüpfung beziehen ihr Symbol aus
+`C:\Windows\Installer\{06927E9B-…}\AppIcon`, das bytegleich mit `assets/Icons/Kodimans.Kodi.Tool.ico`
+ist. Die installierte Anwendung wurde gestartet und per UI Automation gelesen: **KODIMANS**,
+**ALPHA · 0.4.2**, Über-Seite mit vier Link-Knöpfen; Bildschirmfoto `artifacts/installed-about.png`
+(nicht versioniert). Symbolzwischenspeicher mit `ie4uinit.exe -show` erneuert.
+
 **Nicht geprüft.** Kein Link wurde angeklickt (kein Browserstart, keine Netzverbindung), damit ist
 der Browseraufruf unbelegt; die Adressen selbst wurden am 11.12.2026 abgerufen (Webseite, Portfolio
 und Telegram-Kanal erreichbar; Ko-fi blockt automatisierte Abrufe mit 403, ist aber auf der eigenen
-Webseite verlinkt). 0.4.2-MSI nicht installiert (Verknüpfungssymbole, Deinstallation offen);
-16-px-Darstellung und hohe Skalierung nicht gesichtet; Avalonia-/macOS-Fassung ohne eigenes Symbol.
+Webseite verlinkt). Darstellung bei 150 % Skalierung und Deinstallation nicht gesichtet;
+Avalonia-/macOS-Fassung ohne eigenes Symbol.
 
 

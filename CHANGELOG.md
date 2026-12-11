@@ -18,8 +18,9 @@
   **Belegt:** neuer App-Test für exakte Adressen und Befehle ohne Browserstart, Live-Region-Prüfung
   21 → **22** Statusfelder, `scripts/test.ps1` Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`** (vorher
   378), Release-Build 0 Warnungen/0 Fehler, MSI/Portable-ZIP **0.4.2** gebaut (`wix msi validate`
-  Exit 0), Publish-EXE 0.4.2.0 mit 32 × 32-Symbol. **Offen:** Links nicht angeklickt, 0.4.2-MSI
-  nicht installiert, kleine Symbolgrößen nicht gesichtet, Avalonia-/macOS-Fassung ohne Symbol.
+  Exit 0), Publish-EXE 0.4.2.0 mit 32 × 32-Symbol. **Offen:** Links nicht angeklickt, Darstellung bei
+  150 % Skalierung nicht gesichtet. Die 0.4.2-MSI wurde am 11.12.2026 installiert (Status 0); die
+  installierte Oberfläche zeigt KODIMANS, ALPHA · 0.4.2 und die vier Link-Knöpfe.
 
 - **macOS-Fassung: Kodi-Sitzung, Ablage-Ansicht und `.app`-Bündel (10.12.2026):** Drei offene Punkte
   der plattformübergreifenden Fassung sind geschlossen. (1) **Kodi-Sitzung** in
