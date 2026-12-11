@@ -1,7 +1,8 @@
 # Testbericht – Entwicklungsstand
 
 > **Standhinweis (11.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 11.12.2026 (dreiunddreißigster Teil) – Version 0.4.3“. Die Zeilen
+> Ergänzung ist „Messstand 11.12.2026 (vierunddreißigster Teil) – 0.4.3 installiert und Linkklicks
+> belegt“. Die Zeilen
 > direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
 > die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.3**
@@ -849,5 +850,39 @@ der Browseraufruf unbelegt; die Adressen selbst wurden am 11.12.2026 abgerufen (
 und Telegram-Kanal erreichbar; Ko-fi blockt automatisierte Abrufe mit 403, ist aber auf der eigenen
 Webseite verlinkt). Darstellung bei 150 % Skalierung und Deinstallation nicht gesichtet;
 Avalonia-/macOS-Fassung ohne eigenes Symbol.
+
+## Messstand 11.12.2026 (vierunddreißigster Teil) – 0.4.3 installiert, Linkklicks belegt
+
+**Anlass.** `Kodiman_Himself` installierte `Kodimans.Kodi.Tool-0.4.3-x64.msi` als Administrator und
+bestätigte per Bildschirmfoto die Startseite mit **ALPHA · 0.4.3** und der Karte „Unterstützen und
+Links“.
+
+**Belegt.**
+
+- **Installation:** Die Windows-Deinstallationsliste enthält genau einen Eintrag „Kodimans Kodi
+  Tool“ **0.4.3**; 0.4.2 ist entfernt. `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe`
+  meldet Dateiversion **0.4.3.0** (Produktversion `0.4.3+fbcd169…`), **359 936 Byte**, SHA-256
+  `5B3FC09845305ABBD78AAE6882BD9B975032908162718B3A0F0FCB8FE7B985B5` – identisch mit dem
+  Publish-Build.
+- **Sichtprüfung (installiertes Paket):** UI Automation las Fenster „Kodimans Kodi Tool – Alpha“,
+  **ALPHA · 0.4.3**, die vier Knöpfe `DashboardSupportButton`, `DashboardWebsiteButton`,
+  `DashboardGitHubButton`, `DashboardTelegramButton` und das Live-Feld `DashboardLinkStatus`;
+  Bildschirmfoto `artifacts/installed-dashboard-0.4.3.png` (nicht versioniert).
+- **Linkklicks:** Alle vier Knöpfe wurden im installierten Programm per UI Automation ausgelöst.
+  Jeder Status meldete „Im Standardbrowser geöffnet: …“ mit dem erwarteten Host
+  (`website.kodiman.uk`, `kodiman1402.github.io`, `ko-fi.com`, `t.me`). Chrome als
+  Standardbrowser öffnete jeweils einen neuen Tab; die Titel lauteten „KODIMAN - Home“,
+  „Kodiman_Himself – Official Portfolio“, „Unbenannt“ (Ko-fi) und „Telegram: Contact @Kodiman“.
+  Jeder Prüftab wurde über die Tab-Schließen-Schaltfläche geschlossen; die Tab-Anzahl kehrte
+  jeweils auf 6 zurück. Protokoll `artifacts/link-click-results.txt`, Bild
+  `artifacts/installed-link-click.png` (beide nicht versioniert).
+
+**Nicht geprüft.** 150 % Skalierung: Das Prüfsystem nutzt 100 % (DPI 96, primär 2560 × 1440;
+weitere Bildschirme 2194 × 1234 und 864 × 1536). Deinstallation und erneute Installation wurden
+nicht ausgeführt (keine Adminrechte in der Prüfsitzung). Der Ko-fi-Tab blieb beim Titel „Unbenannt“;
+das Öffnen ist belegt, der Seitenaufbau dort nicht bewertet. Avalonia-/macOS-Fassung weiterhin ohne
+eigenes Symbol, keine Codesignatur. `scripts/test.ps1` wurde nach der Dokumentationsänderung
+erneut ausgeführt: **Exit 0**, **379 `PASS`/0 `FAIL`/1 `SKIP`**; der Release-Build blieb bei
+0 Warnungen/0 Fehlern.
 
 

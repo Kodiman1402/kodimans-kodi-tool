@@ -1,5 +1,30 @@
 # Fortsetzung
 
+## Stand 11.12.2026 (vierunddreißigster Teil): 0.4.3 installiert – Startseiten-Links belegt
+
+- **Installation durch `Kodiman_Himself`:** 0.4.3-MSI als Administrator installiert; die
+  Deinstallationsliste führt nur noch **Kodimans Kodi Tool 0.4.3** (0.4.2 entfernt).
+  `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe` = Dateiversion **0.4.3.0**, **359 936
+  Byte**, SHA-256 `5B3FC098…985B5` – bytegleich mit dem Publish-Build.
+- **Sichtprüfung:** installiertes Programm gestartet, per UI Automation gelesen: **ALPHA · 0.4.3**,
+  Karte „Unterstützen und Links“, vier Knöpfe (`DashboardSupportButton`, `DashboardWebsiteButton`,
+  `DashboardGitHubButton`, `DashboardTelegramButton`), Live-Feld `DashboardLinkStatus`;
+  Bildschirmfoto `artifacts/installed-dashboard-0.4.3.png` (nicht versioniert).
+- **Linkklicks real belegt:** Alle vier Knöpfe im installierten Programm ausgelöst. Status jeweils
+  „Im Standardbrowser geöffnet: <Host>.“ für `website.kodiman.uk`, `kodiman1402.github.io`,
+  `ko-fi.com`, `t.me`; Chrome öffnete je einen neuen Tab (u. a. „KODIMAN - Home“, „Kodiman_Himself
+  – Official Portfolio“, „Telegram: Contact @Kodiman“). Prüftabs über die Tab-Schließen-Schaltfläche
+  geschlossen, Tab-Anzahl jeweils zurück auf 6. Protokoll `artifacts/link-click-results.txt`.
+- **Hilfsmittel:** `artifacts/check-installed-ui.ps1` um `-ClickLink <AutomationId>` erweitert
+  (Knopf auslösen, drei Sekunden warten, Baum erneut ausgeben); neues Prüfskript
+  `artifacts/verify-link-clicks.ps1` (Tabs vorher/nachher, Status, Tab schließen). Beide liegen im
+  ignorierten `artifacts/`-Ordner.
+- **Grenzen:** 150 % Skalierung nicht gesichtet (Prüfsystem 100 %, DPI 96); Deinstallation und
+  Neuinstallation nicht erneut ausgeführt (keine Adminrechte); Ko-fi-Tab blieb „Unbenannt“ –
+  Öffnen belegt, Seitenaufbau nicht bewertet.
+- **Nächste Schritte:** GitHub Release 0.4.3 mit MSI/ZIP und Release-Notiz veröffentlichen; 150 %-
+  Skalierung und Deinstallations-/Neuinstallationsgang bei Gelegenheit nachholen.
+
 ## Stand 11.12.2026 (dreiunddreißigster Teil): Support-Links auf der Startseite – 0.4.3 paketiert
 
 - **Auslöser:** Nach der Installation von 0.4.2 meldete `Kodiman_Himself`, die neuen Sachen nicht zu
