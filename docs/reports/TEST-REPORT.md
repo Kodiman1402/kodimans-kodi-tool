@@ -1,11 +1,11 @@
 # Testbericht – Entwicklungsstand
 
-> **Standhinweis (10.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 10.12.2026 (einundzwanzigster Teil) – Version 0.4.1“. Die Zeilen
+> **Standhinweis (11.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
+> Ergänzung ist „Messstand 11.12.2026 (zweiunddreißigster Teil) – Version 0.4.2“. Die Zeilen
 > direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
-> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.1**
-> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.1.md`).
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.2**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.2.md`).
 
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
@@ -772,4 +772,39 @@ ADB-Seite (`AdbViewModel`): Werkzeugsuche, Versionsprüfung, Geräteliste, Gerä
 **Nicht geprüft.** Lauf auf macOS (weiterhin kein macOS vorhanden); Gerätezugriff (kein Gerät
 angeschlossen, deshalb Eigenschaften und Ursachen nur gegen den Stub); Sicherung, Installation,
 Kodi-Steuerung, `.app`-Bundle.
+
+## Messstand 11.12.2026 (zweiunddreißigster Teil) – Version 0.4.2: Markenbild, Name, Links
+
+**Anlass.** `Kodiman_Himself` lieferte das Gecko-Logo und wünschte es als echtes Anwendungssymbol,
+außerdem den Namen „Kodimans Kodi Tool“ überall und vier Support-Links auf der Über-Seite.
+
+**Änderungen.** `scripts/make-icon.ps1` neu (Rand-Flood-Fill nur für zusammenhängendes Fast-Weiß,
+Zuschnitt auf den sichtbaren Rand, zehn Größen 16–256 px, DIB bis 96 px, PNG für 128/256, Selbstprüfung);
+`assets/Icons/Kodimans.Kodi.Tool.ico` **196 823 Byte**; Einbau als `ApplicationIcon`, WPF-Ressource,
+`Window.Icon` und MSI-`AppIcon`/`ARPPRODUCTICON`. Seitenleiste **KODIMANS**, Warndialog über
+`AppPaths.ProductName`. Neu `ProductLinks` mit vier festen https-Adressen und `TryOpen` (nur https,
+Standardbrowser, Fehlertext nur mit Host); vier Befehle im `ShellViewModel`, vier Knöpfe und ein
+Live-Feld auf der Über-Seite, kein automatisches Öffnen. Version **0.4.2** in
+`Directory.Build.props`.
+
+**Belegt.**
+
+- Release-Build: **0 Warnungen/0 Fehler**. `scripts/test.ps1`: Exit 0, **379 `PASS`/0 `FAIL`/1
+  `SKIP`** (vorher 378); neuer Test „Über-Seite: vier feste Links, nur auf Klick“ bestanden,
+  Live-Region-Prüfung auf 22 Statusfelder erweitert.
+- Symbol: ICO mit zehn Bildern und 196 823 Byte (Selbstprüfung im Skript); Publish-EXE meldet
+  0.4.2.0 und liefert über `Icon.ExtractAssociatedIcon` ein 32 × 32-Symbol; der Symbol-Stream
+  `Icon.AppIcon` ist in der MSI vorhanden.
+- Installer 0.4.2: MSI **52 076 544 Byte** (SHA-256
+  `83640107B63B07CC31E94F739403978B600D252C34AB343BEAFB8E2DDCA0ABA0`), portables ZIP
+  **62 764 774 Byte** (SHA-256
+  `BA8A37010469635D1B7221C16DBA79A15346F6DBA8F8309C9CE22DF2E13FD921`); beide aus demselben
+  self-contained Publish; `wix msi validate` Exit 0 (ICE43/ICE57 wie dokumentiert unterdrückt).
+- Programmstart: Fenstertitel „Kodimans Kodi Tool – Alpha“, Fenster blieb offen (manuell beendet).
+
+**Nicht geprüft.** Kein Link wurde angeklickt (kein Browserstart, keine Netzverbindung), damit sind
+Browseraufruf und Zielseiten unbelegt; 0.4.2-MSI nicht installiert (Verknüpfungssymbole,
+Deinstallation offen); 16-px-Darstellung und hohe Skalierung nicht gesichtet; Avalonia-/macOS-Fassung
+ohne eigenes Symbol.
+
 

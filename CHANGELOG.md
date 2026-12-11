@@ -2,6 +2,25 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Gecko-Logo, Name und Support-Links (11.12.2026):** Das gelieferte Markenbild
+  `assets/Icons/Kodiman.Kodi.Tool.png` (1254 × 1254) ersetzt den gezeichneten Platzhalter. Das neu
+  geschriebene `scripts/make-icon.ps1` entfernt per Rand-Flood-Fill nur zusammenhängendes Fast-Weiß
+  (eingeschlossene helle Flächen bleiben), schneidet auf den sichtbaren Rand zu und schreibt zehn
+  Größen (16–256 px; DIB bis 96 px, PNG für 128/256) nach
+  `assets/Icons/Kodimans.Kodi.Tool.ico` (**196 823 Byte**), mit Selbstprüfung von Kopf, Verzeichnis
+  und Längen; die EXE trägt es als `ApplicationIcon`, das Fenster als Ressource, die MSI als
+  `AppIcon`/`ARPPRODUCTICON` und an beiden Verknüpfungen. Die Seitenleiste zeigt **KODIMANS**, der
+  Start-Warndialog nutzt `AppPaths.ProductName` statt „Kodimans All-In-One“. Neu
+  `src/Kodimans.App/ProductLinks.cs` mit vier festen **https**-Adressen (Ko-fi, Webseite, GitHub,
+  Telegram); `TryOpen` startet nur absolute https-Adressen im Standardbrowser, fängt Fehler ab und
+  nennt nur den Host. Die Über-Seite hat vier Knöpfe (Tooltip, Automationsname) und ein Live-Feld
+  (`LinkStatus`), der Detailtext keine rohen URLs mehr; geöffnet wird ausschließlich auf Klick.
+  **Belegt:** neuer App-Test für exakte Adressen und Befehle ohne Browserstart, Live-Region-Prüfung
+  21 → **22** Statusfelder, `scripts/test.ps1` Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`** (vorher
+  378), Release-Build 0 Warnungen/0 Fehler, MSI/Portable-ZIP **0.4.2** gebaut (`wix msi validate`
+  Exit 0), Publish-EXE 0.4.2.0 mit 32 × 32-Symbol. **Offen:** Links nicht angeklickt, 0.4.2-MSI
+  nicht installiert, kleine Symbolgrößen nicht gesichtet, Avalonia-/macOS-Fassung ohne Symbol.
+
 - **macOS-Fassung: Kodi-Sitzung, Ablage-Ansicht und `.app`-Bündel (10.12.2026):** Drei offene Punkte
   der plattformübergreifenden Fassung sind geschlossen. (1) **Kodi-Sitzung** in
   `Kodimans.App.Cross`: Adresse prüfen (`KodiHttpEndpoint.TryCreate`), **ein** `JSONRPC.Ping`, Sitzung

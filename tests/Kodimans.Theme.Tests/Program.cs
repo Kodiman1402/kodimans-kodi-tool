@@ -99,7 +99,7 @@ try
         ("MutedBrush", "SidebarBrush", "Statustext in Seitenleiste"),
         ("MutedBrush", "CardBrush", "Deaktivierte Schaltfläche"),
         ("AccentBrush", "PageBrush", "Akzenttext auf Seitenfläche"),
-        ("AccentBrush", "SidebarBrush", "KODIMAN-Titel in Seitenleiste"),
+        ("AccentBrush", "SidebarBrush", "KODIMANS-Titel in Seitenleiste"),
         ("AccentBrush", "CardBrush", "Abschnittstitel auf Karte"),
         ("DetailBrush", "CardBrush", "Detailtext auf Karte")
     };

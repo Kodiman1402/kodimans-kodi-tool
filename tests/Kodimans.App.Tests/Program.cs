@@ -2278,6 +2278,44 @@ tests.Add(("Fire-TV-Seite ist ohne Werkzeug gesperrt und zeigt keine vollständi
 tests.Add(("Vega-Seite prüft genau eine Adresse und nennt jede Sperre mit Grund", CheckVegaPage));
 
 
+async Task CheckAboutPage()
+{
+    var vm = Fresh();
+    Check(!vm.IsAbout && vm.LinkStatus.Length == 0, "Über-Seite oder Linkstatus ist vor dem Öffnen bereits gesetzt");
+    var notified = new List<string>();
+    vm.PropertyChanged += (_, args) => notified.Add(args.PropertyName ?? "");
+    vm.ShowAboutCommand.Execute(null);
+    Check(vm.IsAbout && !vm.IsDashboard, "Über-Seite wurde nicht geöffnet");
+    Check(notified.Contains(nameof(vm.IsAbout)) && notified.Contains(nameof(vm.DetailText)),
+        "Seitenwechsel meldet die Über-Seite nicht");
+    Check(vm.PageSubtitle == "Kodimans Kodi Tool", "Untertitel nennt nicht den Produktnamen: " + vm.PageSubtitle);
+
+    var expected = new (string Address, string Actual)[]
+    {
+        ("https://ko-fi.com/kodimanhimself", vm.SupportLink),
+        ("https://website.kodiman.uk/", vm.WebsiteLink),
+        ("https://kodiman1402.github.io/", vm.GitHubLink),
+        ("https://t.me/Kodiman", vm.TelegramLink)
+    };
+    foreach (var (address, actual) in expected)
+    {
+        Check(actual == address, $"Adresse weicht ab: erwartet {address}, angezeigt {actual}");
+        Check(Uri.TryCreate(actual, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Length > 0,
+            "Link ist keine vollständige https-Adresse: " + actual);
+    }
+
+    Check(vm.OpenSupportCommand.CanExecute(null) && vm.OpenWebsiteCommand.CanExecute(null) &&
+        vm.OpenGitHubCommand.CanExecute(null) && vm.OpenTelegramCommand.CanExecute(null),
+        "Mindestens ein Linkbefehl ist nicht ausführbar");
+    Check(vm.DetailText.Contains("Standardbrowser", StringComparison.Ordinal) &&
+        !vm.DetailText.Contains("ko-fi", StringComparison.OrdinalIgnoreCase),
+        "Detailtext verweist nicht auf die Knöpfe oder wiederholt die Adressen");
+    Check(vm.LinkStatus.Length == 0, "Ein Test hat ohne Klick einen Browserstart ausgelöst");
+    await Task.CompletedTask;
+}
+tests.Add(("Über-Seite bietet feste https-Links ohne automatisches Öffnen", CheckAboutPage));
+
+
 int failed = 0;
 
 foreach (var (name, run) in tests)

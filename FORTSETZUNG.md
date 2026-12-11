@@ -1,5 +1,55 @@
 # Fortsetzung
 
+## Stand 11.12.2026 (zweiunddreißigster Teil): Gecko-Logo, Name und Support-Links – 0.4.2 paketiert
+
+- **Wunsch von `Kodiman_Himself`:** Das gelieferte Gecko-Logo soll das **echte** Anwendungssymbol
+  sein (Fenster, Taskleiste, EXE, Installer), die Anwendung soll überall **Kodimans Kodi Tool**
+  heißen, und die Seite „Über“ soll **Ko-fi, Webseite, GitHub und Telegram** verlinken.
+- **Symbol:** Quelle ist die gelieferte Datei `assets/Icons/Kodiman.Kodi.Tool.png` (1254 × 1254 px,
+  versioniert). `scripts/make-icon.ps1` ist neu geschrieben: Es entfernt **nur das vom Rand
+  zusammenhängende** Fast-Weiß (Kanäle ≥ 235, Abweichung ≤ 12, 4er-Nachbarschaft, Start an allen
+  Rändern) und macht es transparent; eingeschlossene helle Flächen (etwa im Buchstaben „K“ oder in
+  den Brillengläsern) bleiben erhalten. Danach quadratischer Zuschnitt auf den sichtbaren Rand mit
+  2 % Luft. Ausgabe: zehn Größen (16–256 px), 16–96 px als 32-Bit-DIB mit AND-Maske, 128 und 256 px
+  als eingebettetes PNG; Kopf, Verzeichnis und Datenlängen prüft das Skript selbst. Ergebnis:
+  `assets/Icons/Kodimans.Kodi.Tool.ico`, **196 823 Byte**. Der alte Zeichner bleibt als
+  `scripts/make-icon-placeholder.ps1` erhalten, wird aber nicht mehr verwendet.
+- **Einbau:** `<ApplicationIcon>` in `Kodimans.App.csproj` (EXE), dieselbe Datei als
+  `<Resource Include=… Link="Assets/Kodimans.Kodi.Tool.ico" />` und `Icon=` am Fenster; die MSI
+  nutzt weiterhin denselben Pfad über `$(var.IconPath)` für `Icon`/`ARPPRODUCTICON` und beide
+  Verknüpfungen.
+- **Name:** Seitenleiste zeigt jetzt **KODIMANS**; der Warndialog beim Start nennt
+  `AppPaths.ProductName` statt „Kodimans All-In-One“. Produktname, Fenstertitel und MSI-Anzeigename
+  waren bereits „Kodimans Kodi Tool“. Keine „Kodiman“-Reststelle in der Oberfläche gefunden.
+- **Links:** Neu `src/Kodimans.App/ProductLinks.cs` mit vier festen **https**-Adressen und `TryOpen`.
+  `TryOpen` akzeptiert nur absolute https-Adressen und startet den Standardbrowser; Fehler werden
+  abgefangen und nennen **nur den Host**, nie die volle Adresse oder Systemtexte. Im
+  `ShellViewModel` vier Befehle, vier Anzeigeadressen und ein Statusfeld; auf der Über-Seite vier
+  Knöpfe mit Tooltip und Automationsnamen sowie ein Live-Feld (`AutomationId="AboutLinkStatus"`).
+  **Nichts wird beim Laden geöffnet**, nichts gespeichert und nichts übertragen außer der Adresse an
+  den Browser nach ausdrücklichem Klick. Der Detailtext nennt keine rohen URLs mehr.
+- **Version 0.4.2:** 0.4.1 ist veröffentlicht (mit Platzhalter-Symbol); deshalb neue Version statt
+  stillem Austausch derselben Pakete. `Directory.Build.props` = 0.4.2 / 0.4.2.0.
+- **Tests:** Neuer App-Test `Über-Seite: vier feste Links, nur auf Klick` (exakte Adressen, https und
+  Host, alle vier Befehle ausführbar, `IsAbout`/`DetailText`-Meldungen, Status bleibt leer, also
+  kein Browserstart im Test); Live-Region-Prüfung von **21 auf 22** Statusfelder erweitert und
+  `LinkStatus` ausdrücklich verlangt. `scripts/test.ps1`: Exit 0, **379 `PASS`/0 `FAIL`/1 `SKIP`**
+  (vorher 378).
+- **Nachweise:** Release-Build 0 Warnungen/0 Fehler; Installer neu gebaut:
+  `Kodimans.Kodi.Tool-0.4.2-x64.msi` **52 076 544 Byte**, portables ZIP **62 764 774 Byte**,
+  `wix msi validate` Exit 0 (ICE43/ICE57 wie bisher dokumentiert unterdrückt); Publish-EXE meldet
+  Produktversion `0.4.2+…` und trägt ein 32 × 32-Symbol (`Icon.ExtractAssociatedIcon`); in der MSI
+  ist der Symbol-Stream `Icon.AppIcon` vorhanden; Start des gebauten Programms zeigt Titel
+  „Kodimans Kodi Tool – Alpha“, und das Fenster blieb offen (manuell beendet).
+- **Grenzen:** Der Test **klickt die Links nicht an** (kein Browserstart, keine Netzverbindung);
+  geprüft sind Adresse, Befehlsausführbarkeit und der sichere `TryOpen`-Pfad. Die 0.4.2-MSI wurde
+  **nicht installiert**; Symbol in Startmenü/Desktop und die 16-px-Darstellung auf echtem Bildschirm
+  stehen noch aus. Die Avalonia-/macOS-Fassung hat weiterhin kein eigenes Symbol (kein `.icns`).
+- **Nächste Schritte:** 0.4.2-MSI installieren und Symbol an beiden Verknüpfungen prüfen; Links im
+  installierten Paket anklicken (Ko-fi, Webseite, GitHub, Telegram); Sichtprüfung bei 100 % und
+  150 % Skalierung.
+
+
 ## Stand 10.12.2026 (einunddreißigster Teil): Kodi-Sitzung, Ablage-Ansicht und .app-Bündel
 
 - **Ausgangslage:** Phase 4 war belegt, aber die Avalonia-Fassung konnte weder eine Kodi-Verbindung
