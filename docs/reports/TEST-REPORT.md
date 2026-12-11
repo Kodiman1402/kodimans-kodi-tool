@@ -876,6 +876,8 @@ Links“.
   Jeder Prüftab wurde über die Tab-Schließen-Schaltfläche geschlossen; die Tab-Anzahl kehrte
   jeweils auf 6 zurück. Protokoll `artifacts/link-click-results.txt`, Bild
   `artifacts/installed-link-click.png` (beide nicht versioniert).
+- **Veröffentlichung:** GitHub Release **v0.4.3** (Pre-release) mit MSI, portables ZIP und
+  `SHA256SUMS.txt`: <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.3>.
 
 **Nicht geprüft.** 150 % Skalierung: Das Prüfsystem nutzt 100 % (DPI 96, primär 2560 × 1440;
 weitere Bildschirme 2194 × 1234 und 864 × 1536). Deinstallation und erneute Installation wurden

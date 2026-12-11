@@ -22,8 +22,9 @@
 - **Grenzen:** 150 % Skalierung nicht gesichtet (Prüfsystem 100 %, DPI 96); Deinstallation und
   Neuinstallation nicht erneut ausgeführt (keine Adminrechte); Ko-fi-Tab blieb „Unbenannt“ –
   Öffnen belegt, Seitenaufbau nicht bewertet.
-- **Nächste Schritte:** GitHub Release 0.4.3 mit MSI/ZIP und Release-Notiz veröffentlichen; 150 %-
-  Skalierung und Deinstallations-/Neuinstallationsgang bei Gelegenheit nachholen.
+- **Nächste Schritte:** GitHub Release **v0.4.3** (Pre-release) mit MSI, ZIP und `SHA256SUMS.txt`
+  ist veröffentlicht: <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.3>.
+  Offen bleiben nur der 150 %-Skalierungsblick und ein erneuter Deinstallations-/Neuinstallationsgang.
 
 ## Stand 11.12.2026 (dreiunddreißigster Teil): Support-Links auf der Startseite – 0.4.3 paketiert
 
