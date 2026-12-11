@@ -7,10 +7,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- Eigenes Anwendungssymbol (seit 0.4.1). Erzeugt von scripts/make-icon.ps1; die Datei ist
-         versioniert, damit ein Build ohne PowerShell-Zeichnen reproduzierbar bleibt. -->
+    <!-- Eigenes Anwendungssymbol (seit 0.4.1, geliefertes Markenbild seit 0.4.2). Erzeugt von
+         scripts/make-icon.ps1; die Datei ist versioniert, damit ein Build ohne PowerShell-Zeichnen
+         reproduzierbar bleibt. -->
     <ApplicationIcon>..\..\assets\Icons\Kodimans.Kodi.Tool.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Dasselbe Symbol zusätzlich als WPF-Ressource: Window.Icon lädt es beim Start, damit
+         Titelleiste und Taskleiste das Markenbild zeigen. Die 256er-PNG-Fassung (transparent,
+         aus dem ICO erzeugt) zeigt das Markenzeichen zusätzlich im Fensterinhalt. -->
+    <Resource Include="..\..\assets\Icons\Kodimans.Kodi.Tool.ico" Link="Assets\Kodimans.Kodi.Tool.ico" />
+    <Resource Include="..\..\assets\Icons\Kodimans.Kodi.Tool-256.png" Link="Assets\Kodimans.Kodi.Tool-256.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Kodimans.LocalAccess\Kodimans.LocalAccess.csproj" />

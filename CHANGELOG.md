@@ -2,6 +2,60 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Gecko-Markenzeichen im Fensterinhalt (11.12.2026, 0.4.4):** Das Markenbild war bisher nur in
+  Titelleiste, Taskleiste, EXE/MSI, Deinstallationsliste und Verknüpfungen sichtbar, nicht im
+  Fenster selbst. Die Seitenleiste zeigt jetzt über **KODIMANS** das Gecko-Logo (64 × 64 px,
+  transparent) auf jeder Seite. Neu `assets/Icons/Kodimans.Kodi.Tool-256.png` (256 × 256 px,
+  89 695 Byte), erzeugt mit `scripts/make-icon.ps1` (die 256er-PNG ist dort das Standardziel) aus
+  derselben Quelle wie das
+  bytegleich gebliebene ICO; `Kodimans.App.csproj` bettet sie als WPF-`Resource`
+  (`Assets/Kodimans.Kodi.Tool-256.png`) ein. Das Bild sitzt in einem `Label` mit
+  `AutomationId="AppBrandMark"` und Automationsnamen „Kodimans Kodi Tool – Markenzeichen“, damit
+  UI Automation es findet. **Belegt:** Release-Build 0 Warnungen/0 Fehler, `scripts/test.ps1`
+  Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`**, neuer FlaUI-Test
+  `Startseite_Zeigt_Das_Markenzeichen` (sichtbar, ≥ 48 px), UITests **3/3**, Sichtprüfung von
+  Release- und Publish-Build (**ALPHA · 0.4.4**, Logo über **KODIMANS**), MSI
+  **52 088 832 Byte** (SHA-256 `5CDE2509…46B2`), ZIP **62 856 190 Byte** (SHA-256
+  `B4D6BF6F…B003`), `wix msi validate` Exit 0, Publish-EXE **0.4.4.0**. GitHub Release
+  **v0.4.4** (Pre-release) mit MSI, ZIP und `SHA256SUMS.txt` ist veröffentlicht:
+  <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.4>. **Offen:** 0.4.4-MSI
+  noch nicht installiert (keine Adminrechte; 0.4.3 bleibt installiert), 150 % Skalierung nicht
+  gesichtet.
+
+- **Support-Links zusätzlich auf der Startseite (11.12.2026, 0.4.3):** Nach der Installation von
+  0.4.2 waren die vier Links nur auf „Über das Programm“ zu finden. Die Startseite zeigt jetzt über
+  der Übersicht die Karte „Unterstützen und Links“ mit denselben vier Knöpfen (Ko-fi, Webseite,
+  GitHub, Telegram), denselben Befehlen und demselben sicheren `TryOpen`-Pfad; nichts wird beim Laden
+  geöffnet. Die Knöpfe haben eigene Automationsnamen und `AutomationId`s, der Linkstatus ist auf der
+  Startseite ein zweites Live-Feld (`DashboardLinkStatus`). **Belegt:** Live-Region-Prüfung 22 → 23
+  Statusfelder mit zwei `LinkStatus`-Einbindungen, neuer FlaUI-Test für die vier Knöpfe im laufenden
+  Fenster (UITests 2/2), `scripts/test.ps1` Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
+  0 Warnungen/0 Fehler, MSI/ZIP **0.4.3** gebaut und `wix msi validate` Exit 0, Publish-EXE 0.4.3.0.
+  **Installiert und geprüft (11.12.2026):** 0.4.3 per-machine installiert (0.4.2 entfernt), Startseite
+  mit **ALPHA · 0.4.3** und vier Knöpfen; alle vier Links im installierten Programm geöffnet
+  (Chrome-Tab mit erwartetem Ziel). GitHub Release **v0.4.3** mit MSI, ZIP und `SHA256SUMS.txt`
+  veröffentlicht. **Offen:** nur 150 % Skalierung und ein erneuter Deinstallations-/Neuinstallationsgang.
+
+- **Gecko-Logo, Name und Support-Links (11.12.2026):** Das gelieferte Markenbild
+  `assets/Icons/Kodiman.Kodi.Tool.png` (1254 × 1254) ersetzt den gezeichneten Platzhalter. Das neu
+  geschriebene `scripts/make-icon.ps1` entfernt per Rand-Flood-Fill nur zusammenhängendes Fast-Weiß
+  (eingeschlossene helle Flächen bleiben), schneidet auf den sichtbaren Rand zu und schreibt zehn
+  Größen (16–256 px; DIB bis 96 px, PNG für 128/256) nach
+  `assets/Icons/Kodimans.Kodi.Tool.ico` (**196 823 Byte**), mit Selbstprüfung von Kopf, Verzeichnis
+  und Längen; die EXE trägt es als `ApplicationIcon`, das Fenster als Ressource, die MSI als
+  `AppIcon`/`ARPPRODUCTICON` und an beiden Verknüpfungen. Die Seitenleiste zeigt **KODIMANS**, der
+  Start-Warndialog nutzt `AppPaths.ProductName` statt „Kodimans All-In-One“. Neu
+  `src/Kodimans.App/ProductLinks.cs` mit vier festen **https**-Adressen (Ko-fi, Webseite, GitHub,
+  Telegram); `TryOpen` startet nur absolute https-Adressen im Standardbrowser, fängt Fehler ab und
+  nennt nur den Host. Die Über-Seite hat vier Knöpfe (Tooltip, Automationsname) und ein Live-Feld
+  (`LinkStatus`), der Detailtext keine rohen URLs mehr; geöffnet wird ausschließlich auf Klick.
+  **Belegt:** neuer App-Test für exakte Adressen und Befehle ohne Browserstart, Live-Region-Prüfung
+  21 → **22** Statusfelder, `scripts/test.ps1` Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`** (vorher
+  378), Release-Build 0 Warnungen/0 Fehler, MSI/Portable-ZIP **0.4.2** gebaut (`wix msi validate`
+  Exit 0), Publish-EXE 0.4.2.0 mit 32 × 32-Symbol. **Offen:** Links nicht angeklickt, Darstellung bei
+  150 % Skalierung nicht gesichtet. Die 0.4.2-MSI wurde am 11.12.2026 installiert (Status 0); die
+  installierte Oberfläche zeigt KODIMANS, ALPHA · 0.4.2 und die vier Link-Knöpfe.
+
 - **macOS-Fassung: Kodi-Sitzung, Ablage-Ansicht und `.app`-Bündel (10.12.2026):** Drei offene Punkte
   der plattformübergreifenden Fassung sind geschlossen. (1) **Kodi-Sitzung** in
   `Kodimans.App.Cross`: Adresse prüfen (`KodiHttpEndpoint.TryCreate`), **ein** `JSONRPC.Ping`, Sitzung

@@ -35,6 +35,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private string? _restoreArchive;
     private string? _restoreDestination;
     private string _page = "dashboard";
+    private string _linkStatus = "";
     private CancellationTokenSource? _scanCancellation;
     private bool _isScanning;
     private string _scanStatus = "Noch nicht geprüft.";
@@ -73,6 +74,10 @@ public sealed class ShellViewModel : INotifyPropertyChanged
         ShowVegaCommand = new Command(() => SetPage("vega"));
         ShowBackupCommand = new Command(() => SetPage("backup"));
         ShowAboutCommand = new Command(() => SetPage("about"));
+        OpenSupportCommand = new Command(() => OpenLink(ProductLinks.Support));
+        OpenWebsiteCommand = new Command(() => OpenLink(ProductLinks.Website));
+        OpenGitHubCommand = new Command(() => OpenLink(ProductLinks.GitHub));
+        OpenTelegramCommand = new Command(() => OpenLink(ProductLinks.Telegram));
         RefreshDashboardCommand = new Command(RefreshDashboard);
         ScanCommand = new Command(async () => await ScanAsync(), () => !IsScanning);
         SelectFolderCommand = new Command(SelectFolder, () => !IsScanning);
@@ -109,6 +114,17 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     /// </summary>
     public DeviceDiscoveryViewModel Discovery { get; }
     public ICommand ShowAboutCommand { get; }
+    public ICommand OpenSupportCommand { get; }
+    public ICommand OpenWebsiteCommand { get; }
+    public ICommand OpenGitHubCommand { get; }
+    public ICommand OpenTelegramCommand { get; }
+    /// <summary>Adresse hinter dem Ko-fi-Knopf; nur zur Anzeige im Tooltip, nie veränderbar.</summary>
+    public string SupportLink => ProductLinks.Support;
+    public string WebsiteLink => ProductLinks.Website;
+    public string GitHubLink => ProductLinks.GitHub;
+    public string TelegramLink => ProductLinks.Telegram;
+    /// <summary>Ergebnis des letzten Link-Klicks als fester Text; ohne Klick leer.</summary>
+    public string LinkStatus { get => _linkStatus; private set { _linkStatus = value; OnPropertyChanged(); } }
     public ICommand RefreshDashboardCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand SelectFolderCommand { get; }
@@ -153,6 +169,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public bool IsNetwork => _page == "network";
     public bool IsFireTv => _page == "firetv";
     public bool IsVega => _page == "vega";
+    public bool IsAbout => _page == "about";
     public bool IsScanning { get => _isScanning; private set { _isScanning = value; OnPropertyChanged(); CommandManager.InvalidateRequerySuggested(); } }
     public string ScanStatus { get => _scanStatus; private set { _scanStatus = value; OnPropertyChanged(); } }
     public string ScanResults { get => _scanResults; private set { _scanResults = value; OnPropertyChanged(); } }
@@ -175,7 +192,7 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     public string DetailTitle => _page switch { "about" => "Datenschutz und Betrieb", "backup" => "Hinweise zu Wiederherstellung und Journal", "firetv" => "Hinweise zu Geräten und Journal", "vega" => "Hinweise zu Diagnose und Journal", _ => "Entwicklungsstand" };
     public string DetailText => _page switch
     {
-        "about" => "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation. Unterstützt meine Arbeit mit einem Kaffee: ko-fi.com/kodimanhimself · Telegram: t.me/Kodiman · Webseite: website.kodiman.uk",
+        "about" => "Diese Grundoberfläche überträgt keine Daten und führt keine verändernden Kodi-Aktionen aus. Die Knöpfe darüber öffnen Unterstützung, Webseite, GitHub und Telegram im Standardbrowser; das Werkzeug selbst sendet dabei nichts. Der Entwicklungsstand und die nächsten Schritte stehen in der Projektdokumentation.",
         "backup" => "Jede Datei wird über eine temporäre Nachbardatei atomar veröffentlicht; ein Abbruch oder Fehler hinterlässt kein halb geschriebenes Ziel. Identische vorhandene Dateien bleiben unverändert. Verweigerungen, Abbrüche und Fehler werden mit festen Codes im Journal vermerkt. Kodi sollte während Sicherung und Wiederherstellung geschlossen sein.",
         "firetv" => "Seriennummern werden nur gekürzt angezeigt; Adressen, gefundene Gerätenamen, Pairing-Codes und Rohausgaben von adb gelangen nie in das Journal. Feste Codes (AdbBackup*, AdbRestore*, AdbInstall*, DeviceDiscovery*, DeviceDescription*) mit Zeit und Schweregrad genügen zur Nachvollziehbarkeit. Es gibt kein Polling, keine Wiederholung und kein force-stop. Ohne angeschlossenes Gerät bleibt jeder Nachweis auf der sicheren Seite eine Verweigerung – das ist kein Erfolgsnachweis.",
         "vega" => "Je Aktion entsteht genau ein Journalcode mit Zeit und Schweregrad: VegaProbeStarted, VegaProbeAnswered, VegaProbeUnanswered, VegaProbeCancelled oder VegaProbeFailed. Adresse, Port, Gerätekennung und Antwortinhalt gelangen in keine Datei und in keinen Journalcode. Ohne echte Vega-Hardware ist die Diagnose nur gegen Testserver belegt – das ist kein Erfolgsnachweis, und ein offener Port bleibt ein Verdacht.",
@@ -1083,8 +1100,18 @@ public sealed class ShellViewModel : INotifyPropertyChanged
     private void SetPage(string page)
     {
         _page = page;
-        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(IsDashboard), nameof(IsFireTv), nameof(IsVega), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(IsExplorer), nameof(IsNetwork), nameof(IsBackup), nameof(IsDashboard), nameof(IsFireTv), nameof(IsVega), nameof(IsAbout), nameof(PageTitle), nameof(PageSubtitle), nameof(SectionTitle), nameof(SectionText), nameof(DetailTitle), nameof(DetailText) }) OnPropertyChanged(name);
         if (page == "dashboard") RefreshDashboard();
+    }
+
+    /// <summary>
+    /// Öffnet eine der fest hinterlegten Projektadressen. Der Status nennt nur Host und Ergebnis,
+    /// nie die vollständige Adresse oder eine Laufzeitmeldung des Browsers.
+    /// </summary>
+    private void OpenLink(string address)
+    {
+        ProductLinks.TryOpen(address, out var message);
+        LinkStatus = message;
     }
 
     /// <summary>Angezeigte Version aus der Assembly; eine Quelle ist `Directory.Build.props`.</summary>

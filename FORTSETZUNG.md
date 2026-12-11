@@ -1,5 +1,154 @@
 # Fortsetzung
 
+## Stand 11.12.2026 (fünfunddreißigster Teil): Gecko-Logo im Fensterinhalt – 0.4.4 paketiert
+
+- **Auslöser:** `Kodiman_Himself` fragte, wo das Markenzeichen zu sehen sei. Es lag nur in
+  Titelleiste, Taskleiste, EXE/MSI, Deinstallationsliste und Verknüpfungen; die Seitenleiste
+  zeigte ausschließlich **KODIMANS** / **Kodi Tool**. Wunsch: „Im Fensterinhalt auch einbauen“.
+- **Änderung:** Über **KODIMANS** steht jetzt das Gecko-Logo, 64 × 64 px, transparent, auf jeder
+  Seite. Neu `assets/Icons/Kodimans.Kodi.Tool-256.png` (256 × 256 px, **89 695 Byte**), erzeugt
+  mit `scripts/make-icon.ps1` (Standardziel); das ICO blieb bytegleich
+  (`0F4F246E…52D87`). `Kodimans.App.csproj` bindet die PNG als WPF-`Resource` mit Link
+  `Assets/Kodimans.Kodi.Tool-256.png` ein. Das Bild sitzt in einem `Label` mit
+  `AutomationId="AppBrandMark"` und Automationsnamen „Kodimans Kodi Tool – Markenzeichen“; das
+  Label stellt die Auffindbarkeit über UI Automation sicher.
+- **Version 0.4.4:** `Directory.Build.props` = 0.4.4 / 0.4.4.0; die MSI entfernt 0.4.3 per
+  `MajorUpgrade`.
+- **Tests:** Release-Build **0 Warnungen/0 Fehler**; `scripts/test.ps1` **Exit 0**,
+  **379 `PASS`/0 `FAIL`/1 `SKIP`**; neuer FlaUI-Test `Startseite_Zeigt_Das_Markenzeichen`
+  (Element vorhanden, nicht außerhalb des Bildschirms, ≥ 48 px breit), UITests **3/3**.
+- **Sichtprüfung:** Release- und Publish-Build zeigen das Logo über **KODIMANS** und
+  **ALPHA · 0.4.4**; UI Automation liest `Text 'Kodimans Kodi Tool - Markenzeichen'
+  [AppBrandMark]`. Bilder `artifacts/dashboard-brand-0.4.4.png` und
+  `artifacts/installer/publish-dashboard-0.4.4.png` (nicht versioniert).
+- **Pakete:** MSI `Kodimans.Kodi.Tool-0.4.4-x64.msi` **52 088 832 Byte** (SHA-256
+  `5CDE250913CFA32D2B905564FD475AA1EC1E7E9A2D11CCA65BAFF7E7E6A646B2`), portables ZIP
+  **62 856 190 Byte** (SHA-256
+  `B4D6BF6F5F54F4F51A0AAD0429EA411C8316EEA002A15A796FCFD8243F25B003`), `wix msi validate`
+  Exit 0 (bekannte ICE61-Warnung dokumentiert); Publish-EXE **0.4.4.0**, **359 936 Byte**,
+  SHA-256 `4F25211766BD2366BDB44081D8E715D93C81464C10EF7D7AC5FB422243D37288`.
+- **Grenzen:** Die 0.4.4-MSI ist **noch nicht installiert** (keine Adminrechte; installiert
+  bleibt 0.4.3). 150 % Skalierung weiterhin nicht gesichtet; keine Codesignatur.
+- **Nächste Schritte:** GitHub Release **v0.4.4** (Pre-release) mit MSI, ZIP und
+  `SHA256SUMS.txt` ist veröffentlicht:
+  <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.4>. Die 0.4.4-MSI als
+  Administrator installieren, Logo und **ALPHA · 0.4.4** im installierten Fenster sichten,
+  Deinstallationsliste prüfen; danach 150 %-Skalierung und ein sauberer
+  Deinstallations-/Neuinstallationsgang.
+
+
+## Stand 11.12.2026 (vierunddreißigster Teil): 0.4.3 installiert – Startseiten-Links belegt
+
+- **Installation durch `Kodiman_Himself`:** 0.4.3-MSI als Administrator installiert; die
+  Deinstallationsliste führt nur noch **Kodimans Kodi Tool 0.4.3** (0.4.2 entfernt).
+  `C:\Program Files\Kodimans Kodi Tool\Kodimans.App.exe` = Dateiversion **0.4.3.0**, **359 936
+  Byte**, SHA-256 `5B3FC098…985B5` – bytegleich mit dem Publish-Build.
+- **Sichtprüfung:** installiertes Programm gestartet, per UI Automation gelesen: **ALPHA · 0.4.3**,
+  Karte „Unterstützen und Links“, vier Knöpfe (`DashboardSupportButton`, `DashboardWebsiteButton`,
+  `DashboardGitHubButton`, `DashboardTelegramButton`), Live-Feld `DashboardLinkStatus`;
+  Bildschirmfoto `artifacts/installed-dashboard-0.4.3.png` (nicht versioniert).
+- **Linkklicks real belegt:** Alle vier Knöpfe im installierten Programm ausgelöst. Status jeweils
+  „Im Standardbrowser geöffnet: <Host>.“ für `website.kodiman.uk`, `kodiman1402.github.io`,
+  `ko-fi.com`, `t.me`; Chrome öffnete je einen neuen Tab (u. a. „KODIMAN - Home“, „Kodiman_Himself
+  – Official Portfolio“, „Telegram: Contact @Kodiman“). Prüftabs über die Tab-Schließen-Schaltfläche
+  geschlossen, Tab-Anzahl jeweils zurück auf 6. Protokoll `artifacts/link-click-results.txt`.
+- **Hilfsmittel:** `artifacts/check-installed-ui.ps1` um `-ClickLink <AutomationId>` erweitert
+  (Knopf auslösen, drei Sekunden warten, Baum erneut ausgeben); neues Prüfskript
+  `artifacts/verify-link-clicks.ps1` (Tabs vorher/nachher, Status, Tab schließen). Beide liegen im
+  ignorierten `artifacts/`-Ordner.
+- **Grenzen:** 150 % Skalierung nicht gesichtet (Prüfsystem 100 %, DPI 96); Deinstallation und
+  Neuinstallation nicht erneut ausgeführt (keine Adminrechte); Ko-fi-Tab blieb „Unbenannt“ –
+  Öffnen belegt, Seitenaufbau nicht bewertet.
+- **Nächste Schritte:** GitHub Release **v0.4.3** (Pre-release) mit MSI, ZIP und `SHA256SUMS.txt`
+  ist veröffentlicht: <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.3>.
+  Offen bleiben nur der 150 %-Skalierungsblick und ein erneuter Deinstallations-/Neuinstallationsgang.
+
+## Stand 11.12.2026 (dreiunddreißigster Teil): Support-Links auf der Startseite – 0.4.3 paketiert
+
+- **Auslöser:** Nach der Installation von 0.4.2 meldete `Kodiman_Himself`, die neuen Sachen nicht zu
+  sehen; das Bildschirmfoto zeigte die Startseite mit korrektem Gecko-Symbol, **KODIMANS** und
+  **ALPHA · 0.4.2**. Die vier Links lagen nur auf „Über das Programm“, also nicht dort, wo die App
+  startet.
+- **Änderung:** Die Startseite hat jetzt über der Übersicht die Karte **„Unterstützen und Links“**
+  mit denselben vier Knöpfen (Ko-fi, Webseite, GitHub, Telegram) und denselben Befehlen wie die
+  Über-Seite. Es wird weiterhin nur nach ausdrücklichem Klick genau eine feste **https**-Adresse über
+  `ProductLinks.TryOpen` geöffnet; beim Laden passiert nichts. Die Knöpfe haben eigene
+  Automationsnamen („Startseite: …“) und `AutomationId`s (`DashboardSupportButton` usw.); der
+  Linkstatus ist dort ein zweites Live-Feld (`DashboardLinkStatus`). Die Über-Seite bleibt unverändert.
+- **Version 0.4.3:** 0.4.2 ist installiert; eine nachträglich geänderte gleiche Version wäre kein
+  sauberes Upgrade. `Directory.Build.props` = 0.4.3 / 0.4.3.0, MSI mit `MajorUpgrade` entfernt 0.4.2.
+- **Tests:** Live-Region-Prüfung **22 → 23** Statusfelder, ausdrücklich **zwei** `LinkStatus`-
+  Einbindungen und `AutomationId="DashboardLinkStatus"`; neuer FlaUI-Test
+  `Startseite_Zeigt_Die_Vier_Linkknoepfe` (vier Knöpfe + Statusfeld im laufenden Fenster), UITests
+  **2/2** bestanden. `scripts/test.ps1`: **Exit 0**, **379 `PASS`/0 `FAIL`/1 `SKIP`** (unverändert;
+  UITests laufen nicht in diesem Skript). Release-Build 0 Warnungen/0 Fehler.
+- **Nachweise:** Sichtprüfung des Publish-Builds über UI Automation und Bildschirmfoto
+  `artifacts/dashboard-links.png` (Karte mit vier Knöpfen, **ALPHA · 0.4.3**); MSI
+  `Kodimans.Kodi.Tool-0.4.3-x64.msi` **52 068 352 Byte** (SHA-256 `888682F3…`), portables ZIP
+  **62 765 413 Byte** (SHA-256 `0CC260E1…`), `wix msi validate` Exit 0 (ICE61-Warnung bei gleicher
+  Version dokumentiert); Publish-EXE **0.4.3.0** mit 32 × 32-Symbol.
+- **Grenzen:** Die 0.4.3-MSI ist **noch nicht installiert** (diese Sitzung hat keine Adminrechte);
+  kein Link wurde angeklickt, 150 % Skalierung nicht gesichtet, Avalonia-/macOS-Fassung ohne Symbol.
+- **Nächste Schritte:** 0.4.3-MSI als Administrator installieren (Upgrade von 0.4.2), Startseite
+  sichten, Links einzeln anklicken, Skalierung prüfen; danach Release-Notiz und Pakete veröffentlichen
+  (GitHub Release erst nach Sichtprüfung).
+
+## Stand 11.12.2026 (zweiunddreißigster Teil): Gecko-Logo, Name und Support-Links – 0.4.2 paketiert
+
+- **Wunsch von `Kodiman_Himself`:** Das gelieferte Gecko-Logo soll das **echte** Anwendungssymbol
+  sein (Fenster, Taskleiste, EXE, Installer), die Anwendung soll überall **Kodimans Kodi Tool**
+  heißen, und die Seite „Über“ soll **Ko-fi, Webseite, GitHub und Telegram** verlinken.
+- **Symbol:** Quelle ist die gelieferte Datei `assets/Icons/Kodiman.Kodi.Tool.png` (1254 × 1254 px,
+  versioniert). `scripts/make-icon.ps1` ist neu geschrieben: Es entfernt **nur das vom Rand
+  zusammenhängende** Fast-Weiß (Kanäle ≥ 235, Abweichung ≤ 12, 4er-Nachbarschaft, Start an allen
+  Rändern) und macht es transparent; eingeschlossene helle Flächen (etwa im Buchstaben „K“ oder in
+  den Brillengläsern) bleiben erhalten. Danach quadratischer Zuschnitt auf den sichtbaren Rand mit
+  2 % Luft. Ausgabe: zehn Größen (16–256 px), 16–96 px als 32-Bit-DIB mit AND-Maske, 128 und 256 px
+  als eingebettetes PNG; Kopf, Verzeichnis und Datenlängen prüft das Skript selbst. Ergebnis:
+  `assets/Icons/Kodimans.Kodi.Tool.ico`, **196 823 Byte**. Der alte Zeichner bleibt als
+  `scripts/make-icon-placeholder.ps1` erhalten, wird aber nicht mehr verwendet.
+- **Einbau:** `<ApplicationIcon>` in `Kodimans.App.csproj` (EXE), dieselbe Datei als
+  `<Resource Include=… Link="Assets/Kodimans.Kodi.Tool.ico" />` und `Icon=` am Fenster; die MSI
+  nutzt weiterhin denselben Pfad über `$(var.IconPath)` für `Icon`/`ARPPRODUCTICON` und beide
+  Verknüpfungen.
+- **Name:** Seitenleiste zeigt jetzt **KODIMANS**; der Warndialog beim Start nennt
+  `AppPaths.ProductName` statt „Kodimans All-In-One“. Produktname, Fenstertitel und MSI-Anzeigename
+  waren bereits „Kodimans Kodi Tool“. Keine „Kodiman“-Reststelle in der Oberfläche gefunden.
+- **Links:** Neu `src/Kodimans.App/ProductLinks.cs` mit vier festen **https**-Adressen und `TryOpen`.
+  `TryOpen` akzeptiert nur absolute https-Adressen und startet den Standardbrowser; Fehler werden
+  abgefangen und nennen **nur den Host**, nie die volle Adresse oder Systemtexte. Im
+  `ShellViewModel` vier Befehle, vier Anzeigeadressen und ein Statusfeld; auf der Über-Seite vier
+  Knöpfe mit Tooltip und Automationsnamen sowie ein Live-Feld (`AutomationId="AboutLinkStatus"`).
+  **Nichts wird beim Laden geöffnet**, nichts gespeichert und nichts übertragen außer der Adresse an
+  den Browser nach ausdrücklichem Klick. Der Detailtext nennt keine rohen URLs mehr.
+- **Version 0.4.2:** 0.4.1 ist veröffentlicht (mit Platzhalter-Symbol); deshalb neue Version statt
+  stillem Austausch derselben Pakete. `Directory.Build.props` = 0.4.2 / 0.4.2.0.
+- **Tests:** Neuer App-Test `Über-Seite: vier feste Links, nur auf Klick` (exakte Adressen, https und
+  Host, alle vier Befehle ausführbar, `IsAbout`/`DetailText`-Meldungen, Status bleibt leer, also
+  kein Browserstart im Test); Live-Region-Prüfung von **21 auf 22** Statusfelder erweitert und
+  `LinkStatus` ausdrücklich verlangt. `scripts/test.ps1`: Exit 0, **379 `PASS`/0 `FAIL`/1 `SKIP`**
+  (vorher 378).
+- **Nachweise:** Release-Build 0 Warnungen/0 Fehler; Installer neu gebaut:
+  `Kodimans.Kodi.Tool-0.4.2-x64.msi` **52 076 544 Byte**, portables ZIP **62 764 774 Byte**,
+  `wix msi validate` Exit 0 (ICE43/ICE57 wie bisher dokumentiert unterdrückt); Publish-EXE meldet
+  Produktversion `0.4.2+…` und trägt ein 32 × 32-Symbol (`Icon.ExtractAssociatedIcon`); in der MSI
+  ist der Symbol-Stream `Icon.AppIcon` vorhanden; Start des gebauten Programms zeigt Titel
+  „Kodimans Kodi Tool – Alpha“, und das Fenster blieb offen (manuell beendet).
+- **Grenzen:** Der Test **klickt die Links nicht an** (kein Browserstart, keine Netzverbindung);
+  geprüft sind Adresse, Befehlsausführbarkeit und der sichere `TryOpen`-Pfad. Die 0.4.2-MSI wurde
+  am 11.12.2026 installiert (Status 0); Symbolquellen in Startmenü/Desktop stimmen bytegleich mit dem
+  ICO überein, die 16-px-Darstellung auf echtem Bildschirm steht noch aus. Die Avalonia-/macOS-Fassung
+  hat weiterhin kein eigenes Symbol (kein `.icns`).
+- **Nächste Schritte:** Die 0.4.2-MSI ist installiert (Status 0, `install-0.4.2.log`); Symbolquellen
+  von Startmenü/Desktop stimmen bytegleich mit dem ICO überein, und die installierte Oberfläche zeigt
+  KODIMANS, ALPHA · 0.4.2 und die vier Knöpfe auf „Über das Programm“. Offen bleiben: Links im
+  installierten Paket anklicken (Ko-fi, Webseite, GitHub, Telegram) und Sichtprüfung bei 150 %
+  Skalierung. Der Commit `32e0482` ist auf `origin/alpha` gepusht; die Seite `website.kodiman.uk` und
+  das Portfolio `kodiman1402.github.io` wurden am 11.12.2026 abgerufen, `t.me/Kodiman` antwortet als
+  „👽Kodiman👽 Himself“, Ko-fi blockt automatisierte Abrufe (403), ist aber auf der eigenen Webseite
+  als `@KodimanHimself` verlinkt.
+
+
 ## Stand 10.12.2026 (einunddreißigster Teil): Kodi-Sitzung, Ablage-Ansicht und .app-Bündel
 
 - **Ausgangslage:** Phase 4 war belegt, aber die Avalonia-Fassung konnte weder eine Kodi-Verbindung

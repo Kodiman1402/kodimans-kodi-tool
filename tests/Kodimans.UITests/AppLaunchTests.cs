@@ -27,6 +27,48 @@ public class AppLaunchTests
         app.Close();
     }
 
+    [Fact]
+    public void Startseite_Zeigt_Die_Vier_Linkknoepfe()
+    {
+        var exePath = FindAppExecutable();
+        Assert.True(File.Exists(exePath), $"Die Anwendung wurde unter '{exePath}' nicht gefunden. Bitte zuerst 'dotnet build' ausführen.");
+
+        using var app = Application.Launch(exePath);
+        using var automation = new UIA3Automation();
+        var mainWindow = app.GetMainWindow(automation, TimeSpan.FromSeconds(15));
+        Assert.NotNull(mainWindow);
+
+        foreach (var id in new[] { "DashboardSupportButton", "DashboardWebsiteButton", "DashboardGitHubButton", "DashboardTelegramButton" })
+        {
+            var button = mainWindow.FindFirstDescendant(cf => cf.ByAutomationId(id));
+            Assert.True(button is not null, $"Linkknopf '{id}' fehlt auf der Startseite.");
+            Assert.True(button!.IsEnabled, $"Linkknopf '{id}' ist nicht bedienbar.");
+        }
+
+        var status = mainWindow.FindFirstDescendant(cf => cf.ByAutomationId("DashboardLinkStatus"));
+        Assert.True(status is not null, "Statusfeld der Startseiten-Links fehlt.");
+        app.Close();
+    }
+
+    [Fact]
+    public void Startseite_Zeigt_Das_Markenzeichen()
+    {
+        var exePath = FindAppExecutable();
+        Assert.True(File.Exists(exePath), $"Die Anwendung wurde unter '{exePath}' nicht gefunden. Bitte zuerst 'dotnet build' ausführen.");
+
+        using var app = Application.Launch(exePath);
+        using var automation = new UIA3Automation();
+        var mainWindow = app.GetMainWindow(automation, TimeSpan.FromSeconds(15));
+        Assert.NotNull(mainWindow);
+
+        var mark = mainWindow.FindFirstDescendant(cf => cf.ByAutomationId("AppBrandMark"));
+        Assert.True(mark is not null, "Das Markenzeichen im Fensterinhalt fehlt (AutomationId 'AppBrandMark').");
+        Assert.False(mark!.IsOffscreen, "Das Markenzeichen im Fensterinhalt ist nicht sichtbar.");
+        Assert.True(mark.BoundingRectangle.Width >= 48, "Das Markenzeichen wird kleiner als 48 Pixel dargestellt.");
+
+        app.Close();
+    }
+
     /// <summary>
     /// Build-Ausgabeordner der Anwendung, relativ zum Projektverzeichnis:
     /// Debug, Release und isolierter Artefaktordner aus <c>scripts/test.ps1</c>.

@@ -18,8 +18,8 @@
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="Eine neuere Version von Kodimans Kodi Tool ist bereits installiert." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- Eigenes Symbol (seit 0.4.1): dasselbe .ico wie in der EXE (ApplicationIcon), erzeugt von
-         scripts/make-icon.ps1. Der Pfad kommt als Variable IconPath aus
+    <!-- Eigenes Symbol (seit 0.4.1, Markenbild seit 0.4.2): dasselbe .ico wie in der EXE
+         (ApplicationIcon), erzeugt von scripts/make-icon.ps1. Der Pfad kommt als Variable IconPath aus
          scripts/build-installer.ps1 - WiX loest SourceFile naemlich relativ zum ARBEITSVERZEICHNIS
          auf, nicht relativ zu dieser Datei (belegt am 10.12.2026: WIX0103 bei "..\assets\...").
          - AppIcon haengt an beiden Verknuepfungen (Startmenue, Desktop).

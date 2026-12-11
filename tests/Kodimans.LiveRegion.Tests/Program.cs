@@ -149,7 +149,7 @@ internal static class Program
         var fields = Regex.Matches(xaml, "<local:LiveRegionTextBlock\\b[^>]*>", RegexOptions.Singleline)
             .Select(match => match.Value)
             .ToArray();
-        Check(fields.Length == 21, $"Erwartet werden 21 Statusfelder, gefunden wurden {fields.Length}");
+        Check(fields.Length == 23, $"Erwartet werden 23 Statusfelder, gefunden wurden {fields.Length}");
         Check(fields.Any(field => field.Contains("Vega.Status", StringComparison.Ordinal)),
             "Der Status der Vega-Diagnose ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("FireTv.ToolStatus", StringComparison.Ordinal)),
@@ -172,6 +172,12 @@ internal static class Program
             "Der Steuerungsstatus ist kein Live-Feld");
         Check(fields.Any(field => field.Contains("BackupStatus", StringComparison.Ordinal)),
             "Der Sicherungsstatus ist kein Live-Feld");
+        Check(fields.Any(field => field.Contains("{Binding LinkStatus}", StringComparison.Ordinal)),
+            "Der Status der Links auf der Über-Seite ist kein Live-Feld");
+        Check(fields.Count(field => field.Contains("{Binding LinkStatus}", StringComparison.Ordinal)) == 2,
+            "Der Linkstatus ist nicht auf Startseite und Über-Seite als Live-Feld eingebunden");
+        Check(fields.Any(field => field.Contains("AutomationProperties.AutomationId=\"DashboardLinkStatus\"", StringComparison.Ordinal)),
+            "Der Linkstatus der Startseite hat keine feste AutomationId");
         foreach (var field in fields)
         {
             Check(field.Contains("AutomationProperties.LiveSetting=\"Polite\"", StringComparison.Ordinal),

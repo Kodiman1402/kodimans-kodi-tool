@@ -101,7 +101,7 @@ public partial class App : Application
         userNotified = true;
         try
         {
-            MessageBox.Show(message, "Kodimans All-In-One", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(message, AppPaths.ProductName, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception exception) when (exception is InvalidOperationException or System.Runtime.InteropServices.ExternalException)
         {
