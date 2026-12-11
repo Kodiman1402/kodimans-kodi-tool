@@ -16,7 +16,9 @@
   `Startseite_Zeigt_Das_Markenzeichen` (sichtbar, ≥ 48 px), UITests **3/3**, Sichtprüfung von
   Release- und Publish-Build (**ALPHA · 0.4.4**, Logo über **KODIMANS**), MSI
   **52 088 832 Byte** (SHA-256 `5CDE2509…46B2`), ZIP **62 856 190 Byte** (SHA-256
-  `B4D6BF6F…B003`), `wix msi validate` Exit 0, Publish-EXE **0.4.4.0**. **Offen:** 0.4.4-MSI
+  `B4D6BF6F…B003`), `wix msi validate` Exit 0, Publish-EXE **0.4.4.0**. GitHub Release
+  **v0.4.4** (Pre-release) mit MSI, ZIP und `SHA256SUMS.txt` ist veröffentlicht:
+  <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.4>. **Offen:** 0.4.4-MSI
   noch nicht installiert (keine Adminrechte; 0.4.3 bleibt installiert), 150 % Skalierung nicht
   gesichtet.
 

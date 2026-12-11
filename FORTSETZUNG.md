@@ -29,9 +29,12 @@
   SHA-256 `4F25211766BD2366BDB44081D8E715D93C81464C10EF7D7AC5FB422243D37288`.
 - **Grenzen:** Die 0.4.4-MSI ist **noch nicht installiert** (keine Adminrechte; installiert
   bleibt 0.4.3). 150 % Skalierung weiterhin nicht gesichtet; keine Codesignatur.
-- **Nächste Schritte:** 0.4.4-MSI als Administrator installieren, Logo und **ALPHA · 0.4.4** im
-  installierten Fenster sichten, Deinstallationsliste prüfen; danach 150 %-Skalierung und ein
-  sauberer Deinstallations-/Neuinstallationsgang.
+- **Nächste Schritte:** GitHub Release **v0.4.4** (Pre-release) mit MSI, ZIP und
+  `SHA256SUMS.txt` ist veröffentlicht:
+  <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.4>. Die 0.4.4-MSI als
+  Administrator installieren, Logo und **ALPHA · 0.4.4** im installierten Fenster sichten,
+  Deinstallationsliste prüfen; danach 150 %-Skalierung und ein sauberer
+  Deinstallations-/Neuinstallationsgang.
 
 
 ## Stand 11.12.2026 (vierunddreißigster Teil): 0.4.3 installiert – Startseiten-Links belegt

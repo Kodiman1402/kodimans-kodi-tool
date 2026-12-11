@@ -925,6 +925,9 @@ Label gewährleistet die UI-Automation-Auffindbarkeit.
   Exit 0, ICE61-Warnung (0.4.4/0.4.4) wie bei den Vorversionen dokumentiert. Publish-EXE
   **0.4.4.0**, **359 936 Byte**, SHA-256
   `4F25211766BD2366BDB44081D8E715D93C81464C10EF7D7AC5FB422243D37288`.
+- **Veröffentlichung:** GitHub Release **v0.4.4** (Pre-release) mit MSI, portables ZIP und
+  `SHA256SUMS.txt`: <https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.4>.
+
 
 **Nicht geprüft.** Die 0.4.4-MSI ist **nicht installiert** (keine Administratorrechte in der
 Prüfsitzung); installiert bleibt 0.4.3. Damit sind der Eintrag in der Deinstallationsliste und
