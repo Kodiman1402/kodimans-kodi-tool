@@ -2,8 +2,8 @@
 
 > **Standhinweis (11.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
 > Ergänzung ist „Messstand 11.12.2026 (vierunddreißigster Teil) – 0.4.3 installiert und Linkklicks
-> belegt“. Die Zeilen
-> direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
+> belegt“. Die Zeilen direkt unter dieser Überschrift geben ausschließlich den **ersten**
+> Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
 > die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.3**
 > (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.3.md`).

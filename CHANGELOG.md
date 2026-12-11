@@ -11,7 +11,10 @@
   Statusfelder mit zwei `LinkStatus`-Einbindungen, neuer FlaUI-Test für die vier Knöpfe im laufenden
   Fenster (UITests 2/2), `scripts/test.ps1` Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
   0 Warnungen/0 Fehler, MSI/ZIP **0.4.3** gebaut und `wix msi validate` Exit 0, Publish-EXE 0.4.3.0.
-  **Offen:** 0.4.3 noch nicht installiert, Links nicht angeklickt, 150 % Skalierung nicht gesichtet.
+  **Installiert und geprüft (11.12.2026):** 0.4.3 per-machine installiert (0.4.2 entfernt), Startseite
+  mit **ALPHA · 0.4.3** und vier Knöpfen; alle vier Links im installierten Programm geöffnet
+  (Chrome-Tab mit erwartetem Ziel). GitHub Release **v0.4.3** mit MSI, ZIP und `SHA256SUMS.txt`
+  veröffentlicht. **Offen:** nur 150 % Skalierung und ein erneuter Deinstallations-/Neuinstallationsgang.
 
 - **Gecko-Logo, Name und Support-Links (11.12.2026):** Das gelieferte Markenbild
   `assets/Icons/Kodiman.Kodi.Tool.png` (1254 × 1254) ersetzt den gezeichneten Platzhalter. Das neu
