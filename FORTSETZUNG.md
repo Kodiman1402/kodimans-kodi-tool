@@ -45,9 +45,13 @@
   geprüft sind Adresse, Befehlsausführbarkeit und der sichere `TryOpen`-Pfad. Die 0.4.2-MSI wurde
   **nicht installiert**; Symbol in Startmenü/Desktop und die 16-px-Darstellung auf echtem Bildschirm
   stehen noch aus. Die Avalonia-/macOS-Fassung hat weiterhin kein eigenes Symbol (kein `.icns`).
-- **Nächste Schritte:** 0.4.2-MSI installieren und Symbol an beiden Verknüpfungen prüfen; Links im
-  installierten Paket anklicken (Ko-fi, Webseite, GitHub, Telegram); Sichtprüfung bei 100 % und
-  150 % Skalierung.
+- **Nächste Schritte:** 0.4.2-MSI als Administrator installieren und Symbol an beiden Verknüpfungen
+  prüfen; Links im installierten Paket anklicken (Ko-fi, Webseite, GitHub, Telegram); Sichtprüfung bei
+  100 % und 150 % Skalierung. Der Commit `32e0482` ist auf `origin/alpha` gepusht; die Seite
+  `website.kodiman.uk` und das Portfolio `kodiman1402.github.io` wurden am 11.12.2026 abgerufen,
+  `t.me/Kodiman` antwortet als „👽Kodiman👽 Himself“, Ko-fi blockt automatisierte Abrufe (403), ist
+  aber auf der eigenen Webseite als `@KodimanHimself` verlinkt. Die Installation selbst braucht
+  Adminrechte und wurde in dieser Sitzung nicht ausgeführt.
 
 
 ## Stand 10.12.2026 (einunddreißigster Teil): Kodi-Sitzung, Ablage-Ansicht und .app-Bündel

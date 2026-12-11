@@ -802,9 +802,10 @@ Live-Feld auf der Über-Seite, kein automatisches Öffnen. Version **0.4.2** in
   self-contained Publish; `wix msi validate` Exit 0 (ICE43/ICE57 wie dokumentiert unterdrückt).
 - Programmstart: Fenstertitel „Kodimans Kodi Tool – Alpha“, Fenster blieb offen (manuell beendet).
 
-**Nicht geprüft.** Kein Link wurde angeklickt (kein Browserstart, keine Netzverbindung), damit sind
-Browseraufruf und Zielseiten unbelegt; 0.4.2-MSI nicht installiert (Verknüpfungssymbole,
-Deinstallation offen); 16-px-Darstellung und hohe Skalierung nicht gesichtet; Avalonia-/macOS-Fassung
-ohne eigenes Symbol.
+**Nicht geprüft.** Kein Link wurde angeklickt (kein Browserstart, keine Netzverbindung), damit ist
+der Browseraufruf unbelegt; die Adressen selbst wurden am 11.12.2026 abgerufen (Webseite, Portfolio
+und Telegram-Kanal erreichbar; Ko-fi blockt automatisierte Abrufe mit 403, ist aber auf der eigenen
+Webseite verlinkt). 0.4.2-MSI nicht installiert (Verknüpfungssymbole, Deinstallation offen);
+16-px-Darstellung und hohe Skalierung nicht gesichtet; Avalonia-/macOS-Fassung ohne eigenes Symbol.
 
 
