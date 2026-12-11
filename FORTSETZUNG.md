@@ -1,5 +1,35 @@
 # Fortsetzung
 
+## Stand 11.12.2026 (dreiunddreißigster Teil): Support-Links auf der Startseite – 0.4.3 paketiert
+
+- **Auslöser:** Nach der Installation von 0.4.2 meldete `Kodiman_Himself`, die neuen Sachen nicht zu
+  sehen; das Bildschirmfoto zeigte die Startseite mit korrektem Gecko-Symbol, **KODIMANS** und
+  **ALPHA · 0.4.2**. Die vier Links lagen nur auf „Über das Programm“, also nicht dort, wo die App
+  startet.
+- **Änderung:** Die Startseite hat jetzt über der Übersicht die Karte **„Unterstützen und Links“**
+  mit denselben vier Knöpfen (Ko-fi, Webseite, GitHub, Telegram) und denselben Befehlen wie die
+  Über-Seite. Es wird weiterhin nur nach ausdrücklichem Klick genau eine feste **https**-Adresse über
+  `ProductLinks.TryOpen` geöffnet; beim Laden passiert nichts. Die Knöpfe haben eigene
+  Automationsnamen („Startseite: …“) und `AutomationId`s (`DashboardSupportButton` usw.); der
+  Linkstatus ist dort ein zweites Live-Feld (`DashboardLinkStatus`). Die Über-Seite bleibt unverändert.
+- **Version 0.4.3:** 0.4.2 ist installiert; eine nachträglich geänderte gleiche Version wäre kein
+  sauberes Upgrade. `Directory.Build.props` = 0.4.3 / 0.4.3.0, MSI mit `MajorUpgrade` entfernt 0.4.2.
+- **Tests:** Live-Region-Prüfung **22 → 23** Statusfelder, ausdrücklich **zwei** `LinkStatus`-
+  Einbindungen und `AutomationId="DashboardLinkStatus"`; neuer FlaUI-Test
+  `Startseite_Zeigt_Die_Vier_Linkknoepfe` (vier Knöpfe + Statusfeld im laufenden Fenster), UITests
+  **2/2** bestanden. `scripts/test.ps1`: **Exit 0**, **379 `PASS`/0 `FAIL`/1 `SKIP`** (unverändert;
+  UITests laufen nicht in diesem Skript). Release-Build 0 Warnungen/0 Fehler.
+- **Nachweise:** Sichtprüfung des Publish-Builds über UI Automation und Bildschirmfoto
+  `artifacts/dashboard-links.png` (Karte mit vier Knöpfen, **ALPHA · 0.4.3**); MSI
+  `Kodimans.Kodi.Tool-0.4.3-x64.msi` **52 068 352 Byte** (SHA-256 `888682F3…`), portables ZIP
+  **62 765 413 Byte** (SHA-256 `0CC260E1…`), `wix msi validate` Exit 0 (ICE61-Warnung bei gleicher
+  Version dokumentiert); Publish-EXE **0.4.3.0** mit 32 × 32-Symbol.
+- **Grenzen:** Die 0.4.3-MSI ist **noch nicht installiert** (diese Sitzung hat keine Adminrechte);
+  kein Link wurde angeklickt, 150 % Skalierung nicht gesichtet, Avalonia-/macOS-Fassung ohne Symbol.
+- **Nächste Schritte:** 0.4.3-MSI als Administrator installieren (Upgrade von 0.4.2), Startseite
+  sichten, Links einzeln anklicken, Skalierung prüfen; danach Release-Notiz und Pakete veröffentlichen
+  (GitHub Release erst nach Sichtprüfung).
+
 ## Stand 11.12.2026 (zweiunddreißigster Teil): Gecko-Logo, Name und Support-Links – 0.4.2 paketiert
 
 - **Wunsch von `Kodiman_Himself`:** Das gelieferte Gecko-Logo soll das **echte** Anwendungssymbol
@@ -43,8 +73,9 @@
   „Kodimans Kodi Tool – Alpha“, und das Fenster blieb offen (manuell beendet).
 - **Grenzen:** Der Test **klickt die Links nicht an** (kein Browserstart, keine Netzverbindung);
   geprüft sind Adresse, Befehlsausführbarkeit und der sichere `TryOpen`-Pfad. Die 0.4.2-MSI wurde
-  **nicht installiert**; Symbol in Startmenü/Desktop und die 16-px-Darstellung auf echtem Bildschirm
-  stehen noch aus. Die Avalonia-/macOS-Fassung hat weiterhin kein eigenes Symbol (kein `.icns`).
+  am 11.12.2026 installiert (Status 0); Symbolquellen in Startmenü/Desktop stimmen bytegleich mit dem
+  ICO überein, die 16-px-Darstellung auf echtem Bildschirm steht noch aus. Die Avalonia-/macOS-Fassung
+  hat weiterhin kein eigenes Symbol (kein `.icns`).
 - **Nächste Schritte:** Die 0.4.2-MSI ist installiert (Status 0, `install-0.4.2.log`); Symbolquellen
   von Startmenü/Desktop stimmen bytegleich mit dem ICO überein, und die installierte Oberfläche zeigt
   KODIMANS, ALPHA · 0.4.2 und die vier Knöpfe auf „Über das Programm“. Offen bleiben: Links im

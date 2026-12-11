@@ -2,6 +2,17 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Support-Links zusätzlich auf der Startseite (11.12.2026, 0.4.3):** Nach der Installation von
+  0.4.2 waren die vier Links nur auf „Über das Programm“ zu finden. Die Startseite zeigt jetzt über
+  der Übersicht die Karte „Unterstützen und Links“ mit denselben vier Knöpfen (Ko-fi, Webseite,
+  GitHub, Telegram), denselben Befehlen und demselben sicheren `TryOpen`-Pfad; nichts wird beim Laden
+  geöffnet. Die Knöpfe haben eigene Automationsnamen und `AutomationId`s, der Linkstatus ist auf der
+  Startseite ein zweites Live-Feld (`DashboardLinkStatus`). **Belegt:** Live-Region-Prüfung 22 → 23
+  Statusfelder mit zwei `LinkStatus`-Einbindungen, neuer FlaUI-Test für die vier Knöpfe im laufenden
+  Fenster (UITests 2/2), `scripts/test.ps1` Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`**, Release-Build
+  0 Warnungen/0 Fehler, MSI/ZIP **0.4.3** gebaut und `wix msi validate` Exit 0, Publish-EXE 0.4.3.0.
+  **Offen:** 0.4.3 noch nicht installiert, Links nicht angeklickt, 150 % Skalierung nicht gesichtet.
+
 - **Gecko-Logo, Name und Support-Links (11.12.2026):** Das gelieferte Markenbild
   `assets/Icons/Kodiman.Kodi.Tool.png` (1254 × 1254) ersetzt den gezeichneten Platzhalter. Das neu
   geschriebene `scripts/make-icon.ps1` entfernt per Rand-Flood-Fill nur zusammenhängendes Fast-Weiß

@@ -73,6 +73,19 @@
                 <TextBlock Text="{Binding PageTitle}" FontSize="30" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding PageSubtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="15" Margin="0,8,0,25" TextWrapping="Wrap"/>
                 <StackPanel Visibility="{Binding IsDashboard, Converter={StaticResource BoolVisibility}}" Margin="0,0,0,20">
+                    <Border Background="{DynamicResource CardBrush}" CornerRadius="8" Padding="14" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="Unterstützen und Links" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                            <TextBlock Text="Vier fest hinterlegte https-Adressen. Geöffnet wird nur nach ausdrücklichem Klick im Standardbrowser; das Werkzeug selbst sendet nichts, speichert nichts und öffnet nichts automatisch." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <Button Content="Über Ko-fi unterstützen" Command="{Binding OpenSupportCommand}" ToolTip="{Binding SupportLink}" AutomationProperties.AutomationId="DashboardSupportButton" AutomationProperties.Name="Startseite: Unterstützung über Ko-fi im Standardbrowser öffnen" Margin="0,0,10,6"/>
+                                <Button Content="Webseite öffnen" Command="{Binding OpenWebsiteCommand}" ToolTip="{Binding WebsiteLink}" AutomationProperties.AutomationId="DashboardWebsiteButton" AutomationProperties.Name="Startseite: Projektwebseite im Standardbrowser öffnen" Margin="0,0,10,6"/>
+                                <Button Content="GitHub öffnen" Command="{Binding OpenGitHubCommand}" ToolTip="{Binding GitHubLink}" AutomationProperties.AutomationId="DashboardGitHubButton" AutomationProperties.Name="Startseite: GitHub-Seite im Standardbrowser öffnen" Margin="0,0,10,6"/>
+                                <Button Content="Telegram öffnen" Command="{Binding OpenTelegramCommand}" ToolTip="{Binding TelegramLink}" AutomationProperties.AutomationId="DashboardTelegramButton" AutomationProperties.Name="Startseite: Telegram-Kanal im Standardbrowser öffnen" Margin="0,0,10,6"/>
+                            </WrapPanel>
+                            <local:LiveRegionTextBlock Text="{Binding LinkStatus}" AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="DashboardLinkStatus" AutomationProperties.Name="{Binding LinkStatus}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Text="Übersicht" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <TextBlock Text="Zeigt den zuletzt erreichten Stand der Module. Diese Seite prüft, verbindet und verändert nichts; „Status aktualisieren“ liest nur die Anzeige neu, und „Öffnen“ wechselt zur jeweiligen Seite." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
                     <ItemsControl ItemsSource="{Binding DashboardItems}" AutomationProperties.Name="Übersicht der Module">

@@ -1,11 +1,11 @@
 # Testbericht – Entwicklungsstand
 
 > **Standhinweis (11.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 11.12.2026 (zweiunddreißigster Teil) – Version 0.4.2“. Die Zeilen
+> Ergänzung ist „Messstand 11.12.2026 (dreiunddreißigster Teil) – Version 0.4.3“. Die Zeilen
 > direkt unter dieser Überschrift geben ausschließlich den **ersten** Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
-> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.2**
-> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.2.md`).
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.3**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.3.md`).
 
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
@@ -772,6 +772,40 @@ ADB-Seite (`AdbViewModel`): Werkzeugsuche, Versionsprüfung, Geräteliste, Gerä
 **Nicht geprüft.** Lauf auf macOS (weiterhin kein macOS vorhanden); Gerätezugriff (kein Gerät
 angeschlossen, deshalb Eigenschaften und Ursachen nur gegen den Stub); Sicherung, Installation,
 Kodi-Steuerung, `.app`-Bundle.
+
+## Messstand 11.12.2026 (dreiunddreißigster Teil) – Version 0.4.3: Links auf der Startseite
+
+Nach der Installation von 0.4.2 zeigte das Bildschirmfoto von `Kodiman_Himself` die Startseite mit
+korrektem Gecko-Symbol, **KODIMANS** und **ALPHA · 0.4.2**, aber ohne die vier Support-Links; die
+lagen nur auf „Über das Programm“. 0.4.3 legt dieselben vier Knöpfe zusätzlich auf die Startseite.
+
+- **Oberfläche:** Karte „Unterstützen und Links“ über der Übersicht mit *Über Ko-fi unterstützen*,
+  *Webseite öffnen*, *GitHub öffnen*, *Telegram öffnen*; dieselben Befehle und derselbe sichere
+  `TryOpen`-Pfad wie auf der Über-Seite, kein Öffnen beim Laden. Eigene Automationsnamen
+  („Startseite: …“) und `AutomationId`s (`DashboardSupportButton`, `DashboardWebsiteButton`,
+  `DashboardGitHubButton`, `DashboardTelegramButton`); der Linkstatus ist ein zweites Live-Feld
+  (`DashboardLinkStatus`).
+- **Automatisierte Prüfungen:** Live-Region-Tests **22 → 23** Statusfelder, ausdrücklich **zwei**
+  `LinkStatus`-Einbindungen und die Startseiten-`AutomationId`; neuer FlaUI-Test
+  `Startseite_Zeigt_Die_Vier_Linkknoepfe` prüft die vier Knöpfe und das Statusfeld im laufenden
+  Fenster (UITests **2/2** bestanden). `scripts/test.ps1`: **Exit 0**, **379 `PASS`/0 `FAIL`/1
+  `SKIP`** (unverändert; der `SKIP` ist der bekannte Reparse-Test ohne Symbol-Link-Recht). Release-
+  Build der Lösung: **0 Warnungen, 0 Fehler**.
+- **Sichtprüfung des Publish-Builds:** Über UI Automation gelesen und als
+  `artifacts/dashboard-links.png` (nicht versioniert) festgehalten: Startseite mit **ALPHA · 0.4.3**,
+  Karte „Unterstützen und Links“, vier bedienbare Knöpfe, leeres Live-Statusfeld.
+- **Pakete:** MSI `Kodimans.Kodi.Tool-0.4.3-x64.msi` **52 068 352 Byte** (SHA-256
+  `888682F3E4EAEE3356B4CFBBDD0A33EAEEEC168C155BD0C4F9A5AC1F458B4515`), portables ZIP
+  **62 765 413 Byte** (SHA-256
+  `0CC260E13E6B24AD683E7456AF82C9FBC1A10CBD21220C8BEEAABCD398476D60`); `wix msi validate` Exit 0,
+  ICE61-Warnung (Maximalversion 0.4.3 nicht kleiner als aktuelles Produkt) bei gleicher Version
+  dokumentiert; Publish-EXE **0.4.3.0** mit 32 × 32-Symbol.
+
+**Nicht geprüft.** Die 0.4.3-MSI war zum Messzeitpunkt **nicht installiert** (keine Adminrechte in
+dieser Sitzung); kein Link wurde angeklickt (kein Browserstart, keine Netzverbindung); Darstellung bei
+150 % Skalierung nicht gesichtet. Die UITests brauchen eine angemeldete Desktop-Sitzung und sind
+nicht Teil von `scripts/test.ps1`.
+
 
 ## Messstand 11.12.2026 (zweiunddreißigster Teil) – Version 0.4.2: Markenbild, Name, Links
 
