@@ -29,7 +29,9 @@
     Zielpfad der .ico. Standard: assets/Icons/Kodimans.Kodi.Tool.ico im Projektordner.
 
 .PARAMETER PreviewPath
-    Optionaler Pfad einer 256er-PNG-Vorschau (z. B. fuer die Sichtpruefung).
+    Zielpfad der 256er-PNG-Fassung des Markenzeichens. Standard:
+    assets/Icons/Kodimans.Kodi.Tool-256.png; diese Datei wird von der Anwendung im Fensterinhalt
+    eingebettet. Ein abweichender Pfad eignet sich fuer eine reine Sichtpruefung.
 
 .PARAMETER KeepBackground
     Behaelt den Hintergrund des Markenbildes bei, statt ihn durchsichtig zu machen.
@@ -58,6 +60,9 @@ if (-not $SourceImage) {
 }
 if (-not $OutputPath) {
     $OutputPath = Join-Path $root 'assets\Icons\Kodimans.Kodi.Tool.ico'
+}
+if (-not $PreviewPath) {
+    $PreviewPath = Join-Path $root 'assets\Icons\Kodimans.Kodi.Tool-256.png'
 }
 if (-not (Test-Path -LiteralPath $SourceImage)) {
     throw "Markenbild fehlt: '$SourceImage'. Erwartet wird das gelieferte PNG unter assets/Icons."

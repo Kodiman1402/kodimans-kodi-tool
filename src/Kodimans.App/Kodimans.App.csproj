@@ -15,8 +15,10 @@
 
   <ItemGroup>
     <!-- Dasselbe Symbol zusätzlich als WPF-Ressource: Window.Icon lädt es beim Start, damit
-         Titelleiste und Taskleiste das Markenbild zeigen. -->
+         Titelleiste und Taskleiste das Markenbild zeigen. Die 256er-PNG-Fassung (transparent,
+         aus dem ICO erzeugt) zeigt das Markenzeichen zusätzlich im Fensterinhalt. -->
     <Resource Include="..\..\assets\Icons\Kodimans.Kodi.Tool.ico" Link="Assets\Kodimans.Kodi.Tool.ico" />
+    <Resource Include="..\..\assets\Icons\Kodimans.Kodi.Tool-256.png" Link="Assets\Kodimans.Kodi.Tool-256.png" />
   </ItemGroup>
 
   <ItemGroup>

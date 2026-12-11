@@ -49,6 +49,12 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14,18">
             <StackPanel>
                 <StackPanel Margin="0,0,0,22">
+                    <Label Padding="0" Margin="0,0,0,8" HorizontalAlignment="Left"
+                           BorderThickness="0" Background="Transparent"
+                           AutomationProperties.AutomationId="AppBrandMark"
+                           AutomationProperties.Name="Kodimans Kodi Tool – Markenzeichen">
+                        <Image Source="Assets/Kodimans.Kodi.Tool-256.png" Width="64" Height="64" Stretch="Uniform"/>
+                    </Label>
                     <TextBlock Text="KODIMANS" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="13"/>
                     <TextBlock Text="Kodi Tool" FontWeight="SemiBold" FontSize="20" Margin="0,4,0,0"/>
                     <TextBlock Text="{Binding VersionLabel}" Foreground="{DynamicResource MutedBrush}" FontSize="11" Margin="0,5,0,0"/>

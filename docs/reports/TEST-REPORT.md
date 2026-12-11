@@ -1,12 +1,12 @@
 # Testbericht – Entwicklungsstand
 
 > **Standhinweis (11.12.2026):** Dieser Bericht wird chronologisch fortgeschrieben; die letzte
-> Ergänzung ist „Messstand 11.12.2026 (vierunddreißigster Teil) – 0.4.3 installiert und Linkklicks
-> belegt“. Die Zeilen direkt unter dieser Überschrift geben ausschließlich den **ersten**
+> Ergänzung ist „Messstand 11.12.2026 (fünfunddreißigster Teil) – 0.4.4 mit Markenzeichen im
+> Fensterinhalt“. Die Zeilen direkt unter dieser Überschrift geben ausschließlich den **ersten**
 > Messstand vom 05.12.2026
 > wieder und sind seither überholt: Eine Kodi-Instanz wurde inzwischen vielfach live geprüft, und
-> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.3**
-> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.3.md`).
+> die Bewertung „Release blockiert“ gilt nicht mehr. Aktueller Messstand: Version **0.4.4**
+> (`README.md`, `CHANGELOG.md`, `docs/releases/0.4.4.md`).
 
 Datum: 05.12.2026. Windows, .NET SDK 10.0.404. Keine Kodi-Version und keine weitere Zielplattform getestet.
 
@@ -887,4 +887,48 @@ eigenes Symbol, keine Codesignatur. `scripts/test.ps1` wurde nach der Dokumentat
 erneut ausgeführt: **Exit 0**, **379 `PASS`/0 `FAIL`/1 `SKIP`**; der Release-Build blieb bei
 0 Warnungen/0 Fehlern.
 
+
+
+## Messstand 11.12.2026 (fünfunddreißigster Teil) – 0.4.4: Markenzeichen im Fensterinhalt
+
+**Anlass.** `Kodiman_Himself` fragte, wo das Gecko-Markenzeichen sichtbar sei. Bis 0.4.3 lag es
+nur in Titelleiste, Taskleiste, EXE/MSI, Deinstallationsliste und Verknüpfungen; der Fensterinhalt
+zeigte in der Seitenleiste ausschließlich **KODIMANS** / **Kodi Tool**. Gewünscht war der Einbau
+im Fenster selbst.
+
+**Änderung.** Über **KODIMANS** steht nun das Gecko-Logo (64 × 64 px, transparent) auf jeder
+Seite. Die neue Datei `assets/Icons/Kodimans.Kodi.Tool-256.png` (256 × 256 px, 89 695 Byte,
+SHA-256 `BEA38004…5ED8A`) wurde mit `scripts/make-icon.ps1` (Standardziel der 256er-PNG) aus
+derselben Quelle wie
+das ICO erzeugt; das ICO blieb bytegleich (`0F4F246E…52D87`). `Kodimans.App.csproj` bettet die
+PNG als WPF-`Resource` ein (`Assets/Kodimans.Kodi.Tool-256.png`), sodass Publish und MSI keine
+separate Bilddatei benötigen. Das Bild sitzt in einem `Label` mit
+`AutomationId="AppBrandMark"` und dem Automationsnamen „Kodimans Kodi Tool – Markenzeichen“; das
+Label gewährleistet die UI-Automation-Auffindbarkeit.
+
+**Belegt.**
+
+- Release-Build der Lösung: **0 Warnungen, 0 Fehler**.
+- `scripts/test.ps1`: **Exit 0**, **379 `PASS`/0 `FAIL`/1 `SKIP`**; der `SKIP` ist der bekannte
+  Reparse-Test ohne `SeCreateSymbolicLinkPrivilege`.
+- FlaUI-UI-Tests: neuer Test `Startseite_Zeigt_Das_Markenzeichen` prüft `AppBrandMark` im
+  laufenden Fenster, `IsOffscreen = false` und mindestens 48 px Breite; **3/3** bestanden.
+- UI Automation des Release-Builds las `Text 'Kodimans Kodi Tool - Markenzeichen'
+  [AppBrandMark]`, **KODIMANS**, **Kodi Tool** und **ALPHA · 0.4.4**; Bildschirmfoto
+  `artifacts/dashboard-brand-0.4.4.png` (nicht versioniert).
+- Sichtprüfung des Publish-Builds `artifacts/installer/publish/Kodimans.App.exe`: gleiches Bild,
+  **ALPHA · 0.4.4**; Bild `artifacts/installer/publish-dashboard-0.4.4.png` (nicht versioniert).
+- Pakete: `Kodimans.Kodi.Tool-0.4.4-x64.msi` **52 088 832 Byte** (SHA-256
+  `5CDE250913CFA32D2B905564FD475AA1EC1E7E9A2D11CCA65BAFF7E7E6A646B2`), portables ZIP
+  **62 856 190 Byte** (SHA-256
+  `B4D6BF6F5F54F4F51A0AAD0429EA411C8316EEA002A15A796FCFD8243F25B003`); `wix msi validate`
+  Exit 0, ICE61-Warnung (0.4.4/0.4.4) wie bei den Vorversionen dokumentiert. Publish-EXE
+  **0.4.4.0**, **359 936 Byte**, SHA-256
+  `4F25211766BD2366BDB44081D8E715D93C81464C10EF7D7AC5FB422243D37288`.
+
+**Nicht geprüft.** Die 0.4.4-MSI ist **nicht installiert** (keine Administratorrechte in der
+Prüfsitzung); installiert bleibt 0.4.3. Damit sind der Eintrag in der Deinstallationsliste und
+die Sichtprüfung des installierten Fensters noch nachzuziehen. Die Darstellung bei **150 %**
+Skalierung ist weiterhin nicht gesichtet (Prüfsystem 100 %, DPI 96); keine Codesignatur; die
+Avalonia-/macOS-Fassung hat weiterhin kein eigenes Symbol.
 

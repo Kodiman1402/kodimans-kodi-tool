@@ -1,5 +1,39 @@
 # Fortsetzung
 
+## Stand 11.12.2026 (fünfunddreißigster Teil): Gecko-Logo im Fensterinhalt – 0.4.4 paketiert
+
+- **Auslöser:** `Kodiman_Himself` fragte, wo das Markenzeichen zu sehen sei. Es lag nur in
+  Titelleiste, Taskleiste, EXE/MSI, Deinstallationsliste und Verknüpfungen; die Seitenleiste
+  zeigte ausschließlich **KODIMANS** / **Kodi Tool**. Wunsch: „Im Fensterinhalt auch einbauen“.
+- **Änderung:** Über **KODIMANS** steht jetzt das Gecko-Logo, 64 × 64 px, transparent, auf jeder
+  Seite. Neu `assets/Icons/Kodimans.Kodi.Tool-256.png` (256 × 256 px, **89 695 Byte**), erzeugt
+  mit `scripts/make-icon.ps1` (Standardziel); das ICO blieb bytegleich
+  (`0F4F246E…52D87`). `Kodimans.App.csproj` bindet die PNG als WPF-`Resource` mit Link
+  `Assets/Kodimans.Kodi.Tool-256.png` ein. Das Bild sitzt in einem `Label` mit
+  `AutomationId="AppBrandMark"` und Automationsnamen „Kodimans Kodi Tool – Markenzeichen“; das
+  Label stellt die Auffindbarkeit über UI Automation sicher.
+- **Version 0.4.4:** `Directory.Build.props` = 0.4.4 / 0.4.4.0; die MSI entfernt 0.4.3 per
+  `MajorUpgrade`.
+- **Tests:** Release-Build **0 Warnungen/0 Fehler**; `scripts/test.ps1` **Exit 0**,
+  **379 `PASS`/0 `FAIL`/1 `SKIP`**; neuer FlaUI-Test `Startseite_Zeigt_Das_Markenzeichen`
+  (Element vorhanden, nicht außerhalb des Bildschirms, ≥ 48 px breit), UITests **3/3**.
+- **Sichtprüfung:** Release- und Publish-Build zeigen das Logo über **KODIMANS** und
+  **ALPHA · 0.4.4**; UI Automation liest `Text 'Kodimans Kodi Tool - Markenzeichen'
+  [AppBrandMark]`. Bilder `artifacts/dashboard-brand-0.4.4.png` und
+  `artifacts/installer/publish-dashboard-0.4.4.png` (nicht versioniert).
+- **Pakete:** MSI `Kodimans.Kodi.Tool-0.4.4-x64.msi` **52 088 832 Byte** (SHA-256
+  `5CDE250913CFA32D2B905564FD475AA1EC1E7E9A2D11CCA65BAFF7E7E6A646B2`), portables ZIP
+  **62 856 190 Byte** (SHA-256
+  `B4D6BF6F5F54F4F51A0AAD0429EA411C8316EEA002A15A796FCFD8243F25B003`), `wix msi validate`
+  Exit 0 (bekannte ICE61-Warnung dokumentiert); Publish-EXE **0.4.4.0**, **359 936 Byte**,
+  SHA-256 `4F25211766BD2366BDB44081D8E715D93C81464C10EF7D7AC5FB422243D37288`.
+- **Grenzen:** Die 0.4.4-MSI ist **noch nicht installiert** (keine Adminrechte; installiert
+  bleibt 0.4.3). 150 % Skalierung weiterhin nicht gesichtet; keine Codesignatur.
+- **Nächste Schritte:** 0.4.4-MSI als Administrator installieren, Logo und **ALPHA · 0.4.4** im
+  installierten Fenster sichten, Deinstallationsliste prüfen; danach 150 %-Skalierung und ein
+  sauberer Deinstallations-/Neuinstallationsgang.
+
+
 ## Stand 11.12.2026 (vierunddreißigster Teil): 0.4.3 installiert – Startseiten-Links belegt
 
 - **Installation durch `Kodiman_Himself`:** 0.4.3-MSI als Administrator installiert; die

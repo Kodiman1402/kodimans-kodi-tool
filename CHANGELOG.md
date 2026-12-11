@@ -2,6 +2,24 @@
 
 ## Nicht veröffentlicht (Branch `alpha`)
 
+- **Gecko-Markenzeichen im Fensterinhalt (11.12.2026, 0.4.4):** Das Markenbild war bisher nur in
+  Titelleiste, Taskleiste, EXE/MSI, Deinstallationsliste und Verknüpfungen sichtbar, nicht im
+  Fenster selbst. Die Seitenleiste zeigt jetzt über **KODIMANS** das Gecko-Logo (64 × 64 px,
+  transparent) auf jeder Seite. Neu `assets/Icons/Kodimans.Kodi.Tool-256.png` (256 × 256 px,
+  89 695 Byte), erzeugt mit `scripts/make-icon.ps1` (die 256er-PNG ist dort das Standardziel) aus
+  derselben Quelle wie das
+  bytegleich gebliebene ICO; `Kodimans.App.csproj` bettet sie als WPF-`Resource`
+  (`Assets/Kodimans.Kodi.Tool-256.png`) ein. Das Bild sitzt in einem `Label` mit
+  `AutomationId="AppBrandMark"` und Automationsnamen „Kodimans Kodi Tool – Markenzeichen“, damit
+  UI Automation es findet. **Belegt:** Release-Build 0 Warnungen/0 Fehler, `scripts/test.ps1`
+  Exit 0 mit **379 `PASS`/0 `FAIL`/1 `SKIP`**, neuer FlaUI-Test
+  `Startseite_Zeigt_Das_Markenzeichen` (sichtbar, ≥ 48 px), UITests **3/3**, Sichtprüfung von
+  Release- und Publish-Build (**ALPHA · 0.4.4**, Logo über **KODIMANS**), MSI
+  **52 088 832 Byte** (SHA-256 `5CDE2509…46B2`), ZIP **62 856 190 Byte** (SHA-256
+  `B4D6BF6F…B003`), `wix msi validate` Exit 0, Publish-EXE **0.4.4.0**. **Offen:** 0.4.4-MSI
+  noch nicht installiert (keine Adminrechte; 0.4.3 bleibt installiert), 150 % Skalierung nicht
+  gesichtet.
+
 - **Support-Links zusätzlich auf der Startseite (11.12.2026, 0.4.3):** Nach der Installation von
   0.4.2 waren die vier Links nur auf „Über das Programm“ zu finden. Die Startseite zeigt jetzt über
   der Übersicht die Karte „Unterstützen und Links“ mit denselben vier Knöpfen (Ko-fi, Webseite,
