@@ -1,5 +1,26 @@
 # Fortsetzung
 
+## Pause 12.12.2026: Arbeitsstand gesichert (Projektwechsel)
+
+- **Auslöser:** `Kodiman_Himself` möchte zwischendurch an einem anderen Projekt arbeiten; alles
+  soll abgespeichert sein.
+- **Prüfbefund:** Arbeitsbaum **sauber** (`git status --porcelain` leer), `alpha` steht auf
+  `a527a98` und ist mit `origin/alpha` gleichauf (**0** Commits voraus, **0** zurück). Kein
+  Stash, kein lokaler Branch mit ungepushten Commits (`master` war lediglich hinterher).
+- **Nachgezogen:** Die Tags **v0.4.3** (`7cd1843`) und **v0.4.4** (`8ba7d27`) existierten nur auf
+  GitHub; `git fetch --tags` hat sie lokal angelegt. `master` steht jetzt auf `origin/master`
+  (`d73913f`, Merge von `alpha`); der Inhalt ist in `alpha` bereits enthalten, nichts fehlt.
+- **Bewusst nicht versioniert:** `artifacts/` (MSI und portables ZIP 0.4.4, Prüfsummen,
+  Bildschirmfotos, Messprotokolle), `builds/`, `bin/`/`obj/` und Arbeitsdateien wie `_state.txt`.
+  Die 0.4.4-Pakete sind als Release-Assets auf GitHub gesichert
+  (<https://github.com/Kodiman1402/kodimans-kodi-tool/releases/tag/v0.4.4>), nicht im Repo.
+- **Wiedereinstieg:** Beim Abschnitt „Nächste Schritte“ des fünfunddreißigsten Teils ansetzen:
+  0.4.4-MSI als Administrator installieren, Gecko-Logo und **ALPHA · 0.4.4** im installierten
+  Fenster sichten, 150 %-Skalierung prüfen, sauberer Deinstallations-/Neuinstallationsgang.
+- **Nichts behauptet:** In dieser Sitzung wurden **weder Build noch Tests** erneut ausgeführt; es
+  waren keine Änderungen zu sichern. Der letzte belegte Messstand bleibt der des
+  fünfunddreißigsten Teils (Release-Build 0 Warnungen/0 Fehler, 379 `PASS`/0 `FAIL`/1 `SKIP`).
+
 ## Stand 11.12.2026 (fünfunddreißigster Teil): Gecko-Logo im Fensterinhalt – 0.4.4 paketiert
 
 - **Auslöser:** `Kodiman_Himself` fragte, wo das Markenzeichen zu sehen sei. Es lag nur in
